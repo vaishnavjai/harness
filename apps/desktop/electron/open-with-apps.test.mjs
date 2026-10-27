@@ -20,26 +20,6 @@ function fakeFs(files) {
   };
 }
 
-describe("open-with apps on Linux", () => {
-  const fs = fakeFs({
-    "/usr/share/applications/code.desktop": "[Desktop Entry]\nName=Code\nExec=/usr/bin/code %F\n",
-    "/usr/share/applications/broken.desktop": "[Desktop Entry]\nName=No exec\n",
-    "/usr/share/applications/readme.txt": "not a desktop entry",
-  });
-  const deps = { platform: platformOf("linux"), homedir: "/home/u", ...fs };
-
-  it("lists the applications the desktop entries describe, with the Exec placeholders removed", async () => {
-    assert.deepEqual(await discoverOpenWithApps(deps), [{ name: "Code", appPath: "/usr/bin/code", icon: null }]);
-  });
-
-  it("accepts a listed application and refuses everything else", async () => {
-    assert.equal(await isDiscoveredOpenWithApp("/usr/bin/code", deps), true);
-    for (const other of ["/tmp/evil", "/usr/bin/code --extra", "", "  ", "../../bin/sh", "/workspace/payload"]) {
-      assert.equal(await isDiscoveredOpenWithApp(other, deps), false, other);
-    }
-  });
-});
-
 describe("open-with apps on macOS and elsewhere", () => {
   it("lists .app bundles only", async () => {
     const fs = fakeFs({ "/Applications/TextEdit.app": "", "/Applications/notes.txt": "", "/System/Applications/Preview.app": "" });

@@ -94,9 +94,6 @@ const desktopIcons = "apps/desktop/resources/icons";
 await write(`${desktopIcons}/icon.png`, await png(appIcon, 512));
 await write(`${desktopIcons}/icon.icns`, await icns(appIcon));
 await write(`${desktopIcons}/icon.ico`, await ico(appIcon));
-for (const size of [16, 24, 32, 48, 64, 96, 128, 256, 512]) {
-  await write(`${desktopIcons}/linux/${size}x${size}.png`, await png(appIcon, size));
-}
 await write(`${desktopIcons}/dev/icon.png`, await png(devIcon, 512));
 await write(`${desktopIcons}/dev/icon-dev.icns`, await icns(devIcon));
 await write(`${desktopIcons}/dev/32x32.png`, await png(devIcon, 32));

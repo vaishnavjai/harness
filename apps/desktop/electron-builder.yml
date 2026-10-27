@@ -5,6 +5,4 @@ protocols:
   - name: Harness
     schemes:
       - harness
-linux:
-  executableName: harness
 artifactName: harness-${os}-${arch}-${version}.${ext}

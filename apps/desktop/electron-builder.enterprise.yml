@@ -13,6 +13,4 @@ publish:
     repo: harness
     releaseType: release
     channel: enterprise
-linux:
-  executableName: harness-enterprise
 artifactName: harness-enterprise-${os}-${arch}-${version}.${ext}

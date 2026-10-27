@@ -191,12 +191,6 @@ function validateManifest(name, manifest) {
       }
     }
   }
-  if (feedName === "latest-linux.yml" && urls.some((url) => url.includes("arm64"))) {
-    throw new Error(`${name} should remain the Linux x64 feed; arm64 belongs in latest-linux-arm64.yml.`);
-  }
-  if (feedName === "latest-linux-arm64.yml" && !urls.some((url) => url.includes("arm64"))) {
-    throw new Error(`${name} is missing Linux arm64 artifacts.`);
-  }
 }
 
 const files = walk(distRoot);

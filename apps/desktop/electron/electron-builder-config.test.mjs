@@ -12,7 +12,7 @@ async function readConfig(name) {
 }
 
 describe("Electron distribution configs", () => {
-  it("uses a stable Linux desktop identity and ships integration icons", async () => {
+  it("configures base electron build properties", async () => {
     const packageMetadata = JSON.parse(
       await readFile(path.resolve(dirname, "..", "package.json"), "utf8"),
     );
@@ -22,13 +22,6 @@ describe("Electron distribution configs", () => {
     assert.deepEqual(config.files.at(-1), {
       from: ".electron-runtime/node_modules",
       to: "node_modules",
-    });
-    assert.equal(config.linux.syncDesktopName, true);
-    assert.equal(config.linux.icon, "resources/icons/linux");
-    assert.deepEqual(config.linux.extraResources[0], {
-      from: "resources/icons/linux",
-      to: "icons/linux",
-      filter: ["*.png"],
     });
   });
 

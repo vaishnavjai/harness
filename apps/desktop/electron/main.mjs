@@ -67,9 +67,6 @@ import { resolveAppIdentifier, resolveUserDataPath } from "./dev-profile.mjs";
 import { fetchAgentContextDiagnosticsResponse } from "./agent-context-diagnostics-fetch.mjs";
 import { fetchFiniteDesktopHttp } from "./finite-http-fetch.mjs";
 import { createDesktopTransferRegistry, downloadBinaryToPath, uploadMultipartFromBytes } from "./binary-transfer.mjs";
-import {
-  createLinuxDesktopIntegration,
-} from "./linux-desktop-integration.mjs";
 import { createDesktopAutomationRunner, normalizeRunnerBaseUrl } from "./automation-runner.mjs";
 import {
   desktopActivationRequired,
@@ -273,13 +270,6 @@ const userDataPath = BLANK_SLATE_LAUNCH.userDataPath ?? resolveUserDataPath({
   userDataOverride: process.env.HARNESS_ELECTRON_USERDATA,
 });
 app.setPath("userData", userDataPath);
-const linuxDesktopIntegration = createLinuxDesktopIntegration({
-  app,
-  dialog,
-  appName: APP_NAME,
-  distribution: DESKTOP_DISTRIBUTION.flavor,
-});
-
 // Resolve and cache the app icon (reused for BrowserWindow + mac dock).
 // Packaged builds ship icons via electron-builder config, but for `dev:electron`
 // the Electron default icon is shown without this.
@@ -2005,17 +1995,6 @@ const desktopCommandHandlers = {
   "desktopNotificationShow": async (event, ...args) => {
       return showDesktopNotification(args[0] ?? {});
   },
-  "desktopIntegrationStatus": async (event, ...args) => {
-      return linuxDesktopIntegration.getStatus();
-  },
-  "desktopIntegrationInstall": async (event, ...args) => {
-      if (BLANK_SLATE_LAUNCH.enabled) throw new Error("Desktop integration is disabled for test profiles.");
-      return linuxDesktopIntegration.install(args[0] ?? {});
-  },
-  "desktopIntegrationRemove": async (event, ...args) => {
-      if (BLANK_SLATE_LAUNCH.enabled) throw new Error("Desktop integration is disabled for test profiles.");
-      return linuxDesktopIntegration.remove();
-  },
   "getUiControlBridgeInfo": async (event, ...args) => {
       try {
         const raw = await readFile(path.join(app.getPath("userData"), "harness-ui-control.json"), "utf8");
@@ -3129,14 +3108,6 @@ or use: pnpm dev:worktree`);
     win.webContents.on("did-finish-load", () => {
       flushPendingDeepLinks();
     });
-    if (!BLANK_SLATE_LAUNCH.enabled) {
-      setTimeout(() => {
-        void linuxDesktopIntegration.maybePrompt(win).catch((error) => {
-          console.warn("[desktop-integration] prompt failed", error);
-        });
-      }, 500);
-    }
-
     // Initialize the packaged updater after the window is up so the user sees
     // a working app first. Renderer-owned checks pass the selected release
     // channel explicitly, avoiding stale stable-feed results for alpha users.

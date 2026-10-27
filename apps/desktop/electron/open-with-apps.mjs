@@ -49,30 +49,6 @@ export async function discoverOpenWithApps(deps) {
           results.push({ name: entry.replace(/\.app$/i, ""), appPath, icon: await iconFor(deps, appPath) });
         }
       }
-    } else if (deps.platform === "linux") {
-      const desktopDirs = ["/usr/share/applications", "/usr/local/share/applications", `${deps.homedir}/.local/share/applications`];
-      const seen = new Set();
-      for (const dir of desktopDirs) {
-        let entries;
-        try { entries = await deps.readdir(dir); } catch { continue; }
-        for (const entry of entries) {
-          if (!entry.endsWith(".desktop")) continue;
-          const filePath = path.join(dir, entry);
-          if (seen.has(filePath)) continue;
-          seen.add(filePath);
-          try {
-            const content = await deps.readFile(filePath, "utf-8");
-            const nameMatch = content.match(/^Name=(.+)$/m);
-            const execMatch = content.match(/^Exec=(.+)$/m);
-            if (!nameMatch || !execMatch) continue;
-            const appPath = execMatch[1].trim().replace(/%[fFuU]/g, "").trim();
-            if (!appPath) continue;
-            results.push({ name: nameMatch[1].trim(), appPath, icon: await iconFor(deps, filePath) });
-          } catch {
-            // an unreadable entry is simply not offered
-          }
-        }
-      }
     }
   } catch {
     // whatever was found before the failure is still valid

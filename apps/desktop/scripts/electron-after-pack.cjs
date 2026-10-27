@@ -15,10 +15,6 @@ function targetTriple(platformName, arch) {
     if (arch === "arm64") return "aarch64-apple-darwin";
     if (arch === "x64") return "x86_64-apple-darwin";
   }
-  if (platformName === "linux") {
-    if (arch === "arm64") return "aarch64-unknown-linux-gnu";
-    if (arch === "x64") return "x86_64-unknown-linux-gnu";
-  }
   if (platformName === "win32") {
     if (arch === "arm64") return "aarch64-pc-windows-msvc";
     if (arch === "x64") return "x86_64-pc-windows-msvc";

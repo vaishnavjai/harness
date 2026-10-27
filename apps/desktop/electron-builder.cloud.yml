@@ -13,6 +13,4 @@ publish:
     repo: harness
     releaseType: release
     channel: cloud
-linux:
-  executableName: harness-cloud
 artifactName: harness-cloud-${os}-${arch}-${version}.${ext}

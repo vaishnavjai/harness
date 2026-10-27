@@ -39,8 +39,6 @@ export const AUDITED_DESKTOP_COMMANDS = new Set([
   "setDesktopBootstrapConfig",
   "clearDesktopBootstrapConfig",
   "connectLinkAccept",
-  "desktopIntegrationInstall",
-  "desktopIntegrationRemove",
   "memoryUpdateSettings",
   "memorySetApiKey",
   "memoryStart",

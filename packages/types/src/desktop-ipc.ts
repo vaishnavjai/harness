@@ -62,29 +62,6 @@ export type DesktopNotificationResult =
   | { ok: true }
   | { ok: false; reason: string };
 
-export type DesktopIntegrationIssue =
-  | "appimage-path"
-  | "desktop-entry"
-  | "icon"
-  | "protocol-handler"
-  | "version";
-
-export type DesktopIntegrationStatus = {
-  supported: boolean;
-  state: "unsupported" | "not_integrated" | "integrated" | "needs_repair" | "managed_externally";
-  ownership: "none" | "harness" | "external";
-  appImagePath: string | null;
-  desktopEntryPath: string | null;
-  handlerDesktopId: string | null;
-  issues: DesktopIntegrationIssue[];
-};
-
-export type DesktopIntegrationResult = {
-  ok: boolean;
-  status: DesktopIntegrationStatus;
-  error?: string;
-};
-
 export type HarnessServerInfo = {
   running: boolean;
   /**
@@ -579,12 +556,6 @@ export type DesktopCommandMap = {
   memoryProbeEndpoint: { args: []; result: HarnessMemoryProbe };
   auditLogRead: { args: [input?: { limit?: number }]; result: { path: string; records: HarnessAuditRecord[] } };
   auditLogVerify: { args: []; result: HarnessAuditVerification };
-  desktopIntegrationStatus: { args: []; result: DesktopIntegrationStatus };
-  desktopIntegrationInstall: {
-    args: [options?: { useExternalLauncher?: boolean }];
-    result: DesktopIntegrationResult;
-  };
-  desktopIntegrationRemove: { args: []; result: DesktopIntegrationResult };
   getUiControlBridgeInfo: { args: []; result: UiControlBridgeInfo | null };
   getHarnessUiMcpCommand: { args: []; result: string[] };
   getComputerUseMcpCommand: { args: []; result: string[] };

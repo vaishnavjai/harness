@@ -86,29 +86,6 @@ mac:
   target:
     - dmg
     - zip
-linux:
-  icon: resources/icons/linux
-  syncDesktopName: true
-  extraResources:
-    - from: resources/icons/linux
-      to: icons/linux
-      filter:
-        - "*.png"
-    - from: resources/sidecars
-      to: sidecars
-      filter:
-        - opencode
-        - opencode2
-        - opencode-aarch64-unknown-linux-gnu
-        - opencode2-aarch64-unknown-linux-gnu
-        - opencode-x86_64-unknown-linux-gnu
-        - opencode2-x86_64-unknown-linux-gnu
-        - versions.json
-        - versions.json-aarch64-unknown-linux-gnu
-        - versions.json-x86_64-unknown-linux-gnu
-  target:
-    - AppImage
-    - tar.gz
 win:
   icon: resources/icons/icon.ico
   extraResources:
