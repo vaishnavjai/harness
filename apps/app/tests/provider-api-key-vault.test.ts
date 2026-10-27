@@ -59,7 +59,6 @@ function createHarness(vault: "available" | "missing-route" | "unavailable" | "n
 
   const failure = (status: number) => new HarnessServerError(status, status === 404 ? "not_found" : "managed_mcp_secure_storage_unavailable", "vault");
   const harnessServerClient = {
-    getEngineV2PreviewStatus: async () => ({ enabled: false, chatRouting: false }),
     setProviderKey: async (providerId: string, key: string) => {
       vaultCalls.push({ op: "set", providerId, key });
       if (vault === "missing-route") throw failure(404);

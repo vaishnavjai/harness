@@ -4,7 +4,6 @@ import type { Message, Part, Session, SessionStatus, Todo } from "@opencode-ai/s
 
 import { createClient, createPromptMessageID, hasAcceptedPromptMessage, PromptAdmissionUnknownError, promptAdmissionFailure, readPromptAdmission, unwrap, type FieldsResult } from "../src/app/lib/opencode";
 import { holdSessionWork, interruptSessionTurn, sendSessionCommand, sessionHasPendingSubmission, sessionNeedsStop, sessionWorkHeld, submitAfterInterruption, submitImmediateSessionTurn } from "../src/app/lib/opencode-interruption";
-import { createClientV2 } from "../src/app/lib/opencode-v2-adapter";
 import { resolveForkBoundaryId } from "../src/react-app/domains/session/sync/transcript-reconcile";
 import {
   composeNativeSessionHistory,
@@ -1358,46 +1357,6 @@ describe("native Stop and follow-up handoff", () => {
         }
       });
     }
-  });
-
-  test.each([false, true])("v2 interrupts the native subagent before admitting the next prompt (immediate: %s)", async (immediate) => {
-    const baseUrl = endpoint.opencodeBaseUrl.replace("opencode", "opencode2");
-    const rootID = `ses_v2_stop_${immediate}`;
-    const childID = "ses_v2_child";
-    const events: string[] = [];
-    await withSessionFetch((request) => {
-      const path = new URL(request.url).pathname;
-      const [, id, action] = path.match(/\/api\/session\/([^/]+)(?:\/([^/]+))?$/) ?? [];
-      if (id === "active") return Response.json({ data: {} });
-      if (!action) return Response.json({ data: {
-        id, title: "Native turn", location: { directory: session.directory }, time: { created: 1, updated: 2 },
-        ...(id === childID ? { parentID: rootID } : {}),
-      } });
-      if (action === "message") return Response.json({ data: [
-        { id: "msg_user", type: "user", time: { created: 1 }, content: [] },
-        { id: "msg_assistant", type: "assistant", time: { created: 2 }, content: id === rootID ? [{
-          type: "tool", id: "call_child", name: "subagent", time: { created: 2, ran: 2 },
-          state: { status: "running", input: { agent: "explore" }, metadata: { sessionID: childID } },
-        }] : [] },
-      ] });
-      if (action === "interrupt") { events.push(`interrupt:${id}`); return Response.json({ data: { interrupted: true } }); }
-      if (action === "model") return Response.json({ data: {} });
-      if (action === "prompt") { events.push(`prompt:${id}`); return Response.json({ data: {} }); }
-      throw new Error(`Unexpected v2 request: ${request.method} ${path}`);
-    }, async (requests) => {
-      const client = createClientV2(baseUrl, session.directory, { token: endpoint.token, mode: "harness" });
-      const current = unwrap(await client.session.messages({ sessionID: rootID }));
-      const send = async () => unwrap(await client.session.promptAsync({
-        sessionID: rootID, model: { providerID: "mock", modelID: "mock" }, parts: [{ type: "text", text: "new turn" }],
-      }));
-      const stop = immediate ? undefined : interruptSessionTurn(baseUrl, client, rootID, session.directory);
-      const next = immediate
-        ? submitImmediateSessionTurn(baseUrl, client, rootID, current, send, { directory: session.directory })
-        : submitAfterInterruption(baseUrl, rootID, send);
-      await Promise.all([stop, next]);
-      expect(events).toEqual([`interrupt:${rootID}`, `interrupt:${rootID}`, `interrupt:${childID}`, `prompt:${rootID}`]);
-      expect(requests.every((request) => new URL(request.url).pathname.includes("/opencode2/api/"))).toBe(true);
-    });
   });
 
   test("immediate follow-up preserves steering without current pending foreground delegation", async () => {

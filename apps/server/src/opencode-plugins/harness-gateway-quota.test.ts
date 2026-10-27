@@ -2,8 +2,6 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { APICallError } from "@ai-sdk/provider";
 import { readFile } from "node:fs/promises";
 import { HarnessGatewayQuota } from "./harness-gateway-quota.js";
-import quotaV2 from "./harness-gateway-quota-v2.js";
-import { renderOpencodeV2Config } from "../managed-opencode-v2.js";
 import { buildHarnessRuntimeConfigObjectFromSnapshot } from "../harness-runtime-config.js";
 
 const originalFetch = globalThis.fetch;
@@ -117,71 +115,6 @@ describe("managed Gateway deterministic quota transport", () => {
     expect(config.plugin).toContainEqual(expect.stringContaining("harness-gateway-quota"));
     const pkg = JSON.parse(await readFile(new URL("../../package.json", import.meta.url), "utf8"));
     expect(pkg.scripts.build).toContain("src/opencode-plugins/harness-gateway-quota.ts");
-    expect(pkg.scripts.build).toContain("src/opencode-plugins/harness-gateway-quota-v2.ts");
     expect(Object.keys(await import("./harness-gateway-quota.js"))).toEqual(["HarnessGatewayQuota"]);
-    expect(Object.keys(await import("./harness-gateway-quota-v2.js"))).toEqual(["default"]);
-  });
-});
-
-type V2Callback = Parameters<Parameters<typeof quotaV2.setup>[0]["session"]["hook"]>[1];
-
-async function nativeHook() {
-  const callbacks: V2Callback[] = [];
-  let disposed = 0;
-  const cleanup = await quotaV2.setup({
-    options: { providers: { [id]: baseURL, lpr_other: "https://upstream.example" } },
-    session: { hook: async (name, callback, options) => {
-      expect(name).toBe("http.response");
-      expect(options).toEqual({ providerID: id });
-      callbacks.push(callback);
-      return { dispose: async () => { disposed += 1; } };
-    } },
-  });
-  expect(callbacks).toHaveLength(1);
-  const callback = callbacks[0];
-  if (!callback) throw new Error("Missing native response hook");
-  return { callback, cleanup, disposed: () => disposed };
-}
-
-describe("native v2 Gateway quota response hook", () => {
-  test("retains exact body and 429 and adds only the engine's no-retry override", async () => {
-    const hook = await nativeHook();
-    const body = JSON.stringify({ error: { ...error, details: { exhaustedBuckets: [{ bucketId: "bucket_429500503", usedMicroUsd: 500000 }] } } });
-    const original = new Response(body, { status: 429, headers });
-    const event = { model: { providerID: id }, request: new Request(`${baseURL}/chat/completions`), response: original };
-    await hook.callback(event);
-    expect(event.response.status).toBe(429);
-    expect(await event.response.text()).toBe(body);
-    expect(Object.fromEntries(event.response.headers)).toEqual({ ...Object.fromEntries(original.headers), "x-should-retry": "false" });
-    expect(original.headers.has("x-should-retry")).toBe(false);
-    await hook.cleanup();
-    expect(hook.disposed()).toBe(1);
-  });
-
-  test("does not change transient, malformed, foreign endpoint, or foreign provider responses", async () => {
-    const hook = await nativeHook();
-    const cases = [
-      { providerID: id, url: `${baseURL}/chat/completions`, response: Response.json({ error }, { status: 429 }) },
-      { providerID: id, url: `${baseURL}/chat/completions`, response: Response.json({ error }, { status: 503, headers }) },
-      { providerID: id, url: `${baseURL}/chat/completions`, response: Response.json({ error: { ...error, source: "upstream" } }, { status: 429, headers }) },
-      { providerID: id, url: "https://upstream.example/chat/completions", response: Response.json({ error }, { status: 429, headers }) },
-      { providerID: "ipr_other", url: `${baseURL}/chat/completions`, response: Response.json({ error }, { status: 429, headers }) },
-    ];
-    for (const item of cases) {
-      const event = { model: { providerID: item.providerID }, request: new Request(item.url), response: item.response };
-      await hook.callback(event);
-      expect(event.response).toBe(item.response);
-      expect(event.response.headers.has("x-should-retry")).toBe(false);
-    }
-    await hook.cleanup();
-  });
-
-  test("registers native response handling only for managed Gateway endpoints without credentials", () => {
-    const gateway = { id, name: "Gateway", baseUrl: baseURL, apiKey: "never-in-plugin-options", models: [] };
-    const config = renderOpencodeV2Config({ providers: [gateway], skills: [], gatewayQuotaPluginDirectory: "/runtime/gateway-quota-plugin" });
-    expect(config.plugins).toEqual([{ package: "file:///runtime/gateway-quota-plugin", options: { providers: { [id]: baseURL } } }]);
-    expect(JSON.stringify(config.plugins)).not.toContain(gateway.apiKey);
-    expect(renderOpencodeV2Config({ providers: [{ ...gateway, id: "lpr_other" }], skills: [] }).plugins).toBeUndefined();
-    expect(renderOpencodeV2Config({ providers: [], skills: [] }).plugins).toBeUndefined();
   });
 });

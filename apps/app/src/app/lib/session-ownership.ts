@@ -1,6 +1,5 @@
 import type { Client } from "../types";
 import { unwrap } from "./opencode";
-import { isOpencodeV2Client } from "./opencode-v2-adapter";
 
 type Options = { signal?: AbortSignal };
 
@@ -16,8 +15,6 @@ type Options = { signal?: AbortSignal };
  * its answer instead of the raw workspace path.
  */
 export async function engineDirectory(client: Client, directory: string, options?: Options): Promise<string> {
-  // The v2 preview exposes no /path route; it keeps the exact comparison.
-  if (isOpencodeV2Client(client)) return directory;
   return unwrap(await client.path.get({ directory }, options)).directory;
 }
 

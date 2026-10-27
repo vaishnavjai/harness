@@ -42,7 +42,6 @@ describe("command palette settings", () => {
       "settings:advanced/runtime",
       "settings:advanced/agent-access",
       "settings:advanced/config-sources",
-      "settings:advanced/experimental-engine",
       "settings:advanced/workspace-run-mode",
       "settings:advanced/developer",
       "settings:extensions/skills",

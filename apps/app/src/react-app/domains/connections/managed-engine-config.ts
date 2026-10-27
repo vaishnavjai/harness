@@ -1,5 +1,4 @@
 import { unwrap } from "@/app/lib/opencode";
-import { isOpencodeV2Client } from "@/app/lib/opencode-v2-adapter";
 import type { HarnessServerClient } from "@/app/lib/harness-server";
 import type { Client } from "@/app/types";
 
@@ -59,11 +58,6 @@ export async function readManagedDisabledProviders(
 ): Promise<string[]> {
   const client = options.opencodeClient;
   const workspaceId = options.workspaceId?.trim() ?? "";
-  if (client && isOpencodeV2Client(client)) {
-    if (!options.harnessClient || !workspaceId || options.workspaceType !== "local") return [];
-    const result = await options.harnessClient.getRuntimeDisabledProviders(workspaceId);
-    return normalizeDisabledProviders(result.disabledProviders);
-  }
   if (!client) return [];
   const config = unwrap(await client.config.get(options.directory ? { directory: options.directory } : undefined));
   return disabledProvidersFromConfig(config);

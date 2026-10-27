@@ -3,7 +3,6 @@ import { gatewayUsageLimitResponse } from "@harness/types/den/gateway-usage-limi
 import { corroboratesGatewayUsageError, gatewayUsageErrorEvidenceSchema, formatGatewayMoney, isGatewayUsageModel, gatewayUsageNoticeState, gatewayUsageRefreshKey, gatewayUsageResetDelay, parseGatewayUsageError } from "../src/react-app/domains/cloud/gateway-usage-state";
 import { presentOpencodeSessionError, sessionErrorPresentationFromUIMessage } from "../src/react-app/domains/session/sync/session-error";
 import { createSessionErrorUIMessage } from "../src/react-app/domains/session/sync/usechat-adapter";
-import { mapV2SessionError, createV2EventTranslationState, translateV2Event } from "../src/app/lib/opencode-v2-adapter";
 import { getReactQueryClient } from "../src/react-app/infra/query-client";
 import { __applySessionSyncEventForTest, __createWorkspaceSessionSyncForTest, trackWorkspaceSessionSync, transcriptKey } from "../src/react-app/domains/session/sync/session-sync";
 import type { UIMessage } from "ai";
@@ -24,29 +23,6 @@ describe("Gateway usage error contract", () => {
     expect(corroboratesGatewayUsageError(presentation.gatewayUsage ?? null, usageStatus())).toBe(true);
     expect(sessionErrorPresentationFromUIMessage(createSessionErrorUIMessage("turn", presentation))).toEqual(presentation);
     expect(parseGatewayUsageError({ cause: error })).not.toBeNull();
-  });
-  test("preserves supplied native HTTP error metadata through Desktop adaptation", async () => {
-    const error = await gatewayError();
-    expect(parseGatewayUsageError(mapV2SessionError(error))).toEqual(parseGatewayUsageError(error));
-    expect(parseGatewayUsageError(mapV2SessionError(error.data))).toEqual(parseGatewayUsageError(error));
-    expect(parseGatewayUsageError(mapV2SessionError({ message: error.data.message }))).toBeNull();
-  });
-  test("native failed events reach the transcript and invalidate own usage", async () => {
-    const input = { workspaceId: "workspace_test", baseUrl: "http://127.0.0.1:1234", harnessToken: "test-token" };
-    const cleanup = __createWorkspaceSessionSyncForTest(input);
-    const release = trackWorkspaceSessionSync(input, "session_test");
-    const client = getReactQueryClient();
-    client.setQueryData(["gateway-own-usage", "test-scope"], usageStatus());
-    try {
-      const events = translateV2Event({ type: "session.execution.failed", data: { sessionID: "session_test", error: (await gatewayError()).data } }, createV2EventTranslationState());
-      if (!events) throw new Error("Missing native event");
-      for (const event of events) __applySessionSyncEventForTest(input, event);
-      const transcript = client.getQueryData<UIMessage[]>(transcriptKey("workspace_test", "session_test"));
-      const message = transcript?.at(-1);
-      if (!message) throw new Error("Missing error message");
-      expect(sessionErrorPresentationFromUIMessage(message)?.gatewayUsage?.details.exhaustedBuckets[0].bucketId).toBe("bucket_test");
-      expect(client.getQueryState(["gateway-own-usage", "test-scope"])?.isInvalidated).toBe(true);
-    } finally { release(); cleanup(); client.clear(); }
   });
   test("rejects forged HTTP 200 SSE errors even when an SDK fabricates 429", async () => {
     const genuine = await gatewayError();

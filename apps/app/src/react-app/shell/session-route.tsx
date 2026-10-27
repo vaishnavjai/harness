@@ -21,7 +21,6 @@ import { buildDiagnosticsBundleJson } from "@/app/lib/diagnostics-bundle";
 import { downloadTextAsFile } from "@/app/lib/download";
 import { canCreateWorkspaces } from "@/app/lib/workspace-creation-policy";
 import { createClient, isPromptAdmissionUnknown, unwrap } from "@/app/lib/opencode";
-import { createClientV2, isOpencodeV2BaseUrl, v2PromptText, V2_SESSION_ARCHIVE_UNAVAILABLE } from "@/app/lib/opencode-v2-adapter";
 import { abortSessionSafe, forkSession, listCommands, revertSession, shellInSession, unrevertSession } from "@/app/lib/opencode-session";
 import { composeNativeSessionHistory, getNativeSessionMessages } from "@/app/lib/opencode-session-native";
 import { prefetchOpeningSessionHistory, sessionHistoryIdentity, sessionHistoryRuntimeOwner, useSessionHistoryRuntimeOwners } from "@/react-app/domains/session/surface/session-history";
@@ -568,7 +567,7 @@ export function SessionRoute() {
     locationKey: location.key,
     navigationGeneration: routeNavigationRef.current.generation,
   };
-  const archiveDisabledReason = isOpencodeV2BaseUrl(opencodeBaseUrl) ? V2_SESSION_ARCHIVE_UNAVAILABLE : undefined;
+  const archiveDisabledReason = undefined;
   const canPrefetchSelectedWorkspace = Boolean(opencodeClient && selectedWorkspaceEndpoint && !selectedWorkspaceError);
   const prefetchRuntimeWorkspaceId = selectedWorkspaceEndpoint?.workspaceId;
   const cancelOpeningPrefetchRef = useRef<(() => void) | undefined>(undefined);
@@ -1577,7 +1576,7 @@ export function SessionRoute() {
             skipGate: true,
             send: async () => {
               assertCurrent();
-              const promptClient = draft.mode === "shell" || draft.command || isOpencodeV2BaseUrl(opencodeBaseUrl)
+              const promptClient = draft.mode === "shell" || draft.command
                 ? opencodeClient
                 : createClient(opencodeBaseUrl, selectedWorkspaceRoot || undefined,
                   { token: selectedWorkspaceServerToken, mode: "harness" }, { desktopTransport: "main" });
@@ -1627,10 +1626,10 @@ export function SessionRoute() {
                     workspaceId: selectedWorkspaceId,
                     cacheKey: targetSessionId,
                     runtimeKey: environmentRuntimeKey,
-                    desktopTransport: isOpencodeV2BaseUrl(opencodeBaseUrl) ? undefined : "main",
+                    desktopTransport: "main",
                   });
                   assertCurrent();
-                  onPrepared?.(v2PromptText(parts));
+                  onPrepared?.();
                   const result = await promptClient.session.promptAsync({
                     sessionID: targetSessionId,
                     messageID: draft.messageId,
@@ -1855,8 +1854,7 @@ export function SessionRoute() {
     }
 
     const workspaceRoot = paneEndpoint.workspaceRoot;
-    const createEngineClient = isOpencodeV2BaseUrl(endpoint.opencodeBaseUrl) ? createClientV2 : createClient;
-    const workspaceOpencodeClient = createEngineClient(
+    const workspaceOpencodeClient = createClient(
       endpoint.opencodeBaseUrl,
       workspaceRoot || undefined,
       { token: endpoint.token, mode: "harness" },
@@ -1920,7 +1918,7 @@ export function SessionRoute() {
             skipGate: true,
             send: async () => {
               assertCurrent();
-              const promptClient = draft.mode === "shell" || draft.command || isOpencodeV2BaseUrl(endpoint.opencodeBaseUrl)
+              const promptClient = draft.mode === "shell" || draft.command
                 ? workspaceOpencodeClient
                 : createClient(endpoint.opencodeBaseUrl, workspaceRoot || undefined,
                   { token: endpoint.token, mode: "harness" }, { desktopTransport: "main" });
@@ -1965,10 +1963,10 @@ export function SessionRoute() {
                     workspaceId: workspace.id,
                     cacheKey: targetSessionId,
                     runtimeKey: workspace.workspaceType === "remote" ? null : environmentRuntimeKey,
-                    desktopTransport: isOpencodeV2BaseUrl(endpoint.opencodeBaseUrl) ? undefined : "main",
+                    desktopTransport: "main",
                   });
                   assertCurrent();
-                  onPrepared?.(v2PromptText(parts));
+                  onPrepared?.();
                   const result = await promptClient.session.promptAsync({
                     sessionID: targetSessionId,
                     messageID: draft.messageId,

@@ -61,25 +61,6 @@ mock.module("@/app/lib/opencode-session-native", () => ({
   getNativeSession: (endpoint: Parameters<typeof nativeSessionModule.getNativeSession>[0], sessionId: string) =>
     requestHydration(sessionId, "v1", endpoint.opencodeBaseUrl),
 }));
-const v2Module = await import("../src/app/lib/opencode-v2-adapter");
-const createV2Client = v2Module.createClientV2;
-mock.module("@/app/lib/opencode-v2-adapter", () => ({
-  ...v2Module,
-  createClientV2: (...args: Parameters<typeof createV2Client>) => {
-    const client = createV2Client(...args);
-    return {
-      ...client,
-      session: {
-        ...client.session,
-        get: async ({ sessionID }: { sessionID: string }) => ({
-          data: await requestHydration(sessionID, "v2", args[0]),
-          response: new Response(),
-        }),
-      },
-    };
-  },
-}));
-
 const serverModule = await import("../src/app/lib/harness-server");
 const createServerClient = serverModule.createHarnessServerClient;
 mock.module("@/app/lib/harness-server", () => ({
@@ -423,56 +404,6 @@ test("routing readiness starts the fifth selected local workspace before slow ba
 });
 
 for (const staleCompletesFirst of [true, false]) {
-  test(`refreshes every local inventory after switching to v2; stale v1 completes ${staleCompletesFirst ? "first" : "last"}`, async () => {
-    await mount();
-    // Routing discovery must not gate workspace bootstrap or remote inventory.
-    expect(route().loading).toBe(false);
-    expect(bootReadyCalls).toBeGreaterThan(0);
-    expect(route().opencodeClient).toBeNull();
-    expect(requests.map((request) => request.workspaceId)).toEqual(["remote"]);
-
-    await publishRouting(false);
-    const initial = requests.filter((request) => request.workspaceId !== "remote");
-    expect(initial.map((request) => request.workspaceId).sort()).toEqual(["ws_1", "ws_2"]);
-    expect(initial.every((request) => request.engine === "v1")).toBe(true);
-    await act(async () => {
-      initial.find((request) => request.workspaceId === "ws_2")?.response.resolve([session("ws_2", "cached-v1")]);
-    });
-    expect(route().sessionsByWorkspaceId.ws_2.map((item) => item.id)).toEqual(["cached-v1"]);
-    expect(route().retryingWorkspaceIds).not.toContain("ws_2");
-    const stale = initial.filter((request) => request.workspaceId === "ws_1");
-
-    localStatus = deferred();
-    await act(async () => { window.dispatchEvent(new Event("harness-server-settings-changed")); });
-    await publishRouting(true);
-    const fresh = requests.filter((request) => request.engine === "v2");
-    // The delayed list cannot block v2, and the already-loaded, unselected inventory refreshes too.
-    expect(fresh.map((request) => request.workspaceId).sort()).toEqual(["ws_1", "ws_2"]);
-    expect(requests.filter((request) => request.workspaceId === "remote")).toHaveLength(1);
-
-    const finishStale = async () => {
-      await act(async () => {
-        for (const request of stale) request.response.resolve([session(request.workspaceId, "obsolete")]);
-      });
-    };
-    if (staleCompletesFirst) {
-      await finishStale();
-      expect(route().sessionsByWorkspaceId.ws_1).toEqual([]);
-      expect(route().sessionsByWorkspaceId.ws_2.map((item) => item.id)).toEqual(["cached-v1"]);
-      expect(route().retryingWorkspaceIds).toContain("ws_1");
-      expect(route().retryingWorkspaceIds).toContain("ws_2");
-    }
-    await act(async () => {
-      for (const request of fresh) request.response.resolve([session(request.workspaceId, "fresh")]);
-    });
-    if (!staleCompletesFirst) await finishStale();
-    expect(route().sessionsByWorkspaceId.ws_1.map((item) => item.id)).toEqual(["fresh"]);
-    expect(route().sessionsByWorkspaceId.ws_2.map((item) => item.id)).toEqual(["fresh"]);
-    expect(route().retryingWorkspaceIds).not.toContain("ws_1");
-    expect(route().retryingWorkspaceIds).not.toContain("ws_2");
-  });
-}
-
 test("offline recovery reloads cleared inventories even when the unselected remote scope is unchanged", async () => {
   await mount();
   await publishRouting(false);
@@ -546,17 +477,6 @@ test("selecting a legacy remote worker neither blocks nor selects the engine for
   await publishRouting(true);
   expect(route().opencodeBaseUrl).toBe("http://remote.invalid/workspace/remote/opencode");
   expect(requests.filter((request) => request.engine === "v2").map((request) => request.workspaceId).sort()).toEqual(["ws_1", "ws_2"]);
-});
-
-test("a late routing-status response cannot switch inventories back to the old engine", async () => {
-  await mount();
-  const staleStatus = localStatus;
-  localStatus = deferred();
-  await act(async () => { window.dispatchEvent(new Event("harness-server-settings-changed")); });
-  await publishRouting(true);
-  await act(async () => { staleStatus.resolve({ enabled: false, chatRouting: false }); });
-  expect(route().opencodeBaseUrl.endsWith("/opencode2")).toBe(true);
-  expect(requests.filter((request) => request.workspaceId !== "remote").every((request) => request.engine === "v2")).toBe(true);
 });
 
 test("returning from remote B to remote A waits for fresh routing while retaining local readiness", async () => {

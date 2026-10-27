@@ -1652,13 +1652,7 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
   useEffect(() => {
     return reloadCoordinator.registerWorkspaceReloadControls({
       workspaceId: selectedWorkspace?.id || selectedWorkspaceId || "",
-      applyLiveChanges: async () => {
-        if (selectedWorkspace?.workspaceType === "remote") return false;
-        const status = await harnessClient?.getEngineV2PreviewStatus();
-        if (!status?.enabled || !status.chatRouting) return false;
-        await refreshProviderListQueries(getReactQueryClient()).catch(() => undefined);
-        return true;
-      },
+      applyLiveChanges: async () => false,
       canReloadWorkspaceEngine: () => Boolean(harnessClient && (selectedWorkspace?.id || selectedWorkspaceId)),
       reloadWorkspaceEngine: reloadWorkspaceEngineFromUi,
       activeSessions: () => activeReloadBlockingSessions,

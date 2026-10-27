@@ -2,7 +2,6 @@ import type { Message, Part, Session, SessionStatus, Todo } from "@opencode-ai/s
 
 import { closeSessionBrowserTabs } from "./desktop";
 import { createClient, unwrap, type FieldsResult } from "./opencode";
-import { createClientV2, isOpencodeV2BaseUrl } from "./opencode-v2-adapter";
 import type { HarnessSessionHistory, HarnessSessionSnapshot } from "./harness-server";
 import type { ResolvedWorkspaceEndpoint } from "./workspace-endpoint";
 
@@ -61,10 +60,7 @@ function readOwnedSnapshotTarget(
 }
 
 function createNativeOperations(endpoint: NativeSessionEndpoint): NativeSessionOperations {
-  const v2 = isOpencodeV2BaseUrl(endpoint.opencodeBaseUrl)
-    ? createClientV2(endpoint.opencodeBaseUrl, undefined, { token: endpoint.token })
-    : undefined;
-  const client = v2 ?? createClient(endpoint.opencodeBaseUrl, undefined, { mode: "harness", token: endpoint.token },
+  const client = createClient(endpoint.opencodeBaseUrl, undefined, { mode: "harness", token: endpoint.token },
     endpoint.desktopTransport ? { desktopTransport: endpoint.desktopTransport } : undefined);
   return {
     get: (sessionId, options) => client.session.get({ sessionID: sessionId }, options),
@@ -72,16 +68,6 @@ function createNativeOperations(endpoint: NativeSessionEndpoint): NativeSessionO
       const parameters = { sessionID: sessionId, limit, before: options?.before };
       const result = await client.session.messages(parameters, options);
       if (result.data === undefined || limit === undefined || !Number.isInteger(limit) || limit <= 0) return result;
-      if (v2) {
-        const pagination = "pagination" in result ? result.pagination : undefined;
-        if (pagination === undefined) return result;
-        if (!pagination || typeof pagination !== "object"
-          || !("limit" in pagination) || typeof pagination.limit !== "number"
-          || !("nextCursor" in pagination) || (pagination.nextCursor !== null && typeof pagination.nextCursor !== "string")) {
-          throw new Error("Invalid session history pagination metadata.");
-        }
-        return { ...result, pagination: { before: options?.before, nextCursor: pagination.nextCursor, limit: pagination.limit } };
-      }
       const nextCursor = result.response.headers.get("X-Next-Cursor");
       if (nextCursor !== null && nextCursor === options?.before) {
         throw new Error("Session history pagination cursor did not advance.");

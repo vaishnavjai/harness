@@ -10,7 +10,6 @@ import { Button } from "@/components/ui/button";
 
 import { hasTerminalSessionReply, interruptSessionTurn, sessionHasPendingSubmission, sessionNeedsStop, sessionWorkHeld, submitAfterInterruption, submitImmediateSessionTurn, subscribeSessionInterruption } from "@/app/lib/opencode-interruption";
 import { createClient, createPromptMessageID, isPromptAdmissionUnknown, promptAdmissionFailure, readPromptAdmission, unwrap } from "@/app/lib/opencode";
-import { createClientV2, isOpencodeV2BaseUrl, v2PromptText } from "@/app/lib/opencode-v2-adapter";
 import * as opencodeSessionNative from "@/app/lib/opencode-session-native";
 import type { NativeSessionSnapshotTarget } from "@/app/lib/opencode-session-native";
 import { isDesktopRuntime } from "@/app/lib/runtime-env";
@@ -1223,9 +1222,7 @@ export function SessionSurface(props: SessionSurfaceProps) {
   const autoOpenedTargetRef = useRef<string | null>(null);
   const initializedAutoOpenSessionRef = useRef<string | null>(null);
   const opencodeClient = useMemo(
-    () => isOpencodeV2BaseUrl(props.opencodeBaseUrl)
-      ? createClientV2(props.opencodeBaseUrl, props.workspaceRoot || undefined, { token: props.harnessToken })
-      : createClient(props.opencodeBaseUrl, props.workspaceRoot.trim() || undefined, { token: props.harnessToken, mode: "harness" }),
+    () => createClient(props.opencodeBaseUrl, props.workspaceRoot.trim() || undefined, { token: props.harnessToken, mode: "harness" }),
     [props.opencodeBaseUrl, props.harnessToken, props.workspaceRoot],
   );
 
@@ -1506,8 +1503,7 @@ export function SessionSurface(props: SessionSurfaceProps) {
       const acknowledgementText = item.preparedText ?? (pending.attachments.length ? undefined : text);
       const match = baseRenderedMessages.find((message) => message.role === "user"
         && !matchedIds.has(message.id)
-        && (message.id === (item.serverMessageId ?? pending.messageId) || (!item.serverMessageId && isOpencodeV2BaseUrl(props.opencodeBaseUrl) && !previousMessageIds.includes(message.id)
-          && Boolean(acknowledgementText?.trim()) && v2PromptText(message.parts) === acknowledgementText)));
+        && (message.id === (item.serverMessageId ?? pending.messageId)));
       const { parts, attachmentsReady } = pendingMessageParts(text, pending.attachments, match?.parts);
       if (!match) {
         const submissionIds = new Set(item.submissionMessageIds);
@@ -2437,9 +2433,8 @@ export function SessionSurface(props: SessionSurfaceProps) {
       // passes the workspace root), so the abort must target the same scope —
       // without it the server resolves the default project, finds no live run,
       // and answers `200: false` while the stream keeps going (#2014).
-      const stopClient = isOpencodeV2BaseUrl(props.opencodeBaseUrl) ? opencodeClient
-        : createClient(props.opencodeBaseUrl, props.workspaceRoot.trim() || undefined,
-          { token: props.harnessToken, mode: "harness" }, { desktopTransport: "main" });
+      const stopClient = createClient(props.opencodeBaseUrl, props.workspaceRoot.trim() || undefined,
+        { token: props.harnessToken, mode: "harness" }, { desktopTransport: "main" });
       await interruptSessionTurn(props.opencodeBaseUrl, stopClient, props.sessionId,
         props.workspaceRoot.trim() || undefined, {
           admissionUnknown: phase.kind === "admission_unknown",
@@ -2448,7 +2443,7 @@ export function SessionSurface(props: SessionSurfaceProps) {
         });
       // The surface survives navigation; refresh the stopped conversation, not
       // whichever query the observer is showing when cancellation finishes.
-      if (isDesktopRuntime() && !isOpencodeV2BaseUrl(props.opencodeBaseUrl)) {
+      if (isDesktopRuntime()) {
         await openingHistory.refreshFullSnapshot({ desktopTransport: "main" });
       } else {
         await queryClient.refetchQueries({ queryKey: snapshotQueryKey, exact: true });
@@ -3416,7 +3411,7 @@ export function SessionSurface(props: SessionSurfaceProps) {
                     <MessageListProvider
                       uiStateOwner={props.draftScope ? sessionOwner : null}
                       client={props.client}
-                      mcpAppEngine={isOpencodeV2BaseUrl(props.opencodeBaseUrl) ? "v2" : "v1"}
+                      mcpAppEngine="v1"
                       readOnly={archived || !archiveStateKnown || archiveHeld}
                       workspaceId={props.workspaceId}
                       sessionId={props.sessionId}

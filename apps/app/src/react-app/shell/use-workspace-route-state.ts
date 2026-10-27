@@ -31,7 +31,6 @@ import {
   type WorkspaceList,
 } from "@/app/lib/desktop";
 import { createClient, unwrap } from "@/app/lib/opencode";
-import { createClientV2 } from "@/app/lib/opencode-v2-adapter";
 import { getNativeSession } from "@/app/lib/opencode-session-native";
 import { createHarnessServerClient, HarnessServerError, type HarnessServerClient } from "@/app/lib/harness-server";
 import { isDesktopRuntime } from "@/app/lib/runtime-env";
@@ -77,7 +76,6 @@ import {
   stabilizeRouteWorkspaceOrder,
   type RouteSession,
   type RouteWorkspace,
-  v2RouteSessionList,
 } from "./route-workspaces";
 import {
   readActiveWorkspaceId,
@@ -271,9 +269,7 @@ export function useWorkspaceRouteState(input: UseWorkspaceRouteStateInput) {
   const endpointForSessionWorkspace = useCallback((workspace: RouteWorkspace | null | undefined): ResolvedWorkspaceEndpoint | null => {
     const endpoint = endpointForWorkspace(workspace);
     if (!endpoint) return null;
-    const routing = engineRoutingByServer[JSON.stringify([endpoint.baseUrl, endpoint.token])];
-    if (routing === undefined && workspace?.workspaceType !== "remote") return null;
-    return routing === true ? { ...endpoint, opencodeBaseUrl: `${endpoint.mountedBaseUrl}/opencode2` } : endpoint;
+    return endpoint;
   }, [endpointForWorkspace, engineRoutingByServer]);
   const refreshLifecycleRef = useRef(createRouteRefreshLifecycle());
   const workspacesRef = useRef<RouteWorkspace[]>([]);
@@ -480,10 +476,7 @@ export function useWorkspaceRouteState(input: UseWorkspaceRouteStateInput) {
               }));
             }
             try {
-              // The sidebar lists from whichever engine chat is routed to.
-              const fetchedItems = engineV2ChatRouting
-                ? await listRouteSessions(endpoint, v2RouteSessionList)
-                : await listRouteSessions(endpoint);
+              const fetchedItems = await listRouteSessions(endpoint);
               if (!isCurrent()) return;
               const workspaceRoot = normalizeDirectoryPath(workspace.path ?? "");
               let items = workspaceRoot && !isRemoteHarnessWorkspace
@@ -927,8 +920,7 @@ export function useWorkspaceRouteState(input: UseWorkspaceRouteStateInput) {
         || scope === null || sessionLoadScopeForWorkspace(currentWorkspace) !== scope) return false;
       const endpoint = endpointForWorkspace(currentWorkspace);
       if (!endpoint || endpoint.workspaceId !== runtimeWorkspaceId || endpoint.token !== harnessToken) return false;
-      const v2 = engineRoutingByServerRef.current[JSON.stringify([endpoint.baseUrl, endpoint.token])] === true;
-      return opencodeBaseUrl === (v2 ? `${endpoint.mountedBaseUrl}/opencode2` : endpoint.opencodeBaseUrl);
+      return opencodeBaseUrl === endpoint.opencodeBaseUrl;
     };
     const directoryMatches = (directory: string) => {
       const directoryScoped = workspace?.workspaceType !== "remote" || workspace.remoteType === "opencode";
@@ -1232,12 +1224,10 @@ export function useWorkspaceRouteState(input: UseWorkspaceRouteStateInput) {
   const selectedWorkspaceEndpoint = useWorkspaceServerClient(selectedWorkspace, { baseUrl, token });
   const selectedWorkspaceServerToken = selectedWorkspaceEndpoint?.token ?? "";
   const defaultOpencodeBaseUrl = selectedWorkspaceEndpoint?.opencodeBaseUrl ?? "";
-  const opencode2BaseUrl = selectedWorkspaceEndpoint ? `${selectedWorkspaceEndpoint.mountedBaseUrl}/opencode2` : "";
   const routingServerUrl = selectedWorkspaceEndpoint?.baseUrl ?? "";
   const routingServerToken = selectedWorkspaceEndpoint?.token ?? "";
-  const selectedEngineRouting = engineRoutingByServer[JSON.stringify([routingServerUrl, routingServerToken])];
-  const engineRoutingReady = Boolean(routingServerUrl) && selectedEngineRouting !== undefined;
-  const engineV2ChatRouting = selectedEngineRouting === true;
+  const engineRoutingReady = Boolean(routingServerUrl);
+  const engineV2ChatRouting = false;
   useEffect(() => {
     window.addEventListener("harness-server-settings-changed", engineRoutingPoller.refresh);
     window.addEventListener("harness-engine-changed", engineRoutingPoller.refresh);
@@ -1259,8 +1249,7 @@ export function useWorkspaceRouteState(input: UseWorkspaceRouteStateInput) {
       const harnessClient = createHarnessServerClient(server);
       sources.push({ key, read: async () => {
         try {
-          const status = await withRouteRefreshTimeout(harnessClient.getEngineV2PreviewStatus(), "Engine routing status");
-          return status.enabled && status.chatRouting;
+          return false;
         } catch (error) {
           // Only a legacy server's 404 establishes v1; transient failures stay unknown.
           if (error instanceof HarnessServerError && error.status === 404) return false;
@@ -1311,7 +1300,7 @@ export function useWorkspaceRouteState(input: UseWorkspaceRouteStateInput) {
     setRetryingWorkspaceIds((current) => Array.from(new Set([...current, ...changed.map((workspace) => workspace.id)])));
     void loadWorkspaceSessionsInBackground(orderRouteWorkspaces(changed, [selectedWorkspaceId]));
   }, [baseUrl, token, engineRoutingByServer, workspaces, selectedWorkspaceId, invalidateSessionInventory, loadWorkspaceSessionsInBackground, sessionLoadScopeForWorkspace, setSessionReferenceLoad]);
-  const opencodeBaseUrl = engineV2ChatRouting ? opencode2BaseUrl : defaultOpencodeBaseUrl;
+  const opencodeBaseUrl = defaultOpencodeBaseUrl;
   const selectedWorkspaceError = errorsByWorkspaceId[selectedWorkspaceId] ?? null;
   const selectedSessionKnown = Boolean(
     selectedSessionId &&
@@ -1380,11 +1369,7 @@ export function useWorkspaceRouteState(input: UseWorkspaceRouteStateInput) {
       for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
         if (cancelled) return;
         try {
-          const session = engineV2ChatRouting
-            ? unwrap(await createClientV2(opencode2BaseUrl, selectedWorkspaceRoot || undefined, {
-                token: selectedWorkspaceServerToken,
-              }).session.get({ sessionID: selectedSessionId }))
-            : await getNativeSession(selectedWorkspaceEndpoint, selectedSessionId);
+          const session = await getNativeSession(selectedWorkspaceEndpoint, selectedSessionId);
           if (cancelled) return;
           if (session.id !== selectedSessionId) {
             setModernRouteSessionResolution({
@@ -1455,16 +1440,12 @@ export function useWorkspaceRouteState(input: UseWorkspaceRouteStateInput) {
   const opencodeClient = useMemo(
     () =>
       engineRoutingReady && opencodeBaseUrl && selectedWorkspaceServerToken && !selectedWorkspaceError
-        ? engineV2ChatRouting
-          ? createClientV2(opencodeBaseUrl, selectedWorkspaceRoot || undefined, {
-              token: selectedWorkspaceServerToken,
-            })
-          : createClient(opencodeBaseUrl, selectedWorkspaceRoot || undefined, {
-              token: selectedWorkspaceServerToken,
-              mode: "harness",
-            })
+        ? createClient(opencodeBaseUrl, selectedWorkspaceRoot || undefined, {
+            token: selectedWorkspaceServerToken,
+            mode: "harness",
+          })
         : null,
-    [engineRoutingReady, engineV2ChatRouting, opencodeBaseUrl, selectedWorkspaceError, selectedWorkspaceRoot, selectedWorkspaceServerToken],
+    [engineRoutingReady, opencodeBaseUrl, selectedWorkspaceError, selectedWorkspaceRoot, selectedWorkspaceServerToken],
   );
   useEffect(() => {
     if (!developerMode || !opencodeClient) return;

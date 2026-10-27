@@ -253,7 +253,6 @@ mock.module("@/app/lib/harness-server", () => ({
       return { items: routeWorkspaces, activeId: primaryWorkspace.id };
     },
     activateWorkspace: async () => undefined,
-    getEngineV2PreviewStatus: async () => ({ enabled: v2Servers.has(options.baseUrl), chatRouting: v2Servers.has(options.baseUrl) }),
   }),
 }));
 const routeWorkspaceModule = await import("../src/react-app/shell/route-workspaces");
@@ -261,7 +260,7 @@ mock.module("@/react-app/shell/route-workspaces", () => ({
   ...routeWorkspaceModule,
   listRouteSessions: (endpoint: ResolvedWorkspaceEndpoint, transport?: RouteSessionListTransport) => {
     const response = deferred<RouteSession[]>();
-    inventoryReads.push({ endpoint, engine: transport === routeWorkspaceModule.v2RouteSessionList ? "v2" : "v1", response });
+    inventoryReads.push({ endpoint, engine: "v1", response });
     return response.promise;
   },
 }));

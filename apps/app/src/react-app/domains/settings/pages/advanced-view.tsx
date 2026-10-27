@@ -15,7 +15,6 @@ import type { useDenSession } from "../cloud/use-den-session";
 import { advancedLocalReducer, initialAdvancedLocalState } from "./advanced-view-state";
 import {
   AdvancedDeveloperSection,
-  AdvancedEngineV2PreviewSection,
   AdvancedCloudMcpDiagnosticsSection,
   AdvancedOrganizationServerSection,
   AdvancedRuntimeConfigSourcesSection,
@@ -212,8 +211,6 @@ export function AdvancedView(props: AdvancedViewProps) {
           configStatusError={configStatusError}
           onRefresh={refreshRuntimeConfigStatus}
         />
-
-        <AdvancedEngineV2PreviewSection client={props.engineClient} />
 
         <AdvancedWorkspaceRunModeSection />
 

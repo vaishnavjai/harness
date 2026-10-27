@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 
 import { HARNESS_AGENT_PROMPT, HARNESS_CONNECT_ROUTING_INSTRUCTION } from "../harness-agent-prompt.js";
-import { buildHarnessV2Instructions } from "../opencode-v2-instructions.js";
 import { HarnessCapabilitiesKnowledge } from "./harness-capabilities-knowledge.js";
 import { HarnessExtensionsPreview } from "./harness-extensions-preview.js";
 import {
@@ -12,10 +11,8 @@ import {
 } from "./harness-extensions-preview-steering.js";
 import { HarnessSpreadsheets } from "./harness-spreadsheets.js";
 
-test.each(["v1", "v2-connected", "v2-disconnected"])("%s gates native connection questions on the current host contract", async (engine) => {
-  const prompt = engine === "v1"
-    ? (await composePrompt())[0]
-    : buildHarnessV2Instructions(engine === "v2-connected").operatingInstructions;
+test("gates native connection questions on the current host contract", async () => {
+  const prompt = (await composePrompt())[0];
   for (const instruction of [
     "actually blocked on member OAuth",
     "explicitly requests connect/reconnect (never incidental discovery)",

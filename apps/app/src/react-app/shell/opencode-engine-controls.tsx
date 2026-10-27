@@ -1,13 +1,41 @@
 /** @jsxImportSource react */
 import { useEffect, useRef, useState } from "react";
-import type { EngineV2PreviewStatus, HarnessServerClient } from "@/app/lib/harness-server";
 import { isDesktopRuntime } from "@/app/lib/runtime-env";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/sonner";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel } from "@/components/ui/alert-dialog";
 import type { PaletteItem } from "./command-palette-search";
 
-export type OpencodeEngineClient = Pick<HarnessServerClient, "getEngineV2PreviewStatus" | "switchOpencodeEngine" | "migrateOpencodeHistory">;
+export interface EngineV2MigrationStatus {
+  state: "idle" | "running" | "completed" | "error";
+  imported: number;
+  skipped: number;
+  total: number;
+  error?: string;
+}
+
+export interface EngineV2PreviewStatus {
+  available: boolean;
+  enabled: boolean;
+  running: boolean;
+  chatRouting: boolean;
+  version?: string;
+  pid?: number;
+  binSource?: string;
+  migration?: EngineV2MigrationStatus;
+  mirroredProviderIds: string[];
+  skippedProviderIds: string[];
+  catalogModelIds: string[];
+  lastMirroredAt?: string;
+  lastError?: string;
+}
+
+export type OpencodeEngineClient = {
+  baseUrl?: string;
+  getEngineV2PreviewStatus?: () => Promise<EngineV2PreviewStatus>;
+  switchOpencodeEngine?: (engine: "v1" | "v2") => Promise<EngineV2PreviewStatus>;
+  migrateOpencodeHistory?: () => Promise<EngineV2PreviewStatus>;
+};
 
 export function useOpencodeEngineControls(client: OpencodeEngineClient | null | undefined, active = true) {
   const migrationRequested = useRef(false);
@@ -15,12 +43,12 @@ export function useOpencodeEngineControls(client: OpencodeEngineClient | null | 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [migrationOpen, setMigrationOpen] = useState(false);
-  const available = isDesktopRuntime() && Boolean(client);
+  const available = isDesktopRuntime() && Boolean(client?.getEngineV2PreviewStatus);
   useEffect(() => {
-    if (!client || !available || (!active && !migrationOpen && !busy && status?.migration?.state !== "running" && !(status?.enabled && !status.running))) return;
+    if (!client?.getEngineV2PreviewStatus || !available || (!active && !migrationOpen && !busy && status?.migration?.state !== "running" && !(status?.enabled && !status.running))) return;
     let disposed = false;
     const refresh = async () => {
-      try { const next = await client.getEngineV2PreviewStatus(); if (!disposed) { setStatus(next); setError(null); } }
+      try { const next = await client.getEngineV2PreviewStatus!(); if (!disposed) { setStatus(next); setError(null); } }
       catch (cause) { if (!disposed) setError(cause instanceof Error ? cause.message : "Reconnect to check the chat engine."); }
     };
     void refresh();
@@ -41,13 +69,13 @@ export function useOpencodeEngineControls(client: OpencodeEngineClient | null | 
     catch (cause) { const message = cause instanceof Error ? cause.message : "Could not update the engine. Try again."; setError(message); toast.error(message); }
     finally { setBusy(false); }
   };
-  const select = (engine: "v1" | "v2") => client && void run(async () => {
-    const next = await client.switchOpencodeEngine(engine);
+  const select = (engine: "v1" | "v2") => client?.switchOpencodeEngine && void run(async () => {
+    const next = await client.switchOpencodeEngine!(engine);
     window.dispatchEvent(new CustomEvent("harness-engine-changed"));
     return next;
   });
   // A server that does not offer the v2 preview gets no engine commands.
-  const offered = status?.available !== false;
+  const offered = Boolean(client?.getEngineV2PreviewStatus) && status?.available !== false;
   const items: PaletteItem[] = !offered ? [] : (["v1", "v2"] satisfies Array<"v1" | "v2">).map((engine) => ({
     id: `opencode.switch-${engine}`, title: `Switch to OpenCode ${engine}`,
     keywords: ["engine", "toggle", "enable", "opencode", engine], group: "actions",
@@ -82,7 +110,7 @@ export function useOpencodeEngineControls(client: OpencodeEngineClient | null | 
         This does not switch your chat engine.
       </AlertDialogDescription>
       <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel>
-        <Button disabled={disabled} onClick={() => { setMigrationOpen(false); if (client) { migrationRequested.current = true; void run(() => client.migrateOpencodeHistory()); } }}>Migrate chats</Button>
+        <Button disabled={disabled} onClick={() => { setMigrationOpen(false); if (client?.migrateOpencodeHistory) { migrationRequested.current = true; void run(() => client.migrateOpencodeHistory!()); } }}>Migrate chats</Button>
       </AlertDialogFooter>
     </AlertDialogContent>
   </AlertDialog>;

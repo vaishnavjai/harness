@@ -10,7 +10,6 @@ import {
   resetHarnessConnectSkillCatalogCacheForTests,
   type HarnessConnectSkill,
 } from "./connect-skill-catalog.js";
-import { buildHarnessV2Instructions } from "./opencode-v2-instructions.js";
 import { readConnectCloudMcp, writeConnectCloudMcp } from "./connect-state.js";
 import { writeRuntimeOpencodeConfig } from "./runtime-opencode-config-store.js";
 import type { ServerConfig } from "./types.js";
@@ -308,9 +307,7 @@ describe("Harness Connect skill catalog", () => {
         text: JSON.stringify({ $schema: "https://schemas.agentskills.io/discovery/0.2.0/schema.json", skills }) }] } });
     };
     const v1 = renderHarnessConnectSkillInstruction(await readHarnessConnectSkillCatalog(config, fetcher));
-    const v2 = buildHarnessV2Instructions(true);
     expect(v1.match(/^  <skill /gm)).toHaveLength(95);
-    expect(JSON.stringify(v2)).not.toContain("<available_remote_skills>");
     expect(calls).toHaveLength(3);
     // Switching identity must not reuse the previous principal's metadata.
     await writeConnectCloudMcp(config, { ...cloud, headers: { Authorization: "Bearer second" } });

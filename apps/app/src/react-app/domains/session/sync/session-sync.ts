@@ -9,7 +9,6 @@ import { gatewayUsageQueryPrefix } from "../../cloud/gateway-usage-state";
 import { closeSessionBrowserTabs } from "@/app/lib/desktop";
 import { takeTaskRunStart } from "@/app/lib/task-run-clock";
 import { createClient, unwrap } from "@/app/lib/opencode";
-import { createClientV2, isOpencodeV2BaseUrl } from "@/app/lib/opencode-v2-adapter";
 import { perfNow, recordPerfLog } from "@/app/lib/perf-log";
 import { isGeneratedSessionTitle } from "@/app/lib/session-title";
 import { normalizeEvent } from "@/app/utils";
@@ -205,9 +204,7 @@ type SessionStatusFetcher = (
 ) => Promise<Record<string, SessionStatus>>;
 
 function createSyncClient(baseUrl: string, harnessToken: string) {
-  return isOpencodeV2BaseUrl(baseUrl)
-    ? createClientV2(baseUrl, undefined, { token: harnessToken })
-    : createClient(baseUrl, undefined, { token: harnessToken, mode: "harness" });
+  return createClient(baseUrl, undefined, { token: harnessToken, mode: "harness" });
 }
 
 const defaultSyncSubscriptionFactory: SyncSubscriptionFactory = async (baseUrl, harnessToken, signal) => {
@@ -1535,17 +1532,7 @@ function applySessionRunStatus(
   const snapshotStartedAt = options.snapshotStartedAt;
   const store = useSessionActivityStore.getState();
   const previousRecord = store.recordsByWorkspaceId[workspaceId]?.[sessionId];
-  const v2 = isOpencodeV2BaseUrl(entry.input.baseUrl);
-  // /active only says running. Preserve the richer stream retry across polls
-  // from independent clients until actual execution progress or a terminal.
-  if (v2 && snapshotStartedAt !== undefined && status.type === "busy") {
-    if (entry.nativeTerminalSessions.has(sessionId)) {
-      if (options.source !== "connect-reconcile") return;
-      entry.nativeTerminalSessions.delete(sessionId);
-    }
-    const current = getReactQueryClient().getQueryData<SessionStatus>(statusKey(workspaceId, sessionId));
-    if (current?.type === "retry") status = current;
-  }
+
   const wasTrackedLive = entry.liveSessionIds.has(sessionId);
   const wasLive = wasTrackedLive || previousRecord?.runActive === true;
   if (typeof snapshotStartedAt === "number") {
@@ -1559,10 +1546,6 @@ function applySessionRunStatus(
   if (live && (!wasLive || !entry.gatewayUsageRuns.has(sessionId))) {
     entry.gatewayUsageRuns.set(sessionId, newGatewayUsageRun(`${workspaceId}:${sessionId}:run:${++gatewayUsageRunSequence}`));
   }
-  if (v2 && !live) {
-    store.replaceWaitingRequests(workspaceId, sessionId, "permission",
-      (getReactQueryClient().getQueryData<PendingPermission[]>(permissionKey(workspaceId, sessionId)) ?? []).map((permission) => permission.id));
-  }
   const observedAt = perfNow();
   if (live) {
     trackLiveSession(entry, sessionId, status, options.source ?? "stream");
@@ -1572,19 +1555,19 @@ function applySessionRunStatus(
   }
 
   const tracked = isTrackedSession(entry, sessionId);
-  if (tracked || v2) getReactQueryClient().setQueryData(statusKey(workspaceId, sessionId), status);
+  if (tracked) getReactQueryClient().setQueryData(statusKey(workspaceId, sessionId), status);
   if (!live) {
     // A level-triggered idle response is as authoritative as the SSE edge.
     // Converge through the same terminal path so a missed status event also
     // flushes final deltas and refreshes any final persisted message parts.
     const runStartedAt = takeTaskRunStart(sessionId);
-    if (runStartedAt !== null && (options.completed ?? !v2)) {
+    if (runStartedAt !== null && (options.completed ?? true)) {
       notifyDesktopEvent({ type: "task.completed", sessionId });
       entry.titleRecovery?.observe(sessionId);
     }
     const shouldRecordTerminal = wasLive || runStartedAt !== null;
     const shouldConvergeTerminal = shouldRecordTerminal || options.terminalEvent === true;
-    if (shouldConvergeTerminal && (options.completed ?? !v2)) {
+    if (shouldConvergeTerminal && (options.completed ?? true)) {
       const usageRun = entry.gatewayUsageRuns.get(sessionId) ?? newGatewayUsageRun(`${workspaceId}:${sessionId}:terminal:${entry.nativeSequenceBySession.get(sessionId)?.sequence ?? "unknown"}`);
       entry.gatewayUsageRuns.set(sessionId, usageRun);
       if (!usageRun.completed) {
@@ -1627,13 +1610,11 @@ function applySessionRunStatus(
 }
 
 function clearSessionRetry(entry: SyncEntry, workspaceId: string, sessionId: string) {
-  if (!isOpencodeV2BaseUrl(entry.input.baseUrl)) return;
-  const status = getReactQueryClient().getQueryData<SessionStatus>(statusKey(workspaceId, sessionId));
-  if (status?.type === "retry") applySessionRunStatus(entry, workspaceId, sessionId, { type: "busy" });
+  return;
 }
 
 async function reconcileSessionPermissions(entry: SyncEntry, sessionId: string) {
-  if (!isOpencodeV2BaseUrl(entry.input.baseUrl)) return;
+  return;
   entry.permissionReconciles.get(sessionId)?.abort();
   const controller = new AbortController();
   entry.permissionReconciles.set(sessionId, controller);

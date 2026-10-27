@@ -6,7 +6,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { engineInfo } from "@/app/lib/desktop";
-import { isOpencodeV2BaseUrl } from "@/app/lib/opencode-v2-adapter";
 import type { EngineInfo } from "@/app/lib/desktop-types";
 import { isDesktopRuntime } from "@/app/lib/runtime-env";
 import type { HarnessServerClient } from "@/app/lib/harness-server";
@@ -111,11 +110,7 @@ export function useEngineReload(input: UseEngineReloadInput) {
   useEffect(() => {
     return reloadCoordinator.registerWorkspaceReloadControls({
       workspaceId,
-      applyLiveChanges: async () => {
-        if (!isOpencodeV2BaseUrl(opencodeBaseUrl)) return false;
-        await refreshProviderListQueries(getReactQueryClient()).catch(() => undefined);
-        return true;
-      },
+      applyLiveChanges: async () => false,
       canReloadWorkspaceEngine: () => Boolean(client && workspaceId),
       reloadWorkspaceEngine: reloadWorkspaceEngineFromUi,
       activeSessions: () => activeReloadBlockingSessions,
@@ -163,13 +158,6 @@ export function useEngineReload(input: UseEngineReloadInput) {
         // agent while the session page is open.
         if (currentCursor === undefined || currentCursor === null) return;
         for (const event of response.items ?? []) {
-          // V2 watches these changes in the running location. Refresh the
-          // visible catalog without scheduling the legacy engine disposal.
-          if (isOpencodeV2BaseUrl(opencodeBaseUrl)
-            && (event.reason === "skills" || event.reason === "mcp" || event.reason === "config")) {
-            await refreshProviderListQueries(getReactQueryClient());
-            continue;
-          }
           reloadCoordinator.markReloadRequired(event.reason, event.trigger);
         }
       } catch {

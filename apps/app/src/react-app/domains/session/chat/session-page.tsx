@@ -110,7 +110,6 @@ import { isSameWorkbenchSession } from "./workbench-store";
 import { ReactSessionRuntime } from "../sync/runtime-sync";
 import { useSessionInteractions } from "../sync/use-session-interactions";
 import { createClient } from "@/app/lib/opencode";
-import { createClientV2, isOpencodeV2BaseUrl } from "@/app/lib/opencode-v2-adapter";
 import {
   availableNarrowPane,
   NarrowPaneSwitcher,
@@ -352,9 +351,8 @@ function WorkbenchPaneHeader(props: {
 
 /** Every visible conversation owns its pending interactions, including the side pane. */
 function SplitSessionSurface({ metadataCallbacks, ...props }: SessionSurfaceProps & { metadataCallbacks?: SessionMetadataCallbacks }) {
-  const client = useMemo(() => isOpencodeV2BaseUrl(props.opencodeBaseUrl)
-    ? createClientV2(props.opencodeBaseUrl, props.workspaceRoot, { token: props.harnessToken })
-    : createClient(props.opencodeBaseUrl, props.workspaceRoot, { token: props.harnessToken, mode: "harness" }),
+  const client = useMemo(() =>
+    createClient(props.opencodeBaseUrl, props.workspaceRoot, { token: props.harnessToken, mode: "harness" }),
   [props.opencodeBaseUrl, props.harnessToken, props.workspaceRoot]);
   const interactions = useSessionInteractions({
     client, workspaceId: props.workspaceId, sessionId: props.sessionId, workspaceRoot: props.workspaceRoot ?? "",

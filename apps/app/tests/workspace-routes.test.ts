@@ -27,48 +27,35 @@ import {
 import { resolveWorkspaceEndpoint } from "../src/app/lib/workspace-endpoint";
 
 describe("workspace session mutations", () => {
-  for (const engine of ["v1", "v2", "legacy"]) {
-    test(`creates and deletes through the owning server's ${engine} engine`, async () => {
-      const originalFetch = globalThis.fetch;
-      const requests: string[] = [];
-      globalThis.fetch = async (input, init) => {
-        const request = input instanceof Request ? input : new Request(input, init);
-        const path = new URL(request.url).pathname;
-        requests.push(`${request.method} ${path}`);
-        if (path === "/experimental/engine-v2-preview/status") {
-          return Response.json({
-            enabled: engine === "v2", running: engine === "v2", chatRouting: engine === "v2",
-            mirroredProviderIds: [], skippedProviderIds: [], catalogModelIds: [],
-          }, {
-            status: engine === "legacy" ? 404 : 200,
-          });
-        }
-        expect(request.headers.get("Authorization")).toBe("Bearer fixture-token");
-        if (request.method === "DELETE") return Response.json(true);
-        if (engine === "v2") expect(await request.json()).toMatchObject({ location: { directory: "/existing" } });
-        return Response.json({ id: "ses_created", title: "New session", time: { created: 1, updated: 1 } });
-      };
-      try {
-        const endpoint = resolveWorkspaceEndpoint({ id: "ws_existing", workspaceType: "local" }, {
-          baseUrl: "http://owner.test", token: "fixture-token",
-        });
-        if (!endpoint) throw new Error("Workspace endpoint missing");
-        const created = await createRouteSessionOnEngine(endpoint, "/existing");
-        expect(created.session.id).toBe("ses_created");
-        expect(created.endpoint.opencodeBaseUrl).toBe(`http://owner.test/workspace/ws_existing/${engine === "v2" ? "opencode2" : "opencode"}`);
-        expect(endpoint.opencodeBaseUrl).toBe("http://owner.test/workspace/ws_existing/opencode");
-        expect(await deleteRouteSession(endpoint, "ses_created")).toBe(true);
-        expect(requests).toEqual([
-          "GET /experimental/engine-v2-preview/status",
-          `POST /workspace/ws_existing/${engine === "v2" ? "opencode2/api/session" : "opencode/session"}`,
-          "GET /experimental/engine-v2-preview/status",
-          `DELETE /workspace/ws_existing/${engine === "v2" ? "opencode2/api/session" : "opencode/session"}/ses_created`,
-        ]);
-      } finally {
-        globalThis.fetch = originalFetch;
-      }
-    });
-  }
+  test("creates and deletes through the owning server's engine", async () => {
+    const originalFetch = globalThis.fetch;
+    const requests: string[] = [];
+    globalThis.fetch = async (input, init) => {
+      const request = input instanceof Request ? input : new Request(input, init);
+      const path = new URL(request.url).pathname;
+      requests.push(`${request.method} ${path}`);
+      expect(request.headers.get("Authorization")).toBe("Bearer fixture-token");
+      if (request.method === "DELETE") return Response.json(true);
+      return Response.json({ id: "ses_created", title: "New session", time: { created: 1, updated: 1 } });
+    };
+    try {
+      const endpoint = resolveWorkspaceEndpoint({ id: "ws_existing", workspaceType: "local" }, {
+        baseUrl: "http://owner.test", token: "fixture-token",
+      });
+      if (!endpoint) throw new Error("Workspace endpoint missing");
+      const created = await createRouteSessionOnEngine(endpoint, "/existing");
+      expect(created.session.id).toBe("ses_created");
+      expect(created.endpoint.opencodeBaseUrl).toBe("http://owner.test/workspace/ws_existing/opencode");
+      expect(endpoint.opencodeBaseUrl).toBe("http://owner.test/workspace/ws_existing/opencode");
+      expect(await deleteRouteSession(endpoint, "ses_created")).toBe(true);
+      expect(requests).toEqual([
+        "POST /workspace/ws_existing/opencode/session",
+        "DELETE /workspace/ws_existing/opencode/session/ses_created",
+      ]);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 
   test("a failed routing read cannot silently mutate a v1 session", async () => {
     const originalFetch = globalThis.fetch;

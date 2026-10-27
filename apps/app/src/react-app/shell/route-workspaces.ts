@@ -6,7 +6,6 @@
 import type { Session } from "@opencode-ai/sdk/v2/client";
 
 import { createClient, unwrap } from "@/app/lib/opencode";
-import { createClientV2, isOpencodeV2BaseUrl } from "@/app/lib/opencode-v2-adapter";
 import { deleteNativeSession } from "@/app/lib/opencode-session-native";
 import { HarnessServerError, type HarnessWorkspaceInfo } from "@/app/lib/harness-server";
 import type { ResolvedWorkspaceEndpoint } from "@/app/lib/workspace-endpoint";
@@ -52,21 +51,9 @@ const nativeRouteSessionList: RouteSessionListTransport = async ({ endpoint, lim
   return client.session.list({ limit });
 };
 
-export const v2RouteSessionList: RouteSessionListTransport = async ({ endpoint, limit, cursor }) =>
-  createClientV2(`${endpoint.mountedBaseUrl}/opencode2`, undefined, {
-    token: endpoint.token,
-  }).listSessionsPage({ limit, cursor });
-
 /** Resolve the owning server's engine even when this workspace isn't selected. */
 async function routeSessionEndpoint(endpoint: ResolvedWorkspaceEndpoint): Promise<ResolvedWorkspaceEndpoint> {
-  const status = await endpoint.client.getEngineV2PreviewStatus().catch((error: unknown) => {
-    // Servers predating the preview endpoint still use v1.
-    if (error instanceof HarnessServerError && error.status === 404) return null;
-    throw error;
-  });
-  return status?.enabled && status.chatRouting
-    ? { ...endpoint, opencodeBaseUrl: `${endpoint.mountedBaseUrl}/opencode2` }
-    : endpoint;
+  return endpoint;
 }
 
 /**
@@ -80,9 +67,7 @@ export async function createRouteSessionOnEngine(
   directory?: string,
 ): Promise<{ session: Session; endpoint: ResolvedWorkspaceEndpoint }> {
   const native = await routeSessionEndpoint(endpoint);
-  const client = isOpencodeV2BaseUrl(native.opencodeBaseUrl)
-    ? createClientV2(native.opencodeBaseUrl, directory, { token: native.token })
-    : createClient(native.opencodeBaseUrl, directory, { token: native.token, mode: "harness" });
+  const client = createClient(native.opencodeBaseUrl, directory, { token: native.token, mode: "harness" });
   return { session: unwrap(await client.session.create({ directory })), endpoint: native };
 }
 
