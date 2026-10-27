@@ -18,7 +18,6 @@ on:
       - apps/app/**
       - apps/desktop/**
       - apps/server/**
-      - packages/docs/**
       - packages/enterprise-mcp-client/**
       - packages/handsfree/**
       - packages/computer-use/**
