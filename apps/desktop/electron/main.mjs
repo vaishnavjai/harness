@@ -1099,7 +1099,6 @@ const IDLE_ENGINE_INFO = Object.freeze({
 
 const IDLE_HARNESS_SERVER_INFO = Object.freeze({
   running: false,
-  remoteAccessEnabled: false,
   host: null,
   port: null,
   baseUrl: null,
@@ -1907,12 +1906,6 @@ const desktopCommandHandlers = {
   },
   "workspaceCreate": async (event, ...args) => {
       return workspaceStore.createWorkspace(args[0] ?? {});
-  },
-  "workspaceCreateRemote": async (event, ...args) => {
-      return workspaceStore.createRemoteWorkspace(args[0] ?? {});
-  },
-  "workspaceUpdateRemote": async (event, ...args) => {
-      return workspaceStore.updateRemoteWorkspace(args[0] ?? {});
   },
   "workspaceUpdateDisplayName": async (event, ...args) => {
       return workspaceStore.updateWorkspaceDisplayName(args[0] ?? {});

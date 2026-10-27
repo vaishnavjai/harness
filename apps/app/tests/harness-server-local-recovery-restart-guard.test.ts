@@ -71,7 +71,6 @@ const HEALTHY_INFO = {
   clientToken: "client-token",
   hostToken: "host-token",
   ownerToken: "owner-token",
-  remoteAccessEnabled: false,
 };
 
 afterEach(() => {

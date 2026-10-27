@@ -423,7 +423,6 @@ function createHarnessServerState() {
     // Sticky ports and persisted tokens make the connection details identical
     // across restarts, so clients need this to observe a new server lifetime.
     generation: null,
-    remoteAccessEnabled: false,
     host: null,
     port: null,
     baseUrl: null,
@@ -447,7 +446,6 @@ export function snapshotHarnessServerState(state) {
   return {
     running,
     generation: typeof state.generation === "number" ? state.generation : null,
-    remoteAccessEnabled: state.remoteAccessEnabled,
     host: state.host,
     port: state.port,
     baseUrl: state.baseUrl,
@@ -481,15 +479,12 @@ export function resolveHarnessServerReuse({
   forceRestart,
   inProcess,
   lifecycleState,
-  remoteAccessEnabled,
-  requestedRemoteAccess,
   currentProjectDir,
   requestedProjectDir,
   platform,
 }) {
   if (forceRestart === true) return { reuse: false, retarget: false };
   if (inProcess !== true || lifecycleState !== "healthy") return { reuse: false, retarget: false };
-  if (remoteAccessEnabled !== (requestedRemoteAccess === true)) return { reuse: false, retarget: false };
   const retarget =
     normalizeWorkspaceKey(currentProjectDir, platform) !== normalizeWorkspaceKey(requestedProjectDir, platform);
   return { reuse: true, retarget };
@@ -552,29 +547,7 @@ async function readJsonFile(targetPath, fallback) {
   }
 }
 
-function selectLanAddress() {
-  const interfaces = os.networkInterfaces();
-  for (const entries of Object.values(interfaces)) {
-    for (const entry of entries ?? []) {
-      if (entry && entry.family === "IPv4" && entry.internal === false) {
-        return entry.address;
-      }
-    }
-  }
-  return null;
-}
 
-function buildConnectUrls(port) {
-  const hostname = os.hostname().trim();
-  const mdnsUrl = hostname ? `http://${hostname.replace(/\.local$/i, "")}.local:${port}` : null;
-  const lan = selectLanAddress();
-  const lanUrl = lan ? `http://${lan}:${port}` : null;
-  return {
-    connectUrl: lanUrl ?? mdnsUrl,
-    mdnsUrl,
-    lanUrl,
-  };
-}
 
 function targetTriple() {
   if (process.platform === "darwin") {
@@ -1946,7 +1919,7 @@ export function createRuntimeManager({
     }
     await stopChild(harnessServerState);
 
-    const host = options.remoteAccessEnabled ? "0.0.0.0" : "127.0.0.1";
+    const host = "127.0.0.1";
 
     const managedOpencode = options.manageOpencode ? resolveOpencodeBinary(options.opencodeBinPath) : null;
     harnessServerState.managedOpencodeBinPath = managedOpencode?.path ?? null;
@@ -2030,14 +2003,13 @@ export function createRuntimeManager({
     harnessServerState.inProcess = true;
     harnessServerGenerationCounter += 1;
     harnessServerState.generation = harnessServerGenerationCounter;
-    harnessServerState.remoteAccessEnabled = options.remoteAccessEnabled;
     harnessServerState.host = host;
     harnessServerState.port = boundPort;
     harnessServerState.baseUrl = baseUrl;
     harnessServerState.clientToken = tokens.clientToken;
     harnessServerState.hostToken = tokens.hostToken;
 
-    const connectUrls = options.remoteAccessEnabled ? buildConnectUrls(boundPort) : { connectUrl: null, mdnsUrl: null, lanUrl: null };
+    const connectUrls = { connectUrl: null, mdnsUrl: null, lanUrl: null };
     harnessServerState.connectUrl = connectUrls.connectUrl;
     harnessServerState.mdnsUrl = connectUrls.mdnsUrl;
     harnessServerState.lanUrl = connectUrls.lanUrl;
@@ -2126,7 +2098,6 @@ export function createRuntimeManager({
         opencodeBaseUrl: engineState.baseUrl,
         opencodeUsername: engineState.opencodeUsername,
         opencodePassword: engineState.opencodePassword,
-        remoteAccessEnabled: options.remoteAccessEnabled,
         manageOpencode: options.manageOpencode === true,
         opencodeBinPath: options.opencodeBinPath,
       });
@@ -2181,8 +2152,6 @@ export function createRuntimeManager({
       forceRestart: options.forceRestart,
       inProcess: harnessServerState.inProcess,
       lifecycleState,
-      remoteAccessEnabled: harnessServerState.remoteAccessEnabled,
-      requestedRemoteAccess: options.harnessRemoteAccess,
       currentProjectDir: engineState.projectDir,
       requestedProjectDir: safeProjectDir,
       platform: workspacePlatform,
@@ -2239,7 +2208,6 @@ export function createRuntimeManager({
       await ensureHarness({
         projectDir: safeProjectDir,
         workspacePaths,
-        remoteAccessEnabled: options.harnessRemoteAccess === true,
         manageOpencode: true,
         opencodeBinPath: options.opencodeBinPath,
       });
@@ -2264,14 +2232,10 @@ export function createRuntimeManager({
     if (!projectDir) {
       throw new Error("OpenCode is not configured for a local workspace");
     }
-    const harnessRemoteAccess = typeof options.harnessRemoteAccess === "boolean"
-      ? options.harnessRemoteAccess
-      : harnessServerState.remoteAccessEnabled;
     return engineStart(projectDir, {
       runtime: engineState.runtime,
       workspacePaths: [projectDir],
       opencodeEnableExa: options.opencodeEnableExa,
-      harnessRemoteAccess,
       forceRestart: true,
     });
   }
@@ -2308,7 +2272,6 @@ export function createRuntimeManager({
       opencodeBaseUrl: shouldManageOpencode ? null : engineState.baseUrl,
       opencodeUsername: shouldManageOpencode ? null : engineState.opencodeUsername,
       opencodePassword: shouldManageOpencode ? null : engineState.opencodePassword,
-      remoteAccessEnabled: options.remoteAccessEnabled === true,
       manageOpencode: shouldManageOpencode,
       opencodeBinPath: engineState.opencodeBinPath ?? harnessServerState.managedOpencodeBinPath,
     });

@@ -42,11 +42,9 @@ export type {
   HarnessServerInfo,
   UpdaterEnvironment,
   WorkspaceCreateInput,
-  WorkspaceCreateRemoteInput,
   WorkspaceExportSummary,
   WorkspaceList,
   WorkspaceHarnessConfig,
-  WorkspaceUpdateRemoteInput,
 } from "@harness/types/desktop-ipc";
 
 // Canonical wire shape shared with harness-server and the desktop bridge.

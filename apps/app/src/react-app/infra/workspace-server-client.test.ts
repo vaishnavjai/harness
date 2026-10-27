@@ -17,7 +17,7 @@ const localWorkspace: WorkspaceServerClientWorkspace = {
   workspaceType: "local",
 };
 
-const remoteWorkspace: WorkspaceServerClientWorkspace = {
+const workerWorkspace: WorkspaceServerClientWorkspace = {
   id: "rem_local-id",
   workspaceType: "remote",
   baseUrl: "https://worker.example.test",
@@ -30,12 +30,12 @@ describe("workspace server client primitive", () => {
     const server = { baseUrl: "http://127.0.0.1:4096", token: "local-token" };
     const state = createWorkspaceServerClientResolverState(server);
     const first = state.resolve(localWorkspace);
-    const fallback = state.resolve(remoteWorkspace);
+    const fallback = state.resolve(workerWorkspace);
     if (!first || !fallback) throw new Error("Expected workspace endpoints.");
     for (let index = 0; index < 3; index++) {
       const refreshed = state.update({ baseUrl: ` ${server.baseUrl} `, token: ` ${server.token} ` });
       expect(refreshed({ ...localWorkspace })).toBe(first);
-      expect(refreshed({ ...remoteWorkspace })).toBe(fallback);
+      expect(refreshed({ ...workerWorkspace })).toBe(fallback);
       expect(state.resolve(localWorkspace)?.client).toBe(first.client);
     }
   });
@@ -94,11 +94,11 @@ describe("workspace server client primitive", () => {
   });
 
   test("keys remote workspace endpoints from the owning worker, not the local server", () => {
-    const localKey = createWorkspaceServerClientCacheKey(remoteWorkspace, {
+    const localKey = createWorkspaceServerClientCacheKey(workerWorkspace, {
       baseUrl: "http://127.0.0.1:4096",
       token: "local-token-a",
     });
-    const changedLocalKey = createWorkspaceServerClientCacheKey(remoteWorkspace, {
+    const changedLocalKey = createWorkspaceServerClientCacheKey(workerWorkspace, {
       baseUrl: "http://127.0.0.1:5096",
       token: "local-token-b",
     });
@@ -107,7 +107,7 @@ describe("workspace server client primitive", () => {
       token: "local-token-a",
     });
 
-    const endpoint = resolver(remoteWorkspace);
+    const endpoint = resolver(workerWorkspace);
     if (!endpoint) throw new Error("Expected a remote workspace endpoint.");
 
     expect(changedLocalKey).toBe(localKey);

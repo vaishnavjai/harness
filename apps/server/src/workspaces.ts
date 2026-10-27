@@ -11,24 +11,6 @@ export function workspaceIdForPath(path: string): string {
   return workspaceIdForKey(path);
 }
 
-export function workspaceIdForRemote(baseUrl: string, directory?: string | null): string {
-  const normalizedBaseUrl = baseUrl.trim();
-  const normalizedDirectory = directory?.trim() ?? "";
-  const key = normalizedDirectory
-    ? `remote::${normalizedBaseUrl}::${normalizedDirectory}`
-    : `remote::${normalizedBaseUrl}`;
-  return workspaceIdForKey(key);
-}
-
-export function workspaceIdForHarness(hostUrl: string, workspaceId?: string | null): string {
-  const normalizedHostUrl = hostUrl.trim();
-  const normalizedWorkspaceId = workspaceId?.trim() ?? "";
-  const key = normalizedWorkspaceId
-    ? `harness::${normalizedHostUrl}::${normalizedWorkspaceId}`
-    : `harness::${normalizedHostUrl}`;
-  return workspaceIdForKey(key);
-}
-
 export function buildWorkspaceInfos(
   workspaces: WorkspaceConfig[],
   cwd: string,
@@ -37,36 +19,20 @@ export function buildWorkspaceInfos(
     const rawPath = workspace.path?.trim() ?? "";
     const workspaceType = workspace.workspaceType ?? "local";
     const resolvedPath = rawPath ? resolve(cwd, rawPath) : "";
-    const remoteType = workspace.remoteType;
-    const id = workspace.id?.trim()
-      || (workspaceType === "remote"
-        ? remoteType === "harness"
-          ? workspaceIdForHarness(workspace.harnessHostUrl ?? workspace.baseUrl ?? "", workspace.harnessWorkspaceId)
-          : workspaceIdForRemote(workspace.baseUrl ?? "", workspace.directory)
-        : workspaceIdForPath(resolvedPath));
+    const id = workspace.id?.trim() || workspaceIdForPath(resolvedPath);
     const name = workspace.name?.trim()
       || workspace.displayName?.trim()
-      || workspace.harnessWorkspaceName?.trim()
-      || basename(resolvedPath || workspace.directory?.trim() || workspace.baseUrl?.trim() || "Workspace");
+      || basename(resolvedPath || "Workspace");
     return {
       id,
       name,
       path: resolvedPath,
-      preset: workspace.preset?.trim() || (workspaceType === "remote" ? "remote" : "starter"),
+      preset: workspace.preset?.trim() || "starter",
       workspaceType,
-      remoteType,
-      baseUrl: workspace.baseUrl,
-      directory: workspace.directory,
       displayName: workspace.displayName,
-      harnessHostUrl: workspace.harnessHostUrl,
-      harnessToken: workspace.harnessToken,
-      harnessWorkspaceId: workspace.harnessWorkspaceId,
-      harnessWorkspaceName: workspace.harnessWorkspaceName,
       sandboxBackend: workspace.sandboxBackend,
       sandboxRunId: workspace.sandboxRunId,
       sandboxContainerName: workspace.sandboxContainerName,
-      opencodeUsername: workspace.opencodeUsername,
-      opencodePassword: workspace.opencodePassword,
     };
   });
 }

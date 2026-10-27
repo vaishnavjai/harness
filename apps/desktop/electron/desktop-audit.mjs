@@ -13,8 +13,6 @@ import { createAuditLogger } from "@harness/audit";
 /** Desktop bridge commands that change files, configuration or state. */
 export const AUDITED_DESKTOP_COMMANDS = new Set([
   "workspaceCreate",
-  "workspaceCreateRemote",
-  "workspaceUpdateRemote",
   "workspaceUpdateDisplayName",
   "workspaceForget",
   "workspaceAddAuthorizedRoot",

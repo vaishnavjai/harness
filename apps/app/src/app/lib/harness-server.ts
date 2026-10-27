@@ -227,7 +227,6 @@ export type HarnessServerSettings = {
   portOverride?: number;
   token?: string;
   hostToken?: string;
-  remoteAccessEnabled?: boolean;
 };
 
 // The shared WorkspaceWire contract now carries the opencode block; keep the
@@ -1010,7 +1009,6 @@ const STORAGE_URL_OVERRIDE = "harness.server.urlOverride";
 const STORAGE_PORT_OVERRIDE = "harness.server.port";
 const STORAGE_TOKEN = "harness.server.token";
 const STORAGE_HOST_AUTH_KEY = "harness.server.hostToken";
-const STORAGE_REMOTE_ACCESS = "harness.server.remoteAccessEnabled";
 
 type HarnessBootstrap = {
   token?: string;
@@ -1156,13 +1154,11 @@ export function readHarnessServerSettings(): HarnessServerSettings {
     const portOverride = portRaw ? Number(portRaw) : undefined;
     const token = window.localStorage.getItem(STORAGE_TOKEN) ?? undefined;
     const hostToken = window.localStorage.getItem(STORAGE_HOST_AUTH_KEY) ?? undefined;
-    const remoteAccessRaw = window.localStorage.getItem(STORAGE_REMOTE_ACCESS) ?? "";
     return {
       urlOverride: urlOverride ?? undefined,
       portOverride: Number.isNaN(portOverride) ? undefined : portOverride,
       token: token?.trim() || undefined,
       hostToken: hostToken?.trim() || undefined,
-      remoteAccessEnabled: remoteAccessRaw === "1",
     };
   } catch {
     return {};
@@ -1176,7 +1172,6 @@ export function writeHarnessServerSettings(next: HarnessServerSettings): Harness
     const portOverride = typeof next.portOverride === "number" ? next.portOverride : undefined;
     const token = next.token?.trim() || undefined;
     const hostToken = next.hostToken?.trim() || undefined;
-    const remoteAccessEnabled = next.remoteAccessEnabled === true;
 
     if (urlOverride) {
       window.localStorage.setItem(STORAGE_URL_OVERRIDE, urlOverride);
@@ -1202,11 +1197,7 @@ export function writeHarnessServerSettings(next: HarnessServerSettings): Harness
       window.localStorage.removeItem(STORAGE_HOST_AUTH_KEY);
     }
 
-    if (remoteAccessEnabled) {
-      window.localStorage.setItem(STORAGE_REMOTE_ACCESS, "1");
-    } else {
-      window.localStorage.removeItem(STORAGE_REMOTE_ACCESS);
-    }
+    
 
     return readHarnessServerSettings();
   } catch {
@@ -1302,7 +1293,6 @@ export function clearHarnessServerSettings() {
     window.localStorage.removeItem(STORAGE_PORT_OVERRIDE);
     window.localStorage.removeItem(STORAGE_TOKEN);
     window.localStorage.removeItem(STORAGE_HOST_AUTH_KEY);
-    window.localStorage.removeItem(STORAGE_REMOTE_ACCESS);
   } catch {
     // ignore
   }
@@ -1652,26 +1642,7 @@ export function createHarnessServerClient(options: { baseUrl: string; token?: st
         body: payload,
         timeoutMs: timeouts.activateWorkspace,
       }),
-    createRemoteWorkspace: (payload: {
-      baseUrl: string;
-      harnessHostUrl?: string | null;
-      harnessToken?: string | null;
-      harnessWorkspaceId?: string | null;
-      harnessWorkspaceName?: string | null;
-      displayName?: string | null;
-      directory?: string | null;
-      remoteType?: "harness" | "opencode";
-      sandboxBackend?: string | null;
-      sandboxRunId?: string | null;
-      sandboxContainerName?: string | null;
-    }) =>
-      requestJson<WorkspaceList>(baseUrl, "/workspaces/remote", {
-        token,
-        hostToken,
-        method: "POST",
-        body: payload,
-        timeoutMs: timeouts.activateWorkspace,
-      }),
+    
     updateWorkspaceDisplayName: (workspaceId: string, displayName: string | null) =>
       requestJson<WorkspaceList>(baseUrl, `/workspaces/${encodeURIComponent(workspaceId)}/display-name`, {
         token,

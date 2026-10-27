@@ -1,6 +1,5 @@
 // Shared pure helpers for the workspace-scoped routes (session-route,
 // settings-route). These were duplicated in both route files and had drifted:
-// settings-route was missing the remote-workspace clobber fix in
 // mergeRouteWorkspaces and used older session-status logic. One copy now.
 
 import type { Session } from "@opencode-ai/sdk/v2/client";
@@ -393,18 +392,7 @@ export function mergeRouteWorkspaces(
     }),
   );
 
-  // If a server workspace's id matches a desktop workspace marked as remote,
-  // skip the server's view entirely. The local Harness server may have stale
-  // registrations from earlier (buggy) activate calls that show up here as
-  // `workspaceType: "local"`, which would otherwise clobber the desktop's
-  // remote routing fields and send workspace-scoped requests back to the
-  // local server.
-  const remoteDesktopIds = new Set(
-    desktopWorkspaces.flatMap((workspace) => workspace.workspaceType === "remote" ? [workspace.id] : []),
-  );
-  const filteredServer = serverWorkspaceList.filter((workspace) => !remoteDesktopIds.has(workspace.id));
-
-  const mergedServer = filteredServer.map((workspace) => {
+  const mergedServer = serverWorkspaceList.map((workspace) => {
     const match =
       desktopById.get(workspace.id) ??
       desktopByPath.get(normalizeDirectoryPath(workspace.path ?? ""));

@@ -1,10 +1,10 @@
+import type { ShareField } from "./types";
 /** @jsxImportSource react */
 import { useCallback, useEffect, useMemo, useReducer } from "react";
 
 import {
   buildHarnessWorkspaceBaseUrl,
   createHarnessServerClient,
-  parseHarnessWorkspaceIdFromUrl,
 } from "../../../app/lib/harness-server";
 import type {
   EngineInfo,
@@ -83,17 +83,6 @@ export function useShareWorkspaceState(options: UseShareWorkspaceStateOptions) {
   const shareWorkspaceDetail = useMemo(() => {
     const workspace = shareWorkspace;
     if (!workspace) return "";
-    if (workspace.workspaceType === "remote") {
-      if (workspace.remoteType === "harness") {
-        const hostUrl = workspace.harnessHostUrl?.trim() || workspace.baseUrl?.trim() || "";
-        const mounted = buildHarnessWorkspaceBaseUrl(
-          hostUrl,
-          workspace.harnessWorkspaceId,
-        );
-        return mounted || hostUrl;
-      }
-      return workspace.baseUrl?.trim() || "";
-    }
     return workspace.path?.trim() || "";
   }, [shareWorkspace]);
 
@@ -147,109 +136,54 @@ export function useShareWorkspaceState(options: UseShareWorkspaceStateOptions) {
     };
   }, [options.harnessServerHostInfo, shareWorkspace]);
 
-  const shareFields = useMemo(() => {
+  const shareFields = useMemo((): ShareField[] => {
     const workspace = shareWorkspace;
-    if (!workspace) {
-      return [] as Array<{
-        label: string;
-        value: string;
-        secret?: boolean;
-        placeholder?: string;
-        hint?: string;
-      }>;
-    }
+    if (!workspace) return [];
 
-    if (workspace.workspaceType !== "remote") {
-      if (options.harnessServerHostInfo?.remoteAccessEnabled !== true) {
-        return [];
-      }
-      const hostUrl =
-        options.harnessServerHostInfo?.connectUrl?.trim() ||
-        options.harnessServerHostInfo?.lanUrl?.trim() ||
-        options.harnessServerHostInfo?.mdnsUrl?.trim() ||
-        options.harnessServerHostInfo?.baseUrl?.trim() ||
-        "";
-      const mountedUrl = shareLocalHarnessWorkspaceId
+    const hostUrl = options.harnessServerHostInfo?.baseUrl?.trim() ?? "";
+    const mountedUrl =
+      shareLocalHarnessWorkspaceId && hostUrl
         ? buildHarnessWorkspaceBaseUrl(hostUrl, shareLocalHarnessWorkspaceId)
         : null;
-      const url = mountedUrl || hostUrl;
-      const collaboratorToken = options.harnessServerHostInfo?.clientToken?.trim() || "";
-      const ownerToken =
-        collaboratorToken || options.harnessServerHostInfo?.ownerToken?.trim() || "";
-      return [
-        {
-          label: t("session.share_worker_url"),
-          value: url,
-          placeholder: !isDesktopRuntime()
-            ? t("session.share_desktop_app_required")
-            : t("session.share_starting_server"),
-          hint: mountedUrl
-            ? t("session.share_worker_url_phones_hint")
-            : hostUrl
-              ? t("session.share_worker_url_resolving_hint")
-              : undefined,
-        },
-        {
-          label: t("session.share_password"),
-          value: ownerToken,
-          secret: true,
-          placeholder: isDesktopRuntime() ? "-" : t("session.share_desktop_app_required"),
-          hint: mountedUrl
-            ? t("session.share_worker_url_phones_hint")
-            : t("session.share_owner_permission_hint"),
-        },
-        {
-          label: t("session.share_collaborator_label"),
-          value: collaboratorToken,
-          secret: true,
-          placeholder: isDesktopRuntime() ? "-" : t("session.share_desktop_app_required"),
-          hint: mountedUrl
-            ? t("session.share_collaborator_hint")
-            : t("session.share_collaborator_host_hint"),
-        },
-      ];
-    }
-
-    if (workspace.remoteType === "harness") {
-      const hostUrl = workspace.harnessHostUrl?.trim() || workspace.baseUrl?.trim() || "";
-      const url =
-        buildHarnessWorkspaceBaseUrl(hostUrl, workspace.harnessWorkspaceId) ||
-        hostUrl;
-      const token =
-        workspace.harnessToken?.trim() ||
-        options.harnessServerSettings.token?.trim() ||
-        "";
-      return [
-        {
-          label: t("session.share_worker_url"),
-          value: url,
-        },
-        {
-          label: t("session.share_password"),
-          value: token,
-          secret: true,
-          placeholder: token ? undefined : t("session.share_set_token_hint"),
-          hint: t("session.share_connected_with_hint"),
-        },
-      ];
-    }
-
-    const baseUrl = workspace.baseUrl?.trim() || workspace.path?.trim() || "";
-    const directory = workspace.directory?.trim() || "";
+    const url = mountedUrl || hostUrl;
+    const collaboratorToken =
+      options.harnessServerHostInfo?.clientToken?.trim() || "";
+    const ownerToken =
+      collaboratorToken || options.harnessServerHostInfo?.ownerToken?.trim() || "";
     return [
       {
-        label: t("session.share_opencode_base_url"),
-        value: baseUrl,
+        label: t("session.share_worker_url"),
+        value: url,
+        placeholder: !isDesktopRuntime()
+          ? t("session.share_desktop_app_required")
+          : t("session.share_starting_server"),
+        hint: mountedUrl
+          ? t("session.share_worker_url_phones_hint")
+          : hostUrl
+            ? t("session.share_worker_url_resolving_hint")
+            : undefined,
       },
       {
-        label: t("common.path"),
-        value: directory,
-        placeholder: t("common.default_parens"),
+        label: t("session.share_password"),
+        value: ownerToken,
+        secret: true,
+        placeholder: isDesktopRuntime() ? "-" : t("session.share_desktop_app_required"),
+        hint: mountedUrl
+          ? t("session.share_worker_url_phones_hint")
+          : t("session.share_owner_permission_hint"),
+      },
+      {
+        label: t("session.share_collaborator_label"),
+        value: collaboratorToken,
+        secret: true,
+        placeholder: isDesktopRuntime() ? "-" : t("session.share_desktop_app_required"),
+        hint: mountedUrl
+          ? t("session.share_collaborator_hint")
+          : t("session.share_collaborator_host_hint"),
       },
     ];
   }, [
     options.harnessServerHostInfo,
-    options.harnessServerSettings,
     shareLocalHarnessWorkspaceId,
     shareWorkspace,
   ]);
@@ -266,36 +200,20 @@ export function useShareWorkspaceState(options: UseShareWorkspaceStateOptions) {
   const shareServiceDisabledReason = useMemo(() => {
     const workspace = shareWorkspace;
     if (!workspace) return t("session.share_select_workspace");
-    if (workspace.workspaceType === "remote" && workspace.remoteType !== "harness") {
-      return t("session.share_harness_workers_only");
-    }
-    if (workspace.workspaceType !== "remote") {
-      const baseUrl = options.harnessServerHostInfo?.baseUrl?.trim() ?? "";
-      const token =
-        options.harnessServerHostInfo?.ownerToken?.trim() ||
-        options.harnessServerHostInfo?.clientToken?.trim() ||
-        "";
-      if (!baseUrl || !token) {
-        return t("session.share_local_host_not_ready");
-      }
-    } else {
-      const hostUrl = workspace.harnessHostUrl?.trim() || workspace.baseUrl?.trim() || "";
-      const token =
-        workspace.harnessToken?.trim() ||
-        options.harnessServerSettings.token?.trim() ||
-        "";
-      if (!hostUrl) return t("session.share_missing_host_url");
-      if (!token) return t("session.share_missing_token");
+    const baseUrl = options.harnessServerHostInfo?.baseUrl?.trim() ?? "";
+    const token =
+      options.harnessServerHostInfo?.ownerToken?.trim() ||
+      options.harnessServerHostInfo?.clientToken?.trim() ||
+      "";
+    if (!baseUrl || !token) {
+      return t("session.share_local_host_not_ready");
     }
     return null;
-  }, [options.harnessServerHostInfo, options.harnessServerSettings, shareWorkspace]);
+  }, [options.harnessServerHostInfo, shareWorkspace]);
 
   const exportDisabledReason = useMemo(() => {
     const workspace = shareWorkspace;
     if (!workspace) return t("session.export_desktop_only_local");
-    if (workspace.workspaceType === "remote") {
-      return t("session.export_local_only");
-    }
     if (!isDesktopRuntime()) return t("session.export_desktop_only");
     if (options.exportWorkspaceBusy) return t("session.export_already_running");
     return null;

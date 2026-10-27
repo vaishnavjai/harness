@@ -39,8 +39,6 @@ type RemoteWorkspaceInput = {
 
 export type HarnessServerStoreSnapshot = {
   harnessServerSettings: HarnessServerSettings;
-  shareRemoteAccessBusy: boolean;
-  shareRemoteAccessError: string | null;
   harnessServerUrl: string;
   harnessServerBaseUrl: string;
   harnessServerAuth: { token?: string; hostToken?: string };
@@ -76,8 +74,6 @@ type CreateHarnessServerStoreOptions = {
 
 type MutableState = {
   harnessServerSettings: HarnessServerSettings;
-  shareRemoteAccessBusy: boolean;
-  shareRemoteAccessError: string | null;
   harnessServerUrl: string;
   harnessServerStatus: HarnessServerStatus;
   harnessServerCapabilities: HarnessServerCapabilities | null;
@@ -101,8 +97,6 @@ function sameHarnessServerSnapshot(
 ): boolean {
   return (
     current.harnessServerSettings === next.harnessServerSettings &&
-    current.shareRemoteAccessBusy === next.shareRemoteAccessBusy &&
-    current.shareRemoteAccessError === next.shareRemoteAccessError &&
     current.harnessServerUrl === next.harnessServerUrl &&
     current.harnessServerBaseUrl === next.harnessServerBaseUrl &&
     current.harnessServerAuth.token === next.harnessServerAuth.token &&
@@ -143,8 +137,6 @@ export function createHarnessServerStore(options: CreateHarnessServerStoreOption
 
   let state: MutableState = {
     harnessServerSettings: readHarnessServerSettings(),
-    shareRemoteAccessBusy: false,
-    shareRemoteAccessError: null,
     harnessServerUrl: "",
     harnessServerStatus: "disconnected",
     harnessServerCapabilities: null,
@@ -259,8 +251,6 @@ export function createHarnessServerStore(options: CreateHarnessServerStoreOption
 
     const nextSnapshot: HarnessServerStoreSnapshot = {
       harnessServerSettings: state.harnessServerSettings,
-      shareRemoteAccessBusy: state.shareRemoteAccessBusy,
-      shareRemoteAccessError: state.shareRemoteAccessError,
       harnessServerUrl,
       harnessServerBaseUrl,
       harnessServerAuth,
@@ -807,9 +797,7 @@ export function createHarnessServerStore(options: CreateHarnessServerStoreOption
     }
 
     try {
-      hostInfo = await harnessServerRestart({
-        remoteAccessEnabled: state.harnessServerSettings.remoteAccessEnabled === true,
-      }) as HarnessServerInfo;
+      hostInfo = await harnessServerRestart({}) as HarnessServerInfo;
       mutateState((current) => ({ ...current, harnessServerHostInfo: hostInfo }));
     } catch {
       return null;
@@ -830,44 +818,6 @@ export function createHarnessServerStore(options: CreateHarnessServerStoreOption
       hostToken: hostToken || undefined,
     });
   }
-
-  const saveShareRemoteAccess = async (enabled: boolean) => {
-    if (state.shareRemoteAccessBusy) return;
-    const previous = state.harnessServerSettings;
-    const next: HarnessServerSettings = {
-      ...previous,
-      remoteAccessEnabled: enabled,
-    };
-
-    mutateState((current) => ({
-      ...current,
-      shareRemoteAccessBusy: true,
-      shareRemoteAccessError: null,
-    }));
-    updateHarnessServerSettings(next);
-
-    try {
-      if (isDesktopRuntime() && options.selectedWorkspaceDisplay().workspaceType === "local") {
-        const restarted = await options.restartLocalServer();
-        if (!restarted) {
-          throw new Error(t("app.error_restart_local_worker"));
-        }
-        await reconnectHarnessServer();
-      }
-    } catch (error) {
-      updateHarnessServerSettings(previous);
-      mutateState((current) => ({
-        ...current,
-        shareRemoteAccessError:
-          error instanceof Error
-            ? error.message
-            : t("app.error_remote_access"),
-      }));
-      return;
-    } finally {
-      setStateField("shareRemoteAccessBusy", false);
-    }
-  };
 
   refreshSnapshot();
 
@@ -892,7 +842,6 @@ export function createHarnessServerStore(options: CreateHarnessServerStoreOption
     setHarnessServerSettings,
     updateHarnessServerSettings,
     resetHarnessServerSettings,
-    saveShareRemoteAccess,
     checkHarnessServer,
     testHarnessServerConnection,
     reconnectHarnessServer,

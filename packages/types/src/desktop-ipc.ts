@@ -72,7 +72,6 @@ export type HarnessServerInfo = {
    * the bridge predates the field or no start completed yet.
    */
   generation: number | null;
-  remoteAccessEnabled: boolean;
   host: string | null;
   port: number | null;
   baseUrl: string | null;
@@ -341,26 +340,6 @@ export type WorkspaceCreateInput = {
   preset?: string | null;
 };
 
-export type WorkspaceCreateRemoteInput = {
-  baseUrl: string;
-  remoteType?: "harness" | "opencode" | null;
-  directory?: string | null;
-  displayName?: string | null;
-  harnessHostUrl?: string | null;
-  harnessToken?: string | null;
-  harnessClientToken?: string | null;
-  harnessHostToken?: string | null;
-  harnessWorkspaceId?: string | null;
-  harnessWorkspaceName?: string | null;
-  sandboxBackend?: string | null;
-  sandboxRunId?: string | null;
-  sandboxContainerName?: string | null;
-};
-
-export type WorkspaceUpdateRemoteInput = WorkspaceCreateRemoteInput & {
-  workspaceId: string;
-};
-
 export type UiControlBridgeInfo = {
   baseUrl?: string;
   token?: string;
@@ -486,8 +465,6 @@ export type DesktopCommandMap = {
   workspaceSetSelected: { args: [workspaceId: string]; result: WorkspaceList };
   workspaceSetRuntimeActive: { args: [workspaceId: string | null]; result: WorkspaceList };
   workspaceCreate: { args: [input: WorkspaceCreateInput]; result: WorkspaceList };
-  workspaceCreateRemote: { args: [input: WorkspaceCreateRemoteInput]; result: WorkspaceList };
-  workspaceUpdateRemote: { args: [input: WorkspaceUpdateRemoteInput]; result: WorkspaceList };
   workspaceUpdateDisplayName: {
     args: [input: { workspaceId: string; displayName?: string | null }];
     result: WorkspaceList;

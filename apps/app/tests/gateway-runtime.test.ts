@@ -499,7 +499,6 @@ describe("non-gateway connection modes", () => {
         portOverride: 8787,
         token: "fresh-token",
         hostToken: "fresh-host-token",
-        remoteAccessEnabled: false,
       });
     } finally {
       restoreEnv("VITE_HARNESS_URL", previous.url);

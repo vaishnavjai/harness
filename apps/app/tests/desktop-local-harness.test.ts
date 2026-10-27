@@ -17,7 +17,6 @@ describe("harnessServerSettingsChanged", () => {
       portOverride: 4187,
       token: "owner",
       hostToken: "host",
-      remoteAccessEnabled: false,
     };
 
     expect(harnessServerSettingsChanged(settings, { ...settings })).toBe(false);
@@ -28,7 +27,6 @@ describe("harnessServerSettingsChanged", () => {
 function serverInfo(overrides: Partial<HarnessServerInfo> = {}): HarnessServerInfo {
   return {
     running: false,
-    remoteAccessEnabled: false,
     host: null,
     port: null,
     baseUrl: null,

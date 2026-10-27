@@ -58,13 +58,12 @@ export function harnessServerSettingsChanged(
   return previous.urlOverride !== next.urlOverride
     || previous.portOverride !== next.portOverride
     || previous.token !== next.token
-    || previous.hostToken !== next.hostToken
-    || (previous.remoteAccessEnabled === true) !== (next.remoteAccessEnabled === true);
+    || previous.hostToken !== next.hostToken;
 }
 
 /**
  * Poll the local server bridge until it reports a ready server. A restart
- * (app update, remote-access toggle, slow cold start) briefly answers with
+ * (app update, slow cold start) briefly answers with
  * `running: false` or without a base URL/tokens; that window is a readiness
  * gap, not a failure. Bounded: returns the last observed info (ready or not)
  * after `maxAttempts` polls so callers decide how to report exhaustion.
@@ -161,7 +160,6 @@ export async function ensureDesktopLocalHarnessConnection(
       await engineStart(workspaceRoot, {
         runtime: "direct",
         workspacePaths,
-        harnessRemoteAccess: readHarnessServerSettings().remoteAccessEnabled === true,
       });
       startedEngine = true;
     }
@@ -180,7 +178,6 @@ export async function ensureDesktopLocalHarnessConnection(
       token: info.ownerToken?.trim() || info.clientToken?.trim() || undefined,
       hostToken: info.hostToken?.trim() || undefined,
       portOverride: info.port ?? undefined,
-      remoteAccessEnabled: info.remoteAccessEnabled === true,
     });
     if (startedEngine || harnessServerSettingsChanged(previousSettings, nextSettings)) {
       emitHarnessSettingsChanged();

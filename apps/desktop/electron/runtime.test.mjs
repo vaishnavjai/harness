@@ -143,8 +143,6 @@ describe("resolveHarnessServerReuse", () => {
     forceRestart: undefined,
     inProcess: true,
     lifecycleState: "healthy",
-    remoteAccessEnabled: false,
-    requestedRemoteAccess: false,
     currentProjectDir: "/Users/person/workspace-a",
     requestedProjectDir: "/Users/person/workspace-a",
     platform: "darwin",
@@ -188,10 +186,6 @@ describe("resolveHarnessServerReuse", () => {
   it("gives up the server only for an explicit restart, host rebind, or unhealthy runtime", () => {
     assert.deepEqual(
       resolveHarnessServerReuse({ ...healthy, forceRestart: true }),
-      { reuse: false, retarget: false },
-    );
-    assert.deepEqual(
-      resolveHarnessServerReuse({ ...healthy, requestedRemoteAccess: true }),
       { reuse: false, retarget: false },
     );
     assert.deepEqual(
@@ -450,7 +444,6 @@ describe("resetRuntimeStatesAfterFailedServerStart", () => {
       child: null,
       childExited: true,
       inProcess: true,
-      remoteAccessEnabled: true,
       host: "127.0.0.1",
       port: 4141,
       baseUrl: "http://127.0.0.1:4141",

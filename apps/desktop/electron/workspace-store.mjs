@@ -13,7 +13,6 @@ import {
   harnessServerConfigPath as resolveHarnessServerConfigPath,
 } from "@harness/paths";
 
-import { harnessWorkspaceDisplayName, selectHarnessWorkspaceForConnection } from "./remote-workspace.mjs";
 import { exportWorkspaceConfig, importWorkspaceConfig } from "./workspace-archive.mjs";
 
 const EMPTY_WORKSPACE_LIST = Object.freeze({
@@ -618,23 +617,13 @@ export function createWorkspaceStore({
       if (!isRecord(entry)) continue;
       const workspaceType = entry.workspaceType === "remote" ? "remote" : "local";
       const rawPath = typeof entry.path === "string" ? entry.path.trim() : "";
-      const normalizedPath = workspaceType === "local"
-        ? await normalizeLocalWorkspacePath(normalizeRecoveredWorkspacePath(rawPath))
-        : rawPath;
-      if (workspaceType === "local" && (!normalizedPath || !(await pathExists(normalizedPath)))) continue;
+      const normalizedPath = await normalizeLocalWorkspacePath(normalizeRecoveredWorkspacePath(rawPath));
+      if (!normalizedPath || !(await pathExists(normalizedPath))) continue;
 
-      const baseUrl = typeof entry.baseUrl === "string" ? entry.baseUrl.trim() : "";
-      const directory = typeof entry.directory === "string" && entry.directory.trim() ? entry.directory.trim() : null;
-      const remoteType = entry.remoteType === "opencode" ? "opencode" : "harness";
-      const harnessWorkspaceId = typeof entry.harnessWorkspaceId === "string" ? entry.harnessWorkspaceId.trim() : "";
       const id = typeof entry.id === "string" && entry.id.trim()
         ? entry.id.trim()
-        : workspaceType === "remote"
-          ? remoteType === "harness"
-            ? harnessRemoteWorkspaceId(baseUrl, harnessWorkspaceId)
-            : remoteWorkspaceId(baseUrl, directory)
-          : localWorkspaceId(normalizedPath);
-      const key = workspaceType === "remote" ? id : normalizeWorkspacePathKey(normalizedPath);
+        : localWorkspaceId(normalizedPath);
+      const key = normalizeWorkspacePathKey(normalizedPath);
       if (!key || seen.has(key)) continue;
       seen.add(key);
       workspaces.push(normalizeWorkspaceEntry({
@@ -646,8 +635,7 @@ export function createWorkspaceStore({
           : path.basename(normalizedPath) || "Workspace",
         displayName: typeof entry.displayName === "string" ? entry.displayName : undefined,
         preset: typeof entry.preset === "string" && entry.preset.trim() ? entry.preset.trim() : "starter",
-        workspaceType,
-        ...(workspaceType === "remote" ? { remoteType, baseUrl, directory } : {}),
+        workspaceType: "local",
       }));
     }
     return workspaces;
@@ -667,111 +655,14 @@ export function createWorkspaceStore({
     return stableWorkspaceId(workspacePath);
   }
 
-  function remoteWorkspaceId(baseUrl, directory) {
-    const key = String(directory ?? "").trim()
-      ? `remote::${baseUrl}::${String(directory).trim()}`
-      : `remote::${baseUrl}`;
-    return stableWorkspaceId(key);
-  }
-
-  function parseHarnessWorkspaceIdFromUrl(input) {
-    const raw = String(input ?? "").trim();
-    if (!raw) return null;
-    try {
-      const url = new URL(raw);
-      const segments = url.pathname.split("/").filter(Boolean);
-      const workspaceIndex = segments.indexOf("workspace");
-      const legacyIndex = segments.indexOf("w");
-      const mountIndex = workspaceIndex >= 0 ? workspaceIndex : legacyIndex;
-      return mountIndex >= 0 && segments[mountIndex + 1]
-        ? decodeURIComponent(segments[mountIndex + 1])
-        : null;
-    } catch {
-      const match = raw.match(/\/(?:workspace|w)\/([^/?#]+)/);
-      if (!match?.[1]) return null;
-      try {
-        return decodeURIComponent(match[1]);
-      } catch {
-        return match[1];
-      }
-    }
-  }
-
-  function stripHarnessWorkspaceMount(input) {
-    const raw = String(input ?? "").trim();
-    if (!raw) return null;
-    try {
-      const url = new URL(raw);
-      const segments = url.pathname.split("/").filter(Boolean);
-      const workspaceIndex = segments.indexOf("workspace");
-      const legacyIndex = segments.indexOf("w");
-      const mountIndex = workspaceIndex >= 0 ? workspaceIndex : legacyIndex;
-      if (mountIndex >= 0 && segments[mountIndex + 1]) {
-        const prefix = segments.slice(0, mountIndex).join("/");
-        url.pathname = prefix ? `/${prefix}` : "/";
-      }
-      return url.toString().replace(/\/+$/, "");
-    } catch {
-      return raw.replace(/\/(?:workspace|w)\/[^/?#]+.*$/, "").replace(/\/+$/, "") || raw;
-    }
-  }
-
-  function harnessRemoteWorkspaceId(hostUrl, workspaceId) {
-    const remoteWorkspaceId = String(workspaceId ?? "").trim() || parseHarnessWorkspaceIdFromUrl(hostUrl);
-    if (remoteWorkspaceId) return `rem_${remoteWorkspaceId}`;
-    return `rem_${createHash("sha256").update(`harness::${hostUrl}`).digest("hex").slice(0, 12)}`;
-  }
-
-  async function fetchHarnessWorkspaceList(hostUrl, token, hostToken) {
-    const url = `${String(hostUrl ?? "").replace(/\/+$/, "")}/workspaces`;
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8_000);
-    const headers = new Headers();
-    const bearerToken = String(token ?? "").trim();
-    const hostAuthToken = String(hostToken ?? "").trim();
-    if (bearerToken) headers.set("Authorization", `Bearer ${bearerToken}`);
-    if (hostAuthToken) headers.set("X-Harness-Host-Token", hostAuthToken);
-
-    try {
-      const electron = await import("electron").catch(() => null);
-      const fetcher = typeof electron?.net?.fetch === "function" ? electron.net.fetch.bind(electron.net) : fetch;
-      const response = await fetcher(url, {
-        headers,
-        signal: controller.signal,
-        credentials: "omit",
-        cache: "no-store",
-      });
-      if (!response.ok) {
-        throw new Error(`Harness workspace discovery failed (${response.status} ${response.statusText || "HTTP error"})`);
-      }
-      return await response.json();
-    } finally {
-      clearTimeout(timeout);
-    }
-  }
-
-  async function discoverHarnessWorkspace({ hostUrl, token, hostToken, directory }) {
-    const list = await fetchHarnessWorkspaceList(hostUrl, token, hostToken);
-    return selectHarnessWorkspaceForConnection(list, directory);
-  }
-
   function normalizeWorkspaceEntry(input) {
     return {
       id: String(input.id),
       name: String(input.name ?? "Workspace"),
       path: String(input.path ?? ""),
       preset: String(input.preset ?? "starter"),
-      workspaceType: input.workspaceType === "remote" ? "remote" : "local",
-      remoteType: input.remoteType ?? null,
-      baseUrl: input.baseUrl ?? null,
-      directory: input.directory ?? null,
+      workspaceType: "local",
       displayName: input.displayName ?? null,
-      harnessHostUrl: input.harnessHostUrl ?? null,
-      harnessToken: input.harnessToken ?? null,
-      harnessClientToken: input.harnessClientToken ?? null,
-      harnessHostToken: input.harnessHostToken ?? null,
-      harnessWorkspaceId: input.harnessWorkspaceId ?? null,
-      harnessWorkspaceName: input.harnessWorkspaceName ?? null,
       sandboxBackend: input.sandboxBackend ?? null,
       sandboxRunId: input.sandboxRunId ?? null,
       sandboxContainerName: input.sandboxContainerName ?? null,
@@ -848,37 +739,10 @@ export function createWorkspaceStore({
         changed = true;
       }
     }
-    const idMap = new Map();
-    const migratedWorkspaces = workspaces.map((entry) => {
-      const workspace = entry && typeof entry === "object" ? entry : normalizeWorkspaceEntry(entry ?? {});
-      if (workspace.workspaceType !== "remote" || workspace.remoteType !== "harness") return workspace;
-
-      const remoteWorkspaceId = String(workspace.harnessWorkspaceId ?? "").trim()
-        || parseHarnessWorkspaceIdFromUrl(workspace.harnessHostUrl)
-        || parseHarnessWorkspaceIdFromUrl(workspace.baseUrl);
-      if (!remoteWorkspaceId) return workspace;
-
-      const hostUrl = stripHarnessWorkspaceMount(workspace.harnessHostUrl) || stripHarnessWorkspaceMount(workspace.baseUrl);
-      const nextId = harnessRemoteWorkspaceId(hostUrl ?? workspace.baseUrl, remoteWorkspaceId);
-      idMap.set(workspace.id, nextId);
-      const nextWorkspace = {
-        ...workspace,
-        id: nextId,
-        baseUrl: hostUrl,
-        harnessWorkspaceId: remoteWorkspaceId,
-        harnessHostUrl: hostUrl,
-      };
-      if (workspace.id !== nextWorkspace.id || workspace.baseUrl !== nextWorkspace.baseUrl || workspace.harnessWorkspaceId !== nextWorkspace.harnessWorkspaceId || workspace.harnessHostUrl !== nextWorkspace.harnessHostUrl) {
-        changed = true;
-      }
-      return nextWorkspace;
-    });
-    // Older desktop state can contain multiple Harness remote entries that
-    // normalize to the same rem_<workspaceId> after stripping worker mounts.
-    // Collapse them here so React never receives duplicate workspace keys.
     const workspaceIndexById = new Map();
     const dedupedWorkspaces = [];
-    for (const workspace of migratedWorkspaces) {
+    for (const rawEntry of workspaces) {
+      const workspace = rawEntry && typeof rawEntry === "object" ? normalizeWorkspaceEntry(rawEntry) : normalizeWorkspaceEntry({});
       const workspaceId = String(workspace?.id ?? "").trim();
       if (!workspaceId) {
         dedupedWorkspaces.push(workspace);
@@ -896,15 +760,10 @@ export function createWorkspaceStore({
       changed = true;
     }
 
-    const migratedSelectedId = idMap.get(selectedId) ?? selectedId;
-    const migratedWatchedId = watchedId ? idMap.get(watchedId) ?? watchedId : null;
-    const migratedActiveId = activeId ? idMap.get(activeId) ?? activeId : null;
-    if (migratedSelectedId !== selectedId || migratedWatchedId !== watchedId || migratedActiveId !== activeId) changed = true;
-
     const nextState = {
-      selectedId: migratedSelectedId,
-      watchedId: migratedWatchedId,
-      activeId: migratedActiveId,
+      selectedId,
+      watchedId,
+      activeId,
       workspaces: dedupedWorkspaces,
     };
 
@@ -955,15 +814,7 @@ export function createWorkspaceStore({
   // userData, never from workspace-writable configuration, so this list is
   // intentionally not exposed to that surface (see listLocalWorkspacePaths).
   async function listRemoteWorkspaceUrlPrefixes() {
-    const prefixes = new Set();
-    for (const workspace of (await readWorkspaceState()).workspaces) {
-      if (workspace?.workspaceType !== "remote") continue;
-      for (const value of [workspace.baseUrl, workspace.harnessHostUrl]) {
-        const raw = typeof value === "string" ? value.trim() : "";
-        if (raw) prefixes.add(raw);
-      }
-    }
-    return [...prefixes];
+    return [];
   }
 
   function workspacePathKey(workspace) {
@@ -1013,144 +864,6 @@ export function createWorkspaceStore({
       state.selectedId = workspace.id;
       state.activeId = workspace.id;
       state.watchedId = workspace.id;
-      return state;
-    });
-  }
-
-  async function createRemoteWorkspace(input = {}) {
-    const baseUrl = String(input.baseUrl ?? "").trim();
-    if (!baseUrl) throw new Error("baseUrl is required");
-    if (!baseUrl.startsWith("http://") && !baseUrl.startsWith("https://")) {
-      throw new Error("baseUrl must start with http:// or https://");
-    }
-    const remoteType = input.remoteType === "opencode" ? "opencode" : "harness";
-    const directory = typeof input.directory === "string" && input.directory.trim() ? input.directory.trim() : null;
-    const rawHarnessHostUrl = typeof input.harnessHostUrl === "string" && input.harnessHostUrl.trim()
-      ? input.harnessHostUrl.trim()
-      : null;
-    const harnessHostUrl = remoteType === "harness"
-      ? stripHarnessWorkspaceMount(rawHarnessHostUrl ?? baseUrl)
-      : rawHarnessHostUrl;
-    const harnessWorkspaceId = typeof input.harnessWorkspaceId === "string" && input.harnessWorkspaceId.trim()
-      ? input.harnessWorkspaceId.trim()
-      : remoteType === "harness"
-        ? parseHarnessWorkspaceIdFromUrl(rawHarnessHostUrl) || parseHarnessWorkspaceIdFromUrl(baseUrl)
-        : null;
-    let resolvedHarnessWorkspaceId = harnessWorkspaceId;
-    let resolvedHarnessWorkspaceName = input.harnessWorkspaceName ?? null;
-    if (remoteType === "harness" && !resolvedHarnessWorkspaceId) {
-      const discovered = await discoverHarnessWorkspace({
-        hostUrl: harnessHostUrl ?? baseUrl,
-        token: input.harnessToken,
-        hostToken: input.harnessHostToken,
-        directory,
-      });
-      if (!discovered?.id) {
-        throw new Error(
-          directory
-            ? `Harness server has no workspace matching ${directory}.`
-            : "Harness server returned no workspaces.",
-        );
-      }
-      resolvedHarnessWorkspaceId = String(discovered.id).trim();
-      resolvedHarnessWorkspaceName = harnessWorkspaceDisplayName(discovered);
-    }
-    const id = remoteType === "harness"
-      ? harnessRemoteWorkspaceId(harnessHostUrl ?? baseUrl, resolvedHarnessWorkspaceId)
-      : remoteWorkspaceId(baseUrl, directory);
-    const workspace = normalizeWorkspaceEntry({
-      id,
-      name: String(input.displayName ?? resolvedHarnessWorkspaceName ?? "Remote workspace"),
-      displayName: input.displayName ?? null,
-      path: directory ?? "",
-      preset: "remote",
-      workspaceType: "remote",
-      remoteType,
-      baseUrl: remoteType === "harness" ? (harnessHostUrl ?? baseUrl) : baseUrl,
-      directory,
-      harnessHostUrl,
-      harnessToken: input.harnessToken ?? null,
-      harnessClientToken: input.harnessClientToken ?? null,
-      harnessHostToken: input.harnessHostToken ?? null,
-      harnessWorkspaceId: resolvedHarnessWorkspaceId,
-      harnessWorkspaceName: resolvedHarnessWorkspaceName,
-      sandboxBackend: input.sandboxBackend ?? null,
-      sandboxRunId: input.sandboxRunId ?? null,
-      sandboxContainerName: input.sandboxContainerName ?? null,
-    });
-    return mutateWorkspaceState((state) => {
-      state.workspaces = state.workspaces.filter((entry) => entry.id !== workspace.id);
-      state.workspaces.push(workspace);
-      state.selectedId = workspace.id;
-      state.activeId = workspace.id;
-      return state;
-    });
-  }
-
-  async function updateRemoteWorkspace(input = {}) {
-    const workspaceId = String(input.workspaceId ?? "").trim();
-    if (!workspaceId) throw new Error("workspaceId is required");
-    const { workspaceId: _workspaceId, ...patch } = input;
-    return mutateWorkspaceState(async (state) => {
-      const existing = state.workspaces.find((entry) => entry.id === workspaceId);
-      if (!existing) return state;
-
-      let nextWorkspace = { ...existing, ...patch };
-      const nextRemoteType = nextWorkspace.remoteType === "opencode" ? "opencode" : "harness";
-      if (nextRemoteType === "harness") {
-        const rawHostUrl = typeof nextWorkspace.harnessHostUrl === "string" && nextWorkspace.harnessHostUrl.trim()
-          ? nextWorkspace.harnessHostUrl.trim()
-          : null;
-        const nextBaseUrl = String(nextWorkspace.baseUrl ?? "").trim();
-        const hostUrl = stripHarnessWorkspaceMount(rawHostUrl ?? nextBaseUrl);
-        const directory = typeof nextWorkspace.directory === "string" && nextWorkspace.directory.trim()
-          ? nextWorkspace.directory.trim()
-          : null;
-        const parsedWorkspaceId = parseHarnessWorkspaceIdFromUrl(rawHostUrl) || parseHarnessWorkspaceIdFromUrl(nextBaseUrl);
-        let remoteWorkspaceId = parsedWorkspaceId || (
-          typeof nextWorkspace.harnessWorkspaceId === "string" && nextWorkspace.harnessWorkspaceId.trim()
-            ? nextWorkspace.harnessWorkspaceId.trim()
-            : null
-        );
-        let remoteWorkspaceName = nextWorkspace.harnessWorkspaceName ?? null;
-        if (!remoteWorkspaceId) {
-          const discovered = await discoverHarnessWorkspace({
-            hostUrl: hostUrl ?? nextBaseUrl,
-            token: nextWorkspace.harnessToken,
-            hostToken: nextWorkspace.harnessHostToken,
-            directory,
-          });
-          if (!discovered?.id) {
-            throw new Error(
-              directory
-                ? `Harness server has no workspace matching ${directory}.`
-                : "Harness server returned no workspaces.",
-            );
-          }
-          remoteWorkspaceId = String(discovered.id).trim();
-          remoteWorkspaceName = harnessWorkspaceDisplayName(discovered);
-        }
-        const nextId = harnessRemoteWorkspaceId(hostUrl ?? nextBaseUrl, remoteWorkspaceId);
-        nextWorkspace = normalizeWorkspaceEntry({
-          ...nextWorkspace,
-          id: nextId,
-          baseUrl: hostUrl ?? nextBaseUrl,
-          harnessHostUrl: hostUrl,
-          directory,
-          remoteType: "harness",
-          harnessWorkspaceId: remoteWorkspaceId,
-          harnessWorkspaceName: remoteWorkspaceName,
-        });
-        if (nextId !== workspaceId) {
-          if (state.selectedId === workspaceId) state.selectedId = nextId;
-          if (state.activeId === workspaceId) state.activeId = nextId;
-          if (state.watchedId === workspaceId) state.watchedId = nextId;
-        }
-      }
-
-      state.workspaces = state.workspaces.map((entry) =>
-        entry.id === workspaceId ? nextWorkspace : entry,
-      );
       return state;
     });
   }
@@ -1250,7 +963,6 @@ export function createWorkspaceStore({
   return {
     addAuthorizedRoot,
     bootstrapFirstLaunchWorkspace,
-    createRemoteWorkspace,
     createWorkspace,
     clearDesktopBootstrapConfig,
     debugDesktopBootstrapConfig,
@@ -1269,7 +981,6 @@ export function createWorkspaceStore({
     setDesktopBootstrapConfig,
     setRuntimeActiveWorkspace,
     setSelectedWorkspace,
-    updateRemoteWorkspace,
     updateWorkspaceDisplayName,
     writeWorkspaceHarnessConfig,
     writeWorkspaceState,

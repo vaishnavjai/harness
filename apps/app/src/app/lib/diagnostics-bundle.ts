@@ -103,7 +103,6 @@ function pickHostInfo(info: HarnessServerInfo | null) {
   if (!info) return null;
   return {
     running: Boolean(info.running),
-    remoteAccessEnabled: info.remoteAccessEnabled,
     baseUrl: info.baseUrl ?? null,
     connectUrl: info.connectUrl ?? null,
     mdnsUrl: info.mdnsUrl ?? null,

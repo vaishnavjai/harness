@@ -22,24 +22,21 @@ type ShareWorkspaceModalState = {
   revealedByKey: Record<string, boolean>;
   copiedKey: string | null;
   collaboratorExpanded: boolean;
-  remoteAccessEnabled: boolean;
 };
 
 type ShareWorkspaceModalAction =
-  | { type: "reset"; remoteAccessEnabled: boolean }
+  | { type: "reset" }
   | { type: "setActiveView"; view: ShareView }
   | { type: "toggleReveal"; key: string }
   | { type: "setCopiedKey"; key: string | null }
   | { type: "clearCopiedKey"; key: string }
   | { type: "toggleCollaboratorExpanded" }
-  | { type: "setRemoteAccessEnabled"; enabled: boolean };
 
 const initialShareWorkspaceModalState: ShareWorkspaceModalState = {
   activeView: "chooser",
   revealedByKey: {},
   copiedKey: null,
   collaboratorExpanded: false,
-  remoteAccessEnabled: false,
 };
 
 function shareWorkspaceModalReducer(
@@ -53,7 +50,6 @@ function shareWorkspaceModalReducer(
         revealedByKey: {},
         copiedKey: null,
         collaboratorExpanded: false,
-        remoteAccessEnabled: action.remoteAccessEnabled,
       };
     case "setActiveView":
       return { ...state, activeView: action.view };
@@ -77,8 +73,6 @@ function shareWorkspaceModalReducer(
         ...state,
         collaboratorExpanded: !state.collaboratorExpanded,
       };
-    case "setRemoteAccessEnabled":
-      return { ...state, remoteAccessEnabled: action.enabled };
   }
 }
 
@@ -92,7 +86,6 @@ export function ShareWorkspaceModal(props: ShareWorkspaceModalProps) {
     revealedByKey,
     copiedKey,
     collaboratorExpanded,
-    remoteAccessEnabled,
   } = state;
 
   const title = props.title ?? t("share.title");
@@ -105,11 +98,8 @@ export function ShareWorkspaceModal(props: ShareWorkspaceModalProps) {
   // Reset state whenever the modal opens.
   useEffect(() => {
     if (!props.open) return;
-    dispatch({
-      type: "reset",
-      remoteAccessEnabled: props.remoteAccess?.enabled === true,
-    });
-  }, [props.open, props.remoteAccess?.enabled, props.workspaceName]);
+    dispatch({ type: "reset" });
+  }, [props.open, props.workspaceName]);
 
   // Escape key handling: chooser closes the modal, sub-views step back.
   useEffect(() => {
@@ -215,11 +205,6 @@ export function ShareWorkspaceModal(props: ShareWorkspaceModalProps) {
               collaboratorExpanded={collaboratorExpanded}
               onToggleCollaboratorExpanded={() =>
                 dispatch({ type: "toggleCollaboratorExpanded" })
-              }
-              remoteAccess={props.remoteAccess}
-              remoteAccessEnabled={remoteAccessEnabled}
-              onRemoteAccessEnabledChange={(enabled) =>
-                dispatch({ type: "setRemoteAccessEnabled", enabled })
               }
               note={props.note}
             />

@@ -98,22 +98,12 @@ export type ShareWorkspaceAccessPanelProps = {
   onToggleReveal: (key: string) => void;
   collaboratorExpanded: boolean;
   onToggleCollaboratorExpanded: () => void;
-  remoteAccess?: {
-    enabled: boolean;
-    busy: boolean;
-    error?: string | null;
-    status?: string | null;
-    onSave: (enabled: boolean) => void | Promise<void>;
-  };
-  remoteAccessEnabled: boolean;
-  onRemoteAccessEnabledChange: (value: boolean) => void;
   note?: string | null;
 };
 
 export function ShareWorkspaceAccessPanel(
   props: ShareWorkspaceAccessPanelProps,
 ) {
-  const remoteAccessToggleId = useId();
   const accessFields = props.fields.filter(
     (field) => !isInviteField(field.label),
   );
@@ -122,90 +112,17 @@ export function ShareWorkspaceAccessPanel(
   const primaryAccessFields = accessFields.filter(
     (field) => !isCollaboratorField(field.label),
   );
-  const remoteAccessNeedsEnable = Boolean(
-    props.remoteAccess && !props.remoteAccess.enabled && !props.remoteAccessEnabled,
-  );
-  const remoteSaveDisabled = props.remoteAccess
-    ? props.remoteAccess.busy ||
-      (props.remoteAccess.enabled &&
-        props.remoteAccessEnabled === props.remoteAccess.enabled)
-    : true;
-  const remoteSaveLabel = props.remoteAccess?.busy
-    ? "Saving…"
-    : remoteAccessNeedsEnable
-      ? "Enable remote access"
-      : props.remoteAccess?.enabled === false && props.remoteAccessEnabled
-        ? "Save & restart worker"
-        : "Save";
+  
 
   return (
     <div className="space-y-5 pt-2 animate-in fade-in slide-in-from-right-4 duration-300">
       <div className={warningBannerClass}>
         <span className="leading-relaxed">
-          {props.remoteAccess
-            ? "These credentials grant live access to this workspace. Sharing this workspace remotely may allow anyone with access to your network to control your worker."
-            : "Share with trusted people only. These credentials grant live access to this workspace."}
+          Share with trusted people only. These credentials grant live access to this workspace.
         </span>
       </div>
 
-      {props.remoteAccess ? (
-        <div className={surfaceCardClass}>
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h3 className="text-[18px] font-semibold tracking-[-0.3px] text-dls-text">
-                Remote access
-              </h3>
-              <p className="mt-1 text-[14px] leading-relaxed text-dls-secondary">
-                Off by default. Turn this on only when you want this worker
-                reachable from another machine.
-              </p>
-            </div>
-            <label htmlFor={remoteAccessToggleId} className="relative inline-flex shrink-0 cursor-pointer items-center">
-              <input
-                id={remoteAccessToggleId}
-                type="checkbox"
-                aria-label="Remote access"
-                className="peer sr-only"
-                checked={props.remoteAccessEnabled}
-                onChange={(event) =>
-                  props.onRemoteAccessEnabledChange(event.currentTarget.checked)
-                }
-                disabled={props.remoteAccess.busy}
-              />
-              <div className="h-6 w-11 rounded-full bg-zinc-300 transition-colors peer-checked:bg-[var(--dls-accent)] peer-disabled:opacity-50 after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-5" />
-            </label>
-          </div>
-
-          <div className="mt-4 flex items-center justify-between gap-3">
-            <div className="text-[13px] text-dls-secondary">
-              {props.remoteAccess.status?.trim() ||
-                (props.remoteAccess.enabled
-                  ? "Remote access is currently enabled."
-                  : "Remote access is currently disabled.")}
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                if (remoteAccessNeedsEnable) {
-                  props.onRemoteAccessEnabledChange(true);
-                  return;
-                }
-                void props.remoteAccess?.onSave(props.remoteAccessEnabled);
-              }}
-              disabled={remoteSaveDisabled}
-              className={pillSecondaryClass}
-            >
-              {remoteSaveLabel}
-            </button>
-          </div>
-
-          {props.remoteAccess.error?.trim() ? (
-            <div className={`mt-4 ${errorBannerClass}`}>
-              {props.remoteAccess.error}
-            </div>
-          ) : null}
-        </div>
-      ) : null}
+      
 
       {primaryAccessFields.length > 0 ? (
         <div className={surfaceCardClass}>
@@ -228,11 +145,8 @@ export function ShareWorkspaceAccessPanel(
           </div>
         </div>
       ) : (
-        <div
-          className={`${softCardClass} text-[13px] leading-relaxed text-dls-secondary`}
-        >
-          Enable remote access and click Save to restart the worker and reveal
-          the live connection details for this workspace.
+        <div className={`${softCardClass} text-[13px] leading-relaxed text-dls-secondary`}>
+          No live connection details available for this workspace.
         </div>
       )}
 

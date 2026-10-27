@@ -277,7 +277,7 @@ export default {
   "connect.diagnostics_permission_unspecified": "Not observed",
   "connect.diagnostics_probe_code_list_failed": "List failed",
   "connect.diagnostics_probe_code_not_attempted": "Not attempted",
-  "connect.diagnostics_probe_code_remote_workspace_privacy": "Omitted for remote-workspace privacy",
+  "connect.diagnostics_probe_code_remote_workspace_privacy": "Omitted for remote workspace privacy",
   "connect.diagnostics_probe_code_signed_out": "Signed out",
   "connect.diagnostics_probe_status_observed": "Observed",
   "connect.diagnostics_probe_status_skipped": "Skipped",

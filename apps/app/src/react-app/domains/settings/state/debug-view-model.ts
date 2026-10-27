@@ -231,9 +231,6 @@ function describeHarnessServer(info: HarnessServerInfo | null) {
       t("settings.debug_lan_url", { url: info?.lanUrl ?? "—" }),
       t("settings.debug_mdns_url", { url: info?.mdnsUrl ?? "—" }),
       t("settings.debug_pid", { pid: info?.pid ? String(info.pid) : "—" }),
-      t("settings.debug_remote_access", {
-        value: info?.remoteAccessEnabled ? t("settings.on") : t("settings.off"),
-      }),
     ],
     stdout: info?.lastStdout ?? null,
     stderr: info?.lastStderr ?? null,
@@ -739,9 +736,6 @@ export function useDebugViewModel(options: UseDebugViewModelOptions) {
       runtime: "direct",
       workspacePaths,
       opencodeEnableExa: readOpencodeEnableExa(),
-      harnessRemoteAccess:
-        optionsRef.current.harnessServerSnapshot.harnessServerSettings
-          .remoteAccessEnabled === true,
     });
 
     // engine_start restarts harness-server on a NEW port and lets that server
@@ -753,7 +747,6 @@ export function useDebugViewModel(options: UseDebugViewModelOptions) {
         clientToken?: string;
         hostToken?: string;
         port?: number;
-        remoteAccessEnabled?: boolean;
       } | null;
       if (hostInfo?.baseUrl) {
         writeHarnessServerSettings({
@@ -761,7 +754,6 @@ export function useDebugViewModel(options: UseDebugViewModelOptions) {
           token: hostInfo.ownerToken?.trim() || hostInfo.clientToken?.trim() || undefined,
           hostToken: hostInfo.hostToken?.trim() || undefined,
           portOverride: hostInfo.port ?? undefined,
-          remoteAccessEnabled: hostInfo.remoteAccessEnabled === true,
         });
         if (typeof window !== "undefined") {
           window.dispatchEvent(new CustomEvent("harness-server-settings-changed"));
@@ -806,9 +798,7 @@ export function useDebugViewModel(options: UseDebugViewModelOptions) {
     setHarnessServiceStatus(null);
     setServiceRestartError(null);
     try {
-      await harnessServerRestartCmd({
-        remoteAccessEnabled: harnessServerSnapshot.harnessServerSettings.remoteAccessEnabled === true,
-      });
+      await harnessServerRestartCmd({});
       setHarnessServiceStatus({
         tone: "success",
         message: t("settings.restart_succeeded_template", { service: "Harness server" }),
@@ -826,7 +816,6 @@ export function useDebugViewModel(options: UseDebugViewModelOptions) {
       setHarnessServerRestarting(false);
     }
   }, [
-    harnessServerSnapshot.harnessServerSettings.remoteAccessEnabled,
     harnessServerStore,
     pushDeveloperLog,
   ]);

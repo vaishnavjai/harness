@@ -42,11 +42,6 @@ import {
   createWorkspaceServerClientResolverState,
   useWorkspaceServerClient,
 } from "@/react-app/infra/workspace-server-client";
-import {
-  diagnoseRemoteWorkspaceTaskLoadFailure,
-  getRemoteWorkspaceConnectionKey,
-  testRemoteWorkspaceConnection,
-} from "@/react-app/domains/workspace/remote-workspace-diagnostics";
 import { useLocal } from "@/react-app/kernel/local-provider";
 import { useDenAuth } from "@/react-app/domains/cloud/den-auth-provider";
 import { useBootState } from "./boot-state";
@@ -275,8 +270,6 @@ export function useWorkspaceRouteState(input: UseWorkspaceRouteStateInput) {
   const workspacesRef = useRef<RouteWorkspace[]>([]);
   workspacesRef.current = workspaces;
   const workspaceOrderIdsRef = useRef(workspaceOrderIds);
-  const remoteWorkspaceCheckRunRef = useRef<Record<string, string>>({});
-  const remoteWorkspaceCheckRunCounterRef = useRef(0);
   const sessionsByWorkspaceIdRef = useRef<Record<string, RouteSession[]>>({});
   const pendingCreatedSessionIdsRef = useRef<Record<string, Record<string, number>>>({});
   const hydratedRouteSessionIdsRef = useRef<Record<string, string>>({});
@@ -432,8 +425,7 @@ export function useWorkspaceRouteState(input: UseWorkspaceRouteStateInput) {
         const scope = sessionLoadScopeForWorkspace(workspace);
         if (scope === null) return;
         const endpoint = endpointForWorkspace(workspace);
-        const engineV2ChatRouting = workspace.workspaceType !== "remote"
-          && engineRoutingByServerRef.current[JSON.stringify([endpoint?.baseUrl, endpoint?.token])] === true;
+        const engineV2ChatRouting = engineRoutingByServerRef.current[JSON.stringify([endpoint?.baseUrl, endpoint?.token])] === true;
         await backgroundSessionLoadCoalescerRef.current.run(workspace.id, scope, async (isLoadCurrent) => {
           if (!isSessionReferenceInventoryCurrent(scope, sessionReferenceLoadsRef.current.get(workspace.id)?.scope)) {
             setSessionReferenceLoad(workspace.id);
@@ -446,40 +438,12 @@ export function useWorkspaceRouteState(input: UseWorkspaceRouteStateInput) {
           };
           const fetchWithRetries = async (attempt: number): Promise<void> => {
             if (!isCurrent()) return;
-            const isRemoteHarnessWorkspace = workspace.workspaceType === "remote" && workspace.remoteType !== "opencode";
-            if (!endpoint) {
-              if (workspace.workspaceType === "remote") {
-                const message = "Remote worker URL is missing. Edit connection and add a server URL.";
-                setErrorsByWorkspaceId((current) => ({ ...current, [workspace.id]: message }));
-                setWorkspaceConnectionOverrides((current) => ({
-                  ...current,
-                  [workspace.id]: {
-                    status: "error",
-                    message,
-                    checkedAt: Date.now(),
-                  },
-                }));
-                setRetryingWorkspaceIds((current) =>
-                  current.includes(workspace.id) ? current.filter((id) => id !== workspace.id) : current,
-                );
-              }
-              return;
-            }
-            if (isRemoteHarnessWorkspace) {
-              setWorkspaceConnectionOverrides((current) => ({
-                ...current,
-                [workspace.id]: {
-                  status: "connecting",
-                  message: t("workspace_list.loading_remote_tasks"),
-                  checkedAt: null,
-                },
-              }));
-            }
+            if (!endpoint) return;
             try {
               const fetchedItems = await listRouteSessions(endpoint);
               if (!isCurrent()) return;
               const workspaceRoot = normalizeDirectoryPath(workspace.path ?? "");
-              let items = workspaceRoot && !isRemoteHarnessWorkspace
+              let items = workspaceRoot
                 ? fetchedItems.filter((session) =>
                     normalizeDirectoryPath(session?.directory ?? "") === workspaceRoot,
                   )
@@ -506,18 +470,6 @@ export function useWorkspaceRouteState(input: UseWorkspaceRouteStateInput) {
               loadedWorkspaceIdsRef.current.add(workspace.id);
               setErrorsByWorkspaceId((current) => ({ ...current, [workspace.id]: null }));
               setWorkspaceConnectionOverrides((current) => {
-                if (isRemoteHarnessWorkspace) {
-                  return {
-                    ...current,
-                    [workspace.id]: {
-                      status: "connected",
-                      message: items.length > 0
-                        ? t("workspace_list.connected_loaded_tasks", { count: items.length })
-                        : t("workspace.connected_no_tasks"),
-                      checkedAt: Date.now(),
-                    },
-                  };
-                }
                 if (current[workspace.id]?.status !== "error") return current;
                 const next = { ...current };
                 delete next[workspace.id];
@@ -542,16 +494,6 @@ export function useWorkspaceRouteState(input: UseWorkspaceRouteStateInput) {
                 await new Promise((r) => window.setTimeout(r, backoffMs(attempt)));
                 await fetchWithRetries(attempt + 1);
                 return;
-              }
-              // Remote failures need a precise endpoint/token/workspace diagnostic.
-              if (workspace.workspaceType === "remote") {
-                const connectionState = await diagnoseRemoteWorkspaceTaskLoadFailure(workspace, message);
-                if (!isCurrent()) return;
-                setErrorsByWorkspaceId((current) => ({
-                  ...current,
-                  [workspace.id]: connectionState.message ?? "Remote worker connection failed.",
-                }));
-                setWorkspaceConnectionOverrides((current) => ({ ...current, [workspace.id]: connectionState }));
               }
               invalidateSessionInventory(workspace.id);
               setRetryingWorkspaceIds((current) =>
@@ -644,7 +586,7 @@ export function useWorkspaceRouteState(input: UseWorkspaceRouteStateInput) {
         routeReadyAfterRefresh = gapPlan.markRouteReady;
         if (gapPlan.retainExistingState) {
           // Transient desktop gap: the local server is booting or restarting
-          // (app update, remote-access toggle, slow cold start) and has not
+          // (app update, slow cold start) and has not
           // republished its ephemeral base URL/tokens yet. Retain the
           // workspaces, session lists, and host info as display state, but
           // quarantine the live connection: the previous loopback port is no
@@ -923,7 +865,7 @@ export function useWorkspaceRouteState(input: UseWorkspaceRouteStateInput) {
       return opencodeBaseUrl === endpoint.opencodeBaseUrl;
     };
     const directoryMatches = (directory: string) => {
-      const directoryScoped = workspace?.workspaceType !== "remote" || workspace.remoteType === "opencode";
+      const directoryScoped = true;
       return !directoryScoped || !workspace?.path || normalizeDirectoryPath(directory) === normalizeDirectoryPath(workspace.path);
     };
     const publish = (sessions: RouteSession[]) => {
@@ -1012,22 +954,6 @@ export function useWorkspaceRouteState(input: UseWorkspaceRouteStateInput) {
   useEffect(() => {
     sessionsByWorkspaceIdRef.current = sessionsByWorkspaceId;
   }, [sessionsByWorkspaceId]);
-
-  const handleRemoteWorkspaceConnectionSaved = useCallback(
-    async (workspaceId: string) => {
-      invalidateSessionInventory(workspaceId);
-      delete remoteWorkspaceCheckRunRef.current[workspaceId];
-      setWorkspaceConnectionOverrides((current) => {
-        const next = { ...current };
-        delete next[workspaceId];
-        return next;
-      });
-      setErrorsByWorkspaceId((current) => ({ ...current, [workspaceId]: null }));
-      setRetryingWorkspaceIds((current) => current.filter((id) => id !== workspaceId));
-      await refreshRouteState();
-    },
-    [invalidateSessionInventory, refreshRouteState],
-  );
 
   useEffect(() => {
     let cancelled = false;
@@ -1451,68 +1377,6 @@ export function useWorkspaceRouteState(input: UseWorkspaceRouteStateInput) {
     if (!developerMode || !opencodeClient) return;
     return publishInspectorOpencodeClient(opencodeClient);
   }, [developerMode, opencodeClient]);
-  const runRemoteWorkspaceConnectionCheck = useCallback(
-    async (workspaceId: string, mode: "test" | "recover") => {
-      const workspace = workspacesRef.current.find((item) => item.id === workspaceId);
-      if (!workspace || workspace.workspaceType !== "remote") return false;
-      const connectionKey = getRemoteWorkspaceConnectionKey(workspace);
-      remoteWorkspaceCheckRunCounterRef.current += 1;
-      const runId = String(remoteWorkspaceCheckRunCounterRef.current);
-      remoteWorkspaceCheckRunRef.current[workspaceId] = runId;
-
-      setWorkspaceConnectionOverrides((current) => ({
-        ...current,
-        [workspaceId]: {
-          status: "connecting",
-          message: t("config.testing_connection"),
-          checkedAt: null,
-        },
-      }));
-
-      const result = await testRemoteWorkspaceConnection(workspace);
-      const currentWorkspace = workspacesRef.current.find((item) => item.id === workspaceId);
-      if (
-        remoteWorkspaceCheckRunRef.current[workspaceId] !== runId ||
-        !currentWorkspace ||
-        getRemoteWorkspaceConnectionKey(currentWorkspace) !== connectionKey
-      ) {
-        if (remoteWorkspaceCheckRunRef.current[workspaceId] === runId) {
-          delete remoteWorkspaceCheckRunRef.current[workspaceId];
-        }
-        return false;
-      }
-      setWorkspaceConnectionOverrides((current) => ({
-        ...current,
-        [workspaceId]: result.state,
-      }));
-
-      if (!result.ok) {
-        invalidateSessionInventory(workspaceId);
-        setErrorsByWorkspaceId((current) => ({
-          ...current,
-          [workspaceId]: result.state.message ?? "Remote worker connection failed.",
-        }));
-        if (remoteWorkspaceCheckRunRef.current[workspaceId] === runId) {
-          delete remoteWorkspaceCheckRunRef.current[workspaceId];
-        }
-        return false;
-      }
-
-      setErrorsByWorkspaceId((current) => ({ ...current, [workspaceId]: null }));
-      setRetryingWorkspaceIds((current) => current.filter((id) => id !== workspaceId));
-      if (mode === "recover") {
-        await refreshRouteState();
-      } else if (!loadedWorkspaceIdsRef.current.has(workspaceId)) {
-        await reloadWorkspaceSessions(workspaceId);
-      }
-      if (remoteWorkspaceCheckRunRef.current[workspaceId] === runId) {
-        delete remoteWorkspaceCheckRunRef.current[workspaceId];
-      }
-      return true;
-    },
-    [invalidateSessionInventory, refreshRouteState, reloadWorkspaceSessions],
-  );
-
   const selectedSessionMetadataCallbacks = useMemo(() => createWorkspaceSessionMetadataCallbacks({
     workspaceId: selectedWorkspaceId,
     runtimeWorkspaceId: selectedWorkspaceEndpoint?.workspaceId ?? "",
@@ -1571,7 +1435,5 @@ export function useWorkspaceRouteState(input: UseWorkspaceRouteStateInput) {
     handleRuntimeSessionCreated: selectedSessionMetadataCallbacks.onSessionCreated,
     handleRuntimeSessionUpdated: selectedSessionMetadataCallbacks.onSessionUpdated,
     handleRuntimeSessionDeleted: selectedSessionMetadataCallbacks.onSessionDeleted,
-    handleRemoteWorkspaceConnectionSaved,
-    runRemoteWorkspaceConnectionCheck,
   };
 }

@@ -1,16 +1,6 @@
 import type { ComposerAttachment, WorkspacePreset } from "../../../app/types";
 
-export type CreateWorkspaceScreen = "chooser" | "local" | "remote";
-
-export type RemoteWorkspaceInput = {
-  harnessHostUrl?: string | null;
-  harnessToken?: string | null;
-  harnessClientToken?: string | null;
-  harnessHostToken?: string | null;
-  directory?: string | null;
-  displayName?: string | null;
-  closeModal?: boolean;
-};
+export type CreateWorkspaceScreen = "chooser" | "local";
 
 export type CreateWorkspaceOptions = {
   projectLabel?: string | null;
@@ -38,7 +28,6 @@ export type CreateWorkspaceModalProps = {
   open: boolean;
   onClose: () => void;
   onConfirm: (preset: WorkspacePreset, folder: string | null, options?: CreateWorkspaceOptions) => void;
-  onConfirmRemote?: (input: RemoteWorkspaceInput) => Promise<boolean> | boolean | void;
   onConfirmWorker?: (preset: WorkspacePreset, folder: string | null, options?: CreateWorkspaceOptions) => void;
   onPickFolder: () => Promise<string | null>;
   onImportConfig?: () => void;
@@ -46,8 +35,6 @@ export type CreateWorkspaceModalProps = {
   submitting?: boolean;
   localError?: string | null;
   showProjectLabel?: boolean;
-  remoteSubmitting?: boolean;
-  remoteError?: string | null;
   showClose?: boolean;
   defaultPreset?: WorkspacePreset;
   title?: string;
@@ -68,29 +55,6 @@ export type CreateWorkspaceModalProps = {
   localDisabledReason?: string | null;
 };
 
-export type CreateRemoteWorkspaceModalProps = {
-  open: boolean;
-  onClose: () => void;
-  onConfirm: (input: {
-    harnessHostUrl?: string | null;
-    harnessToken?: string | null;
-    directory?: string | null;
-    displayName?: string | null;
-  }) => void;
-  initialValues?: {
-    harnessHostUrl?: string | null;
-    harnessToken?: string | null;
-    directory?: string | null;
-    displayName?: string | null;
-  };
-  submitting?: boolean;
-  error?: string | null;
-  showClose?: boolean;
-  title?: string;
-  subtitle?: string;
-  confirmLabel?: string;
-};
-
 export type ShareField = {
   label: string;
   value: string;
@@ -108,13 +72,6 @@ export type ShareWorkspaceModalProps = {
   workspaceName: string;
   workspaceDetail?: string | null;
   fields: ShareField[];
-  remoteAccess?: {
-    enabled: boolean;
-    busy: boolean;
-    error?: string | null;
-    status?: string | null;
-    onSave: (enabled: boolean) => void | Promise<void>;
-  };
   note?: string | null;
   onExportConfig?: () => void;
   exportDisabledReason?: string | null;

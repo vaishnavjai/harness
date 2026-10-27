@@ -62,7 +62,6 @@ describe("diagnostics bundle", () => {
     };
     input.hostInfo = {
       running: true,
-      remoteAccessEnabled: true,
       host: "127.0.0.1",
       port: 4096,
       baseUrl: "http://127.0.0.1:4096",
