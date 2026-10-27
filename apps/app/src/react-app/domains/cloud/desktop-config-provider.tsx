@@ -39,12 +39,6 @@ import {
 } from "../../../app/lib/den-session-events";
 import { isDesktopRuntime } from "../../../app/lib/runtime-env";
 import { resolveHarnessConnection } from "../../shell/harness-connection";
-import {
-  createConnectPolicyReconciler,
-  type ConnectPolicyReconciler,
-  type ConnectPolicySyncState,
-  type ConnectPolicyTarget,
-} from "./connect-policy-reconciler";
 import { useDenAuth } from "./den-auth-provider";
 import {
   bootstrapBrandingFromDesktopConfig,
@@ -69,7 +63,7 @@ export type DesktopConfigStore = {
    * the local runtime. Informational only — nothing gates on it, so local
    * work continues while reconciliation is pending or stalled.
    */
-  connectPolicySync: ConnectPolicySyncState;
+  connectPolicySync: { state: "idle" };
 };
 
 const DesktopConfigContext = createContext<DesktopConfigStore | undefined>(
@@ -93,32 +87,6 @@ const DESKTOP_CONFIG_ITEMS = [
 
 export function resolveConnectStateToPush(config: DenDesktopConfig): boolean | null {
   return typeof config.connectEnabled === "boolean" ? config.connectEnabled : null;
-}
-
-/**
- * Resolve the current local-runtime target for the Connect policy. The target
- * key identifies one runtime lifetime: the desktop bridge reports a monotonic
- * per-start generation (ports and tokens are sticky across restarts), so
- * after a restart or a workspace switch the key changes and the policy must
- * be reapplied to the new generation.
- */
-export async function resolveConnectPolicyTarget(): Promise<ConnectPolicyTarget | null> {
-  const connection = await resolveHarnessConnection();
-  if (!connection.normalizedBaseUrl || !connection.resolvedHostToken) return null;
-  const { normalizedBaseUrl, resolvedToken, resolvedHostToken } = connection;
-  // The desktop runtime reports a monotonic per-start generation; remote or
-  // stored connections identify a lifetime by URL and host token instead.
-  const generation = connection.hostInfo?.generation ?? null;
-  return {
-    key: `${normalizedBaseUrl}\u0000${resolvedHostToken}\u0000${generation ?? ""}`,
-    apply: async (connectEnabled) => {
-      await createHarnessServerClient({
-        baseUrl: normalizedBaseUrl,
-        token: resolvedToken,
-        hostToken: resolvedHostToken,
-      }).setConnectState(connectEnabled);
-    },
-  };
 }
 
 type DesktopConfigItem = (typeof DESKTOP_CONFIG_ITEMS)[number];
@@ -230,8 +198,7 @@ export function DesktopConfigProvider({ children }: DesktopConfigProviderProps) 
   const [settingsVersion, bumpSettingsVersion] = useReducer((value: number) => value + 1, 0);
   // Monotonic run id — same guard-against-stale-resolution pattern as DenAuthProvider.
   const refreshRunRef = useRef(0);
-  const connectPolicyReconcilerRef = useRef<ConnectPolicyReconciler | null>(null);
-  const [connectPolicySync, setConnectPolicySync] = useState<ConnectPolicySyncState>({ state: "idle" });
+  const connectPolicySync = useMemo(() => ({ state: "idle" as const }), []);
   // Safe in-memory copy of the last config we actually applied. State drives
   // rendering, while this ref lets the handler compare without stale closures.
   const currentDesktopConfigRef = useRef<DenDesktopConfig>(DEFAULT_DESKTOP_CONFIG);
@@ -441,11 +408,6 @@ export function DesktopConfigProvider({ children }: DesktopConfigProviderProps) 
     const interval = window.setInterval(() => {
       if (!isSignedIn) return;
       void desktopConfigHandler();
-      // Level-based safety net behind the event-driven reconciler: if a
-      // runtime-generation observation was ever missed, the hourly tick
-      // re-checks convergence (one target resolution; no request when the
-      // recorded tuple already matches).
-      connectPolicyReconcilerRef.current?.notifyTargetChanged();
     }, DESKTOP_CONFIG_REFRESH_MS);
 
     return () => {
@@ -457,45 +419,6 @@ export function DesktopConfigProvider({ children }: DesktopConfigProviderProps) 
 
   const connectEnabled = resolveConnectStateToPush(config);
 
-  // Reconciler lifecycle: created once per mount and rearmed by runtime
-  // observations. Every renderer path that (re)publishes the local server —
-  // boot, engine reload, workspace reconnect, debug restart — dispatches
-  // "harness-server-settings-changed", which is the runtime-generation
-  // observation channel.
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const reconciler = createConnectPolicyReconciler({
-      resolveTarget: resolveConnectPolicyTarget,
-      wait: (delayMs) => new Promise((resolveWait) => window.setTimeout(resolveWait, delayMs)),
-      onStateChange: setConnectPolicySync,
-    });
-    connectPolicyReconcilerRef.current = reconciler;
-    const handleRuntimeChanged = () => reconciler.notifyTargetChanged();
-    window.addEventListener("harness-server-settings-changed", handleRuntimeChanged);
-    return () => {
-      window.removeEventListener("harness-server-settings-changed", handleRuntimeChanged);
-      reconciler.dispose();
-      if (connectPolicyReconcilerRef.current === reconciler) {
-        connectPolicyReconcilerRef.current = null;
-      }
-    };
-  }, []);
-
-  // Desired-state feed: reconcile whenever the effective Connect policy or
-  // its source (the active organization) changes. `settingsVersion` ties this
-  // to Den session/settings events so an organization switch re-reconciles
-  // even when both organizations desire the same switch value.
-  useEffect(() => {
-    if (loading) return;
-    const reconciler = connectPolicyReconcilerRef.current;
-    if (!reconciler) return;
-    if (connectEnabled === null) {
-      reconciler.setDesired(null);
-      return;
-    }
-    const activeOrgId = readDenSettings().activeOrgId?.trim() ?? "";
-    reconciler.setDesired({ connectEnabled, revision: activeOrgId });
-  }, [connectEnabled, loading, settingsVersion]);
 
   // Dev-only: expose a bridge so evals can inject config directly without
   // requiring a cloud sign-in. This simply applies the config to React state.

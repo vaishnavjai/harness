@@ -9,7 +9,6 @@ import { join } from "node:path";
 import { proxyOpencodeRequest, startServer } from "./server.js";
 import { withEngineDirectoryFence } from "./engine-directory-fence.js";
 import { ApiError } from "./errors.js";
-import { managedDesktopPolicy } from "./managed-desktop-policy.js";
 import type { ServerConfig, WorkspaceInfo } from "./types.js";
 
 type Served = {

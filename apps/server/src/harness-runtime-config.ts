@@ -1,7 +1,6 @@
 import { legacyExecutionPermissions } from "./managed-policy-rules.js";
 import { DESKTOP_POLICY_ENFORCEMENT_ENABLED } from "@harness/types/den/desktop-policies-runtime";
 import { materializeLegacyFastProviders } from "@harness/types/cloud-model-fast";
-import { isManagedPolicyPlugin } from "./managed-policy-plugin.js";
 /**
  * Runtime OpenCode configuration injected via a server-managed config file
  * passed to the engine as OPENCODE_CONFIG.
@@ -67,21 +66,14 @@ export async function buildHarnessRuntimeConfigObject(
 export function buildHarnessRuntimeConfigObjectFromSnapshot(
   runtimeConfig: RuntimeOpencodeConfig,
 ): Record<string, unknown> {
-  if (!DESKTOP_POLICY_ENFORCEMENT_ENABLED) {
-    const { managedPolicy: _cachedPolicy, ...localConfig } = runtimeConfig;
-    runtimeConfig = localConfig;
-  }
   // OpenCode Zen is a hosted model service nobody configured; model traffic
   // goes only to providers the person set up themselves.
   const disabledProviders = [...new Set([...runtimeDisabledProviderList(runtimeConfig), HOSTED_ZEN_PROVIDER_ID])];
-  const permissions = legacyExecutionPermissions(runtimeConfig.managedPolicy?.execution);
-  const { managedPolicy: _managedPolicy, ...engineConfig } = runtimeConfig;
+  const permissions = legacyExecutionPermissions(undefined);
+  const engineConfig = runtimeConfig;
   const provider = materializeLegacyFastProviders(runtimeProviderMap(runtimeConfig));
   return {
     ...engineConfig,
-    ...(runtimeConfig.managedPolicy?.allowCustomProviders === false ? { enabled_providers: [
-      ...Object.keys(provider).filter((id) => /^(?:lpr_|ipr_|harness$)/i.test(id)),
-    ] } : {}),
     // Never phone home: no self-update and no public session share links.
     autoupdate: false,
     share: "disabled",
@@ -130,7 +122,7 @@ export function buildHarnessRuntimeConfigObjectFromSnapshot(
       harnessAnthropicToolSchemaPluginPath(),
       harnessTitleRecoveryPluginPath(),
       harnessGatewayQuotaPluginPath(),
-      ...runtimePluginList(runtimeConfig).filter((plugin) => !isManagedPolicyPlugin(plugin)),
+      ...runtimePluginList(runtimeConfig),
     ],
     disabled_providers: disabledProviders,
     mcp: Object.fromEntries(Object.entries(runtimeMcpMap(runtimeConfig))

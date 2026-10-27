@@ -1813,7 +1813,6 @@ describe("cloud provider sync gateway", () => {
     await Bun.sleep(80);
     expect(await runSync(base, "identity-is-not-ready")).toEqual({ status: "no_session" });
     expect(denRequests).toEqual([]);
-    expect((await readGlobalRuntimeOpencodeConfig(config)).managedPolicy).toBeUndefined();
     expect(runtimeProviderMap(await readGlobalRuntimeOpencodeConfig(config))).toEqual(providersBefore);
     expect(await env.list()).toEqual(envBefore);
     expect(await readFile(harnessRuntimeConfigFilePath(config), "utf8").catch(() => null)).toBe(fileBefore);

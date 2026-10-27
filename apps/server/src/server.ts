@@ -1,7 +1,5 @@
 import { environmentSecretValues, redactProviderSecrets } from "./provider-key-redaction.js";
-import { managedDesktopPolicy } from "./managed-desktop-policy.js";
 import { createTaskRecovery, setTaskRecovery } from "./task-recovery.js";
-import { managedPolicyActionSchema } from "./managed-policy-rules.js";
 import { readFile, realpath, writeFile, rm, stat } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -807,12 +805,6 @@ export async function startServer(
     },
     logger: toManagedProviderAuthLogger(logger),
   });
-  managedDesktopPolicy(config).onChange = () => {
-    // Sign-in can precede the first workspace. A managed engine is already
-    // running then and must pick up the policy; an attached server with no
-    // workspace has no engine to reload.
-    if (config.workspaces.length > 0 || enginePoolForConfig(config)) cloudProviderSync.markReloadPending();
-  };
   // A new or removed workspace changes what the agent's shell may touch, so the sandbox policy is rewritten with it.
   const onWorkspacesChanged = () => {
     restartReloadWatchers();
@@ -900,7 +892,6 @@ export async function startServer(
           const actor = await requireClient(request, config, tokens);
           assertOpencodeProxyAllowed(actor, request.method, mount.restPath);
           await validateEngineRequestBody(request);
-          await managedDesktopPolicy(config).assertRequest(request, mount.restPath, true);
           const workspace = await resolveWorkspaceWithoutBootstrap(config, mount.workspaceId);
           const ownership = assertWorkspaceOwnsProxiedSessionRead(config, workspace, request.method, mount.restPath, false,
             request.method === "GET" || request.method === "HEAD" ? request.signal : undefined);
@@ -966,7 +957,6 @@ export async function startServer(
           const actor = await requireClient(request, config, tokens);
           assertOpencodeProxyAllowed(actor, request.method, url.pathname);
           await validateEngineRequestBody(request);
-          await managedDesktopPolicy(config).assertRequest(request, url.pathname, true);
           proxyService = "opencode";
           const workspace = config.workspaces[0];
           const ownership = workspace
@@ -1006,10 +996,9 @@ export async function startServer(
             ? requireHostToken(request, config)
             : route.auth === "host"
               ? await requireHost(request, config, tokens)
-              : route.auth === "client" || (route.auth === "policy" && !managedDesktopPolicy(config).authenticatesEvaluation(request))
+              : route.auth === "client"
                 ? await requireClient(request, config, tokens)
                 : undefined;
-        await managedDesktopPolicy(config).assertRequest(request, url.pathname);
         const response = await route.handler({
           request,
           url,
@@ -1058,8 +1047,7 @@ export async function startServer(
   let server: ServeResult;
   try {
     if (config.resumeInterruptedTasks && !config.readOnly) {
-      taskRecovery = await createTaskRecovery(config, async (request) => serverOptions.fetch(request),
-        () => managedDesktopPolicy(config).assert("sync"));
+      taskRecovery = await createTaskRecovery(config, async (request) => serverOptions.fetch(request));
       setTaskRecovery(config, taskRecovery);
     }
     server = await serve({
@@ -1132,7 +1120,6 @@ export async function startServer(
       stopped = true;
       let recoveryError: unknown;
       try { await taskRecovery?.stop(); } catch (error) { recoveryError = error; }
-      managedDesktopPolicy(config).onChange = undefined;
       cloudProviderSync.stop();
       engineInstanceReaper.close();
       clearEngineInstanceReaperForConfig(config);
@@ -2852,12 +2839,7 @@ function createRoutes(
     ensureWritable(config);
     const session = parseCloudProviderDenSession(await readJsonBody(ctx.request));
     if (!session) throw new ApiError(400, "invalid_payload", "baseUrl, token, and orgId are required");
-    const suspended = cloudProviderSync.suspend();
-    try {
-      await managedDesktopPolicy(config).setSession(session);
-    } finally {
-      await suspended;
-    }
+    await cloudProviderSync.suspend();
     return new Response(null, { status: 204 });
   });
 
@@ -2865,14 +2847,12 @@ function createRoutes(
     ensureWritable(config);
     const session = parseCloudProviderDenSession(await readJsonBody(ctx.request));
     if (!session) throw new ApiError(400, "invalid_payload", "baseUrl, token, and orgId are required");
-    await managedDesktopPolicy(config).setSession(session);
     await cloudProviderSync.setSession(session);
     return new Response(null, { status: 204 });
   });
 
   addRoute(routes, "DELETE", "/den-session", "host-token", async () => {
     ensureWritable(config);
-    await managedDesktopPolicy(config).clearSession();
     await cloudProviderSync.clearSession();
     return new Response(null, { status: 204 });
   });
@@ -2900,16 +2880,6 @@ function createRoutes(
       throw new ApiError(400, "invalid_payload", "Only the active orgId and optional credentialSetId are accepted");
     }
     return jsonResponse(await cloudProviderSync.startProviderOAuth(ctx.params.id, body.orgId, body.credentialSetId));
-  });
-
-  addRoute(routes, "GET", "/managed-policy", "client", async () =>
-    jsonResponse({ policy: await managedDesktopPolicy(config).current() }));
-  addRoute(routes, "POST", "/managed-policy/evaluate", "policy", async (ctx) => {
-    const body = await readJsonBody(ctx.request);
-    const action = managedPolicyActionSchema.safeParse(body.action);
-    if (!action.success || !isRecord(body.input)) throw new ApiError(400, "invalid_payload", "A supported policy action and input are required");
-    await managedDesktopPolicy(config).assert(action.data, body.input);
-    return jsonResponse({ allowed: true });
   });
 
   addRoute(routes, "GET", "/cloud-provider-sync/status", "client", async () => {
@@ -3098,7 +3068,6 @@ function createRoutes(
       // rendered from the ENGINE_GLOBAL row only, so a workspace-row write
       // would never reach the engine.
       const providerUpdate = isRecord(provider) ? provider : {};
-      if (Object.keys(providerUpdate).length) await managedDesktopPolicy(config).assert("provider");
       if (Object.keys(providerUpdate).length) {
         const providerResult = await writeGlobalRuntimeOpencodeConfig(config, (current) => ({
           ...current,

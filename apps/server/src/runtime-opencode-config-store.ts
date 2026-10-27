@@ -1,4 +1,3 @@
-import { desktopConfigSchema, type DesktopConfig } from "@harness/types/den/desktop-policies-runtime";
 import { existsSync } from "node:fs";
 import { importNodeSqlite, runtimeDbPath } from "./runtime-db.js";
 import type { ServerConfig } from "./types.js";
@@ -7,7 +6,6 @@ import { createWorkspaceKvStore, isRecord } from "./workspace-kv-store.js";
 export { runtimeDbPath, runtimeStorageDir } from "./runtime-db.js";
 
 export type RuntimeOpencodeConfig = {
-  managedPolicy?: DesktopConfig;
   default_agent?: string;
   plugin?: string[];
   disabled_providers?: string[];
@@ -40,7 +38,6 @@ function normalizeRuntimeOpencodeConfig(value: unknown): RuntimeOpencodeConfig {
   const provider = isRecord(value.provider) ? value.provider : undefined;
   return {
     ...(defaultAgent ? { default_agent: defaultAgent } : {}),
-    ...(value.managedPolicy !== undefined ? { managedPolicy: desktopConfigSchema.parse(value.managedPolicy) } : {}),
     ...(plugin ? { plugin } : {}),
     ...(disabledProviders ? { disabled_providers: disabledProviders } : {}),
     ...(mcp ? { mcp } : {}),
@@ -221,7 +218,7 @@ export async function listRuntimeOpencodeConfigRows(config: ServerConfig): Promi
 
 export async function writeGlobalRuntimeOpencodeConfig(
   config: ServerConfig,
-  updater: (current: Omit<RuntimeOpencodeConfig, "managedPolicy">) => Omit<RuntimeOpencodeConfig, "managedPolicy">,
+  updater: (current: RuntimeOpencodeConfig) => RuntimeOpencodeConfig,
 ): Promise<{ config: RuntimeOpencodeConfig; changed: boolean }> {
   return await writeRuntimeOpencodeConfig(config, ENGINE_GLOBAL_RUNTIME_CONFIG_ID, updater);
 }
@@ -268,7 +265,6 @@ export function mergeRuntimeOpencodeConfigLayers(
   };
 
   return normalizeRuntimeOpencodeConfig({
-    ...(base.managedPolicy ? { managedPolicy: base.managedPolicy } : {}),
     ...(base.default_agent || overlay.default_agent ? { default_agent: overlay.default_agent ?? base.default_agent } : {}),
     ...(plugin.length ? { plugin } : {}),
     ...(disabledProviders.length ? { disabled_providers: disabledProviders } : {}),
@@ -571,18 +567,9 @@ function updateRuntimeConfig(
 export function writeRuntimeOpencodeConfig(
   config: ServerConfig,
   workspaceId: string,
-  updater: (current: Omit<RuntimeOpencodeConfig, "managedPolicy">) => Omit<RuntimeOpencodeConfig, "managedPolicy">,
+  updater: (current: RuntimeOpencodeConfig) => RuntimeOpencodeConfig,
 ): Promise<{ config: RuntimeOpencodeConfig; changed: boolean }> {
-  return updateRuntimeConfig(config, workspaceId, (current) => {
-    const { managedPolicy, ...editable } = current;
-    return { ...updater(editable), managedPolicy };
-  });
-}
-
-// Only the verified Den-session boundary may call this writer.
-export function writeManagedDesktopPolicy(config: ServerConfig, policy: DesktopConfig) {
-  const validated = desktopConfigSchema.parse(policy);
-  return updateRuntimeConfig(config, ENGINE_GLOBAL_RUNTIME_CONFIG_ID, (current) => ({ ...current, managedPolicy: validated }));
+  return updateRuntimeConfig(config, workspaceId, updater);
 }
 
 export function mergeOpencodeConfigs(

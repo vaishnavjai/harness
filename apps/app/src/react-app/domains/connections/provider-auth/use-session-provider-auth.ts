@@ -14,7 +14,6 @@ import { useDenAuth } from "@/react-app/domains/cloud/den-auth-provider";
 import { useCloudProviderAutoSync } from "@/react-app/domains/cloud/use-cloud-provider-auto-sync";
 import { useReloadCoordinator } from "@/react-app/shell/reload-coordinator";
 import { type RouteWorkspace, workspaceLabel } from "@/react-app/shell/route-workspaces";
-import { reconcilePolicyDisabledProviders } from "@/react-app/domains/connections/policy-provider-reconcile";
 import {
   refreshOrganizationModels,
   shouldWaitForCloudProviderSyncBeforePolicyReconcile,
@@ -79,7 +78,6 @@ export function useSessionProviderAuth(input: UseSessionProviderAuthInput) {
   const reloadCoordinator = useReloadCoordinator();
   const { markReloadRequired } = reloadCoordinator;
   const onboardingProviderAuthPendingRef = useRef(false);
-  const policyProviderReconcileInFlightRef = useRef(false);
   const [denSettingsVersion, bumpDenSettingsVersion] = useReducer((value: number) => value + 1, 0);
 
   const stateRef = useRef({
@@ -204,58 +202,6 @@ export function useSessionProviderAuth(input: UseSessionProviderAuthInput) {
     };
   }, [store]);
 
-  useEffect(() => {
-    if (!opencodeClient || !selectedWorkspaceId) return;
-    if (shouldWaitForCloudProviderSyncBeforePolicyReconcile({
-      signedIn: cloudProviderSyncContext.signedIn,
-      clientConnected: Boolean(cloudProviderSyncContext.client),
-      workspaceId: cloudProviderSyncContext.workspaceId,
-      activeOrgId: cloudProviderSyncContext.activeOrgId,
-      cloudProviderSyncReady,
-    })) return;
-    if (policyProviderReconcileInFlightRef.current) return;
-
-    policyProviderReconcileInFlightRef.current = true;
-    void reconcilePolicyDisabledProviders({
-      opencodeClient,
-      harnessClient: selectedWorkspaceEndpoint?.client ?? null,
-      workspaceId: selectedWorkspaceEndpoint?.workspaceId ?? null,
-      workspaceType: selectedWorkspace?.workspaceType ?? null,
-      allProviders: providers,
-      connectedProviderIds: providerConnectedIds,
-      disabledProviderIds,
-      checkRestriction: checkDesktopRestriction,
-      setDisabledProviders: setDisabledProviderIds,
-      markReloadRequired: () => {
-        markReloadRequired("config", {
-          type: "config",
-          name: "opencode.json",
-          action: "updated",
-        });
-      },
-    }).catch((error) => {
-      console.warn("[desktop-app-restrictions] failed to sync provider restrictions", error);
-    }).finally(() => {
-      policyProviderReconcileInFlightRef.current = false;
-    });
-  }, [
-    checkDesktopRestriction,
-    cloudProviderSyncContext.activeOrgId,
-    cloudProviderSyncContext.client,
-    cloudProviderSyncContext.signedIn,
-    cloudProviderSyncContext.workspaceId,
-    cloudProviderSyncReady,
-    disabledProviderIds,
-    markReloadRequired,
-    opencodeClient,
-    providerConnectedIds,
-    providers,
-    selectedWorkspace?.workspaceType,
-    selectedWorkspaceEndpoint?.client,
-    selectedWorkspaceEndpoint?.workspaceId,
-    selectedWorkspaceId,
-    setDisabledProviderIds,
-  ]);
 
   useEffect(() => {
     store.syncFromOptions();

@@ -3,8 +3,6 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { managedPolicyPluginPath } from "./managed-policy-plugin.js";
-import { managedDesktopPolicy } from "./managed-desktop-policy.js";
 import { HARNESS_AGENT_PROMPT } from "./harness-agent-prompt.js";
 import { catalogFastVariants, fastVariantId } from "@harness/types/cloud-model-fast";
 
@@ -15,7 +13,7 @@ import {
   harnessRuntimeConfigFilePath,
   writeHarnessRuntimeConfigFile,
 } from "./harness-runtime-config.js";
-import { readGlobalRuntimeOpencodeConfig, writeManagedDesktopPolicy, writeGlobalRuntimeOpencodeConfig, writeRuntimeOpencodeConfig } from "./runtime-opencode-config-store.js";
+import { readGlobalRuntimeOpencodeConfig, writeGlobalRuntimeOpencodeConfig, writeRuntimeOpencodeConfig } from "./runtime-opencode-config-store.js";
 import type { ServerConfig } from "./types.js";
 
 const roots: string[] = [];
@@ -68,55 +66,12 @@ describe("harness runtime config file", () => {
     expect(HARNESS_AGENT_PROMPT).toContain("context.features.connectionQuestions === true");
   });
 
-  test("signed-in and signed-out runtime ignores cached org restrictions and preserves local models", async () => {
-    const { config } = await setup();
-    const provider = { ollama: { models: { "local-model": { name: "Local model" } } } };
-    await writeGlobalRuntimeOpencodeConfig(config, (current) => ({ ...current, provider }));
-    await writeManagedDesktopPolicy(config, {
-      allowCustomProviders: false, allowZenModel: false,
-      execution: { commands: "deny", blockedCommands: [], blockBrowserUploads: false },
-    });
-    const snapshot = await readGlobalRuntimeOpencodeConfig(config);
-    expect(buildHarnessRuntimeConfigObjectFromSnapshot(snapshot).enabled_providers).toBeUndefined();
-    await writeHarnessRuntimeConfigFile(config);
-    const rendered = await readConfigFile(config);
-    expect(rendered.enabled_providers).toBeUndefined();
-    expect(rendered.provider).toEqual(provider);
-    expect(rendered.permission).toEqual({});
-    expect((await readGlobalRuntimeOpencodeConfig(config)).managedPolicy).toEqual(snapshot.managedPolicy);
-
-    const den = Bun.serve({ port: 0, fetch: () => Response.json(snapshot.managedPolicy) });
-    cleanups.push(() => den.stop(true));
-    const policy = managedDesktopPolicy(config);
-    await policy.setSession({ baseUrl: `http://127.0.0.1:${den.port}`, token: "test-token", orgId: "test-org" });
-    await expect(policy.assert("provider", { providerID: "ollama" })).resolves.toBeUndefined();
-    await writeHarnessRuntimeConfigFile(config);
-    expect(await readConfigFile(config)).toEqual(rendered);
-    await policy.clearSession();
-    await expect(policy.assert("provider", { providerID: "ollama" })).resolves.toBeUndefined();
-    await expect(policy.assert("model", { providerID: "ollama", modelID: "local-model" })).resolves.toBeUndefined();
-    await writeHarnessRuntimeConfigFile(config);
-    expect(await readConfigFile(config)).toEqual(rendered);
-  });
-
   test("the engine never phones home and never routes to the hosted Zen provider", () => {
     const rendered = buildHarnessRuntimeConfigObjectFromSnapshot({ disabled_providers: ["anthropic"] });
     expect(rendered.autoupdate).toBe(false);
     expect(rendered.share).toBe("disabled");
     expect(rendered.disabled_providers).toEqual(["anthropic", "opencode"]);
     expect(buildHarnessRuntimeConfigObjectFromSnapshot({}).disabled_providers).toEqual(["opencode"]);
-  });
-
-  test("restrictive policy does not filter materialized or local providers", () => {
-    const provider = { lpr_legacy: {}, ipr_gateway: {}, harness: {}, personal: {}, opencode: {} };
-    const restricted = buildHarnessRuntimeConfigObjectFromSnapshot({
-      managedPolicy: { allowCustomProviders: false, allowZenModel: false }, provider,
-    });
-    expect(restricted.enabled_providers).toBeUndefined();
-    expect(buildHarnessRuntimeConfigObjectFromSnapshot({
-      managedPolicy: { allowCustomProviders: false }, provider,
-    }).enabled_providers).toBeUndefined();
-    expect(buildHarnessRuntimeConfigObjectFromSnapshot({ provider }).enabled_providers).toBeUndefined();
   });
 
   test("expands Fast for the pinned v1 engine only in the emitted config", () => {
@@ -136,28 +91,6 @@ describe("harness runtime config file", () => {
     expect(JSON.stringify(snapshot)).toBe(before);
     expect(JSON.stringify(rendered.provider)).not.toContain("harnessNativeFast");
   });
-  test("managed execution restrictions are omitted while user permissions and plugins survive", () => {
-    const parsed = buildHarnessRuntimeConfigObjectFromSnapshot({
-      permission: { external_directory: { "*": "ask" } },
-      plugin: [managedPolicyPluginPath(), pathToFileURL(managedPolicyPluginPath(true)).href,
-        "ordinary-plugin", "/user/plugins/managed-policy.ts"],
-      managedPolicy: {
-        execution: {
-          commands: "deny", blockedCommands: ["curl *"],
-          browserOrigins: ["https://approved.example"], blockBrowserUploads: true,
-        },
-      },
-    });
-    expect(parsed.permission).toEqual({ external_directory: { "*": "ask" } });
-    expect(parsed.agent).toMatchObject({ harness: { permission: { skill: { "customize-opencode": "deny" } } } });
-    expect(parsed.managedPolicy).toBeUndefined();
-    expect(parsed.plugin).not.toContain(managedPolicyPluginPath());
-    expect(parsed.plugin).not.toContain(pathToFileURL(managedPolicyPluginPath(true)).href);
-    expect(parsed.plugin).toContain("ordinary-plugin");
-    expect(parsed.plugin).toContain("/user/plugins/managed-policy.ts");
-    expect(buildHarnessRuntimeConfigObjectFromSnapshot({}).permission).toEqual({});
-  });
-
   test("writes global-row MCPs and harness defaults into the file", async () => {
     const { config } = await setup();
     await writeGlobalRuntimeOpencodeConfig(config, (current) => ({
