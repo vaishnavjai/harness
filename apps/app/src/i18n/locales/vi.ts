@@ -26,8 +26,6 @@ export default {
   "app.reload_stop_tasks": "Tải lại & Dừng task",
   "app.skills_hint_readonly": "Máy chủ Harness chỉ đọc cho skills. Thêm token chủ sở hữu trong Nâng cao để bật cài đặt.",
   "app.unknown_error": "Lỗi không xác định",
-  "blueprint.automation_body": "Bắt đầu từ luồng tái sử dụng hoặc nhập task bên dưới.",
-  "blueprint.automation_title": "Bạn muốn tự động hóa gì?",
   "blueprint.csv_session_assistant": "Tôi có thể giúp bạn tạo, dọn dẹp, ghép nối và tóm tắt tệp CSV. Bạn muốn tự động hóa loại công việc CSV nào?",
   "blueprint.csv_session_title": "Ý tưởng làm việc với CSV",
   "blueprint.csv_session_user": "Tôi muốn ghép dữ liệu xuất từ nhiều công cụ thành một tệp CSV gọn gàng.",

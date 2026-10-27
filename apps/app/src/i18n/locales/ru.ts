@@ -26,8 +26,6 @@ export default {
   "app.reload_stop_tasks": "Перезагрузить и остановить задачи",
   "app.skills_hint_readonly": "Сервер Harness доступен только для чтения для навыков. Добавьте host-токен в Advanced, чтобы включить установку.",
   "app.unknown_error": "Неизвестная ошибка",
-  "blueprint.automation_body": "Начните с повторно используемого рабочего процесса или введите свою задачу ниже.",
-  "blueprint.automation_title": "Что вы хотите автоматизировать?",
   "blueprint.csv_session_assistant": "Я могу помочь вам создавать, очищать, объединять и сводить CSV-файлы. Какой вид работы с CSV вы хотите автоматизировать?",
   "blueprint.csv_session_title": "Идеи рабочих процессов с CSV",
   "blueprint.csv_session_user": "Я хочу объединить экспорты из нескольких инструментов в один чистый CSV.",

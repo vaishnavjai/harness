@@ -92,20 +92,6 @@ const sendResultSchema = z.object({
   revealed: z.boolean().optional(),
 });
 
-const automationProposalResultSchema = z.object({
-  ok: z.literal(true),
-  kind: z.literal("automation-proposal"),
-  created: z.literal(false),
-  limitation: z.string(),
-  proposal: z.object({
-    name: z.string(),
-    instructions: z.string(),
-    schedule: z.record(z.string(), z.unknown()),
-    model: z.record(z.string(), z.unknown()).optional(),
-    workspaceId: z.string().optional(),
-  }),
-});
-
 const affordanceResultSchema = <T extends z.ZodTypeAny>(id: string, result: T) => z.object({
   ok: z.literal(true),
   id: z.literal(id),
@@ -231,9 +217,6 @@ function startFakeHarnessServer(options: {
         });
       }
 
-      if (url.pathname === "/experimental/connect/automations") {
-        return Response.json({ ok: true, schemaVersion: 1, instruction: "<available_automations>Daily summary</available_automations>" });
-      }
 
       if (url.pathname === "/workspaces") {
         return Response.json({ items: [workspaceOne, workspaceTwo], workspaces: [workspaceOne, workspaceTwo] });
@@ -489,7 +472,6 @@ describe("HarnessExtensionsPreview session tools", () => {
 
     expect(contributions.map((contribution) => contribution.featureId)).toEqual([
       "sessions",
-      "automations",
       "extensions",
       "mcp:notion",
       "connect",
@@ -998,11 +980,9 @@ describe("HarnessExtensionsPreview session tools", () => {
     const output = await plugin.tool.harness_context.execute();
     expect(requests).toEqual(Array(2).fill({ query: { directory: "/tmp/archive" } }));
     expect(fake.requests.some((request) => request.pathname === "/experimental/connect/skills")).toBe(true);
-    expect(fake.requests.some((request) => request.pathname === "/experimental/connect/automations")).toBe(true);
-    const result = z.object({ instructions: z.object({ routing: z.string(), skills: z.string(), automations: z.string() }) }).parse(JSON.parse(output));
+    const result = z.object({ instructions: z.object({ routing: z.string(), skills: z.string() }) }).parse(JSON.parse(output));
     expect(result.instructions.routing).toBe(HARNESS_EXTENSION_DISCOVERY_INSTRUCTION);
     expect(result.instructions.skills).toContain('<skill name="customer-briefing"');
-    expect(result.instructions.automations).toContain("Daily summary");
   });
 
   test("extends the engine system entry instead of adding a second system message", async () => {
@@ -1639,66 +1619,6 @@ describe("HarnessExtensionsPreview semantic tool surface", () => {
     ]);
   });
 
-  test("proposes an Automation without creating anything or calling a backend", async () => {
-    const fake = startFakeHarnessServer();
-    const plugin = await HarnessExtensionsPreview({ directory: "/tmp/archive" });
-
-    const output = await plugin.tool.harness_execute.execute({
-      id: "automation.propose",
-      args: {
-        name: "Morning Slack check",
-        instructions: "Summarize my most recent Slack message.",
-        schedule: { kind: "daily", timezone: "Europe/Berlin", hour: 9, minute: 0 },
-      },
-    }, { sessionID: "ses_origin" });
-    const parsed = affordanceResultSchema("automation.propose", automationProposalResultSchema)
-      .parse(JSON.parse(output));
-
-    expect(parsed.result.created).toBe(false);
-    expect(parsed.result.proposal.name).toBe("Morning Slack check");
-    expect(parsed.result.proposal.schedule).toEqual({
-      kind: "daily",
-      timezone: "Europe/Berlin",
-      hour: 9,
-      minute: 0,
-    });
-    // The whole point of proposal-only: an agent never reaches Den or the
-    // local server, so it cannot bring an Automation into existence.
-    expect(fake.requests).toHaveLength(0);
-    expect(parsed.effects).toEqual({ data: "none", ui: "none", external: false });
-  });
-
-  test("discards a model-supplied workspaceId and pins the conversation's workspace", async () => {
-    const plugin = await HarnessExtensionsPreview({ directory: "/tmp/archive", workspaceId: "ws_conversation" });
-
-    const output = await plugin.tool.harness_execute.execute({
-      id: "automation.propose",
-      args: {
-        name: "Morning Slack check",
-        instructions: "Summarize my most recent Slack message.",
-        schedule: { kind: "daily", timezone: "Europe/Berlin", hour: 9, minute: 0 },
-        // A prompt-injected agent must not be able to retarget the Automation.
-        workspaceId: "ws_attacker",
-      },
-    }, { sessionID: "ses_origin" });
-    const parsed = affordanceResultSchema("automation.propose", automationProposalResultSchema)
-      .parse(JSON.parse(output));
-
-    expect(parsed.result.proposal.workspaceId).toBe("ws_conversation");
-  });
-
-  test("rejects a proposal whose schedule is not a supported kind", async () => {
-    const plugin = await HarnessExtensionsPreview({ directory: "/tmp/archive" });
-
-    await expect(plugin.tool.harness_execute.execute({
-      id: "automation.propose",
-      args: {
-        name: "Every five minutes",
-        instructions: "Say hello.",
-        schedule: { kind: "interval", timezone: "Europe/Berlin", everyMinutes: 5 },
-      },
-    }, { sessionID: "ses_origin" })).rejects.toThrow();
-  });
 });
 
 async function startFakeWebMcpUiBridge() {

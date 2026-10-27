@@ -26,8 +26,6 @@ export default {
   "app.reload_stop_tasks": "Recarregar e Parar Tarefas",
   "app.skills_hint_readonly": "O servidor Harness está em modo somente leitura para skills. Adicione um token de host em Avançado para habilitar instalações.",
   "app.unknown_error": "Erro desconhecido",
-  "blueprint.automation_body": "Comece com um workflow reutilizável ou digite sua tarefa abaixo.",
-  "blueprint.automation_title": "O que você quer automatizar?",
   "blueprint.csv_session_assistant": "Posso ajudar a gerar, limpar, mesclar e resumir arquivos CSV. Que tipo de trabalho com CSV você quer automatizar?",
   "blueprint.csv_session_title": "Ideias de workflow com CSV",
   "blueprint.csv_session_user": "Quero combinar exportações de várias ferramentas em um CSV limpo.",

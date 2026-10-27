@@ -26,8 +26,6 @@ export default {
   "app.reload_stop_tasks": "รีโหลดและหยุดงาน",
   "app.skills_hint_readonly": "Harness server เป็นแบบอ่านอย่างเดียวสำหรับ skills เพิ่ม host token ใน Advanced เพื่อเปิดการติดตั้ง",
   "app.unknown_error": "ข้อผิดพลาดที่ไม่ทราบสาเหตุ",
-  "blueprint.automation_body": "เริ่มจาก workflow ที่ใช้ซ้ำได้ หรือพิมพ์งานของคุณด้านล่าง",
-  "blueprint.automation_title": "ต้องการให้ทำอะไรอัตโนมัติ?",
   "blueprint.csv_session_assistant": "ฉันช่วยสร้าง ทำความสะอาด รวม และสรุปไฟล์ CSV ได้ ต้องการทำงาน CSV แบบไหน?",
   "blueprint.csv_session_title": "ไอเดียการทำงาน CSV",
   "blueprint.csv_session_user": "ฉันต้องการรวมข้อมูลส่งออกจากหลายเครื่องมือเป็น CSV เดียวที่สะอาด",

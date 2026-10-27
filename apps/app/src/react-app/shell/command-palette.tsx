@@ -106,7 +106,6 @@ export type CommandPaletteProps = {
   /** Called when the first-class Extensions page is chosen. */
   onOpenExtensions: (section?: string) => void;
   onToggleSidebar?: () => void;
-  onOpenAutomations?: () => void;
   onOpenDashboard?: () => void;
   onCreateWorkspace?: () => void;
   /** Optional: open the full default-model picker. */
@@ -362,18 +361,6 @@ export function CommandPalette(props: CommandPaletteProps) {
           action: () => {
             props.onClose();
             props.onToggleSidebar?.();
-          },
-        }]
-      : []),
-    ...(props.onOpenAutomations
-      ? [{
-          id: "automations.open",
-          title: "Automations",
-          keywords: ["schedule", "scheduled", "recurring", "cron", "daily", "weekly"],
-          group: ACTIONS_GROUP,
-          action: () => {
-            props.onClose();
-            props.onOpenAutomations?.();
           },
         }]
       : []),

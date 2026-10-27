@@ -41,15 +41,13 @@ const ACTIVATED_BOOTSTRAP = {
 };
 
 // Desktop IPC commands only the activation-gated bridges issue: the runtime
-// boot (DesktopRuntimeBoot) and the Automation runner registration
-// (AutomationRunnerBridge). Everything else in the tree may talk to the shell
+// boot (DesktopRuntimeBoot). Everything else in the tree may talk to the shell
 // before activation, exactly as it does today.
 const GATED_DESKTOP_COMMANDS = new Set([
   "workspaceBootstrap",
   "runtimeBootstrap",
   "harnessServerRestart",
   "engineStart",
-  "automationRunnerConfigure",
 ]);
 
 // Minimal Electron preload stand-in. Every desktop command is recorded and
@@ -193,7 +191,6 @@ describe("EnterpriseAwareAppProviders", () => {
       expect(container.textContent).toContain("tree-contexts-ok activation=complete");
       expect(container.textContent).not.toContain("boot=idle");
       expect(gatedCommands(bridge.commands)).toContain("workspaceBootstrap");
-      expect(gatedCommands(bridge.commands)).toContain("automationRunnerConfigure");
       expect(startDrainer).toHaveBeenCalledTimes(1);
       expect(usePersistedBrowserLoginsStore.getState().lastEffectiveAllowed).toBe(true);
       // The providers above the children never remounted across activation.

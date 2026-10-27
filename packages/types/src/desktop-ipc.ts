@@ -572,10 +572,6 @@ export type DesktopCommandMap = {
 
   // Harness server sidecar
   harnessServerInfo: { args: []; result: HarnessServerInfo };
-  automationRunnerConfigure: {
-    args: [configuration: { baseUrl: string; token: string; runnerId: string } | null];
-    result: { connected: boolean };
-  };
   harnessServerRestart: {
     args: [options?: Record<string, unknown>];
     result: HarnessServerInfo;

@@ -47,10 +47,6 @@ export function settingsNavigationFromPathname(pathname: string, tab: SettingsTa
   };
 }
 
-export function automationsRoute() {
-  return "/automations";
-}
-
 export function dashboardRoute() {
   return "/dashboard";
 }

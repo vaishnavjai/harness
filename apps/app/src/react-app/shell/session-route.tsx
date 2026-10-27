@@ -109,12 +109,9 @@ import {
   type OpenSessionTab,
   type SessionPagePaneRuntime,
 } from "@/react-app/domains/session/chat/session-page";
-import { AutomationsPage } from "@/react-app/domains/automations/automations-page";
 import { AppsPage } from "@/react-app/domains/apps/apps-page";
 import { DashboardPage } from "@/react-app/domains/dashboard/dashboard-page";
 import { useDashboardDeploymentAvailability } from "@/react-app/domains/dashboard/dashboard-availability";
-import { useAutomationDeploymentEnabled } from "@/react-app/domains/automations/automation-availability";
-import { automationsStateChangedEvent } from "@/react-app/domains/automations/automation-events";
 import type {
   NewTaskComposerContext,
   NewTaskComposerHandoff,
@@ -267,7 +264,6 @@ import {
   globalExtensionsRoute,
   legacySessionRoute,
   mergeWorkspaceRouteSession,
-  automationsRoute,
   dashboardRoute,
   workspaceExtensionsRoute,
   workspaceSessionRoute,
@@ -389,7 +385,6 @@ export function SessionRoute() {
   const navigate = useNavigate();
   const location = useLocation();
   const appsRouteActive = /^(?:\/apps|\/dashboard\/apps)(?:\/|$)/.test(location.pathname);
-  const automationsRouteRequested = /^\/automations(?:\/|$)/.test(location.pathname);
   const dashboardRouteRequested = /^\/dashboard(?:\/|$)/.test(location.pathname);
   const {
     enabled: mcpAppsDashboardEnabled,
@@ -403,11 +398,6 @@ export function SessionRoute() {
   const denAuth = useDenAuth();
   const { config: shellConfig } = useShellConfig();
   const local = useLocal();
-  const automationDeploymentEnabled = useAutomationDeploymentEnabled();
-  // Desktop and Web share one Automations surface; the runtime only decides
-  // the placement of what each creates. Den's deployment flag stays the gate.
-  const automationsEnabled = automationDeploymentEnabled;
-  const automationsRouteActive = automationsEnabled && automationsRouteRequested;
   const denSettings = readDenSettings();
   const sessionDraftScope = resolveSessionDraftScope({
     hasCloudCredential: Boolean(denSettings.authToken?.trim()),
@@ -415,56 +405,10 @@ export function SessionRoute() {
   });
   const pendingConversations = usePendingConversationStore((state) => state.conversations);
   const requestedPendingId = new URLSearchParams(location.search).get("pendingConversation");
-  const [automationsSupported, setAutomationsSupported] = useState(false);
-  const [automationsNeedAttention, setAutomationsNeedAttention] = useState(false);
-  useEffect(() => {
-    if (!automationsRouteRequested || automationsEnabled) return;
-    navigate("/", { replace: true });
-  }, [automationsEnabled, automationsRouteRequested, navigate]);
   useEffect(() => {
     if (!dashboardRouteRequested || dashboardAvailabilityLoading || mcpAppsDashboardEnabled) return;
     navigate("/", { replace: true });
   }, [dashboardAvailabilityLoading, dashboardRouteRequested, mcpAppsDashboardEnabled, navigate]);
-  useEffect(() => {
-    const authToken = denSettings.authToken?.trim();
-    const organizationId = denSettings.activeOrgId?.trim();
-    if (!automationsEnabled || !denAuth.isSignedIn || !authToken || !organizationId) {
-      setAutomationsSupported(false);
-      setAutomationsNeedAttention(false);
-      return;
-    }
-    let cancelled = false;
-    const client = createDenClient({ baseUrl: denSettings.baseUrl, token: authToken });
-    const refreshAutomationState = () => {
-      void client.listAutomations(organizationId, { limit: 100 })
-        .then((result) => {
-          if (cancelled) return;
-          setAutomationsSupported(true);
-          setAutomationsNeedAttention(result.items.some((item) => item.automation.state === "needs_attention"));
-        })
-        .catch(() => {
-          if (cancelled) return;
-          setAutomationsSupported(false);
-          setAutomationsNeedAttention(false);
-        });
-    };
-    refreshAutomationState();
-    const interval = window.setInterval(refreshAutomationState, 5 * 60_000);
-    window.addEventListener(automationsStateChangedEvent, refreshAutomationState);
-    return () => {
-      cancelled = true;
-      window.clearInterval(interval);
-      window.removeEventListener(automationsStateChangedEvent, refreshAutomationState);
-    };
-  }, [
-    automationsEnabled,
-    denAuth.isSignedIn,
-    denAuth.status,
-    denSettings.activeOrgId,
-    denSettings.authToken,
-    denSettings.baseUrl,
-  ]);
-  const automationsNavigationAvailable = automationsEnabled && automationsSupported;
   const reloadCoordinator = useReloadCoordinator();
   const checkDesktopRestriction = useCheckDesktopRestriction();
   const restrictionNotice = useRestrictionNotice();
@@ -529,7 +473,7 @@ export function SessionRoute() {
   } = useWorkspaceRouteState({
     preservePendingConversationRoute: Boolean(requestedPendingId && pendingConversations[requestedPendingId]?.scope === sessionDraftScope),
     developerMode,
-    workspaceRoute: appsRouteActive ? "apps" : automationsRouteActive ? "automations" : dashboardWorkspaceRoute ? "dashboard" : "session",
+    workspaceRoute: appsRouteActive ? "apps" : dashboardWorkspaceRoute ? "dashboard" : "session",
     onServerSettingsChanged: () => setHarnessServerSettingsVersion((value) => value + 1),
     onHostInfo: setHarnessServerHostInfoState,
   });
@@ -3635,7 +3579,7 @@ export function SessionRoute() {
           }}
         />
       }
-      primaryTitle={appsRouteActive ? "Dashboard" : automationsRouteActive ? "Automations" : dashboardRouteActive ? "Dashboard" : undefined}
+      primaryTitle={appsRouteActive ? "Dashboard" : dashboardRouteActive ? "Dashboard" : undefined}
       primarySlot={pendingConversation ? <PendingConversationView conversation={pendingConversation} composer={newTaskComposerContext} /> : appsRouteActive ? (
         <WorkspaceProvider
           client={opencodeClient}
@@ -3646,8 +3590,7 @@ export function SessionRoute() {
         >
           <AppsPage onNewApp={startAppConversation} fallbackEndpoints={dashboardFallbackEndpoints} />
         </WorkspaceProvider>
-      ) : automationsRouteActive ? (
-        <AutomationsPage providerCatalog={providerCatalog} workspaceId={selectedWorkspaceId} />
+
       ) : dashboardRouteActive ? (
         <WorkspaceProvider
           client={opencodeClient}
@@ -3677,13 +3620,7 @@ export function SessionRoute() {
         newTaskDisabled: !canCreateTask,
         sidebarHydratedFromCache: Object.values(sessionsByWorkspaceId).some((list) => list.length > 0),
         startupPhase: effectiveLoading ? "nativeInit" : "ready",
-        automationsActive: automationsRouteActive,
-        automationsNeedAttention,
-        onOpenAutomations: automationsNavigationAvailable
-          ? () => {
-              navigate(automationsRoute());
-            }
-          : undefined,
+
         dashboardActive: dashboardRouteActive || appsRouteActive,
         onOpenDashboard: mcpAppsDashboardEnabled
           ? () => {
@@ -3926,7 +3863,6 @@ export function SessionRoute() {
       onOpenSettings={(route) => handleOpenSettings(route ?? "/settings/general")}
       onOpenExtensions={(section) => handleOpenExtensions(section)}
       onToggleSidebar={toggleSidebar}
-      onOpenAutomations={() => navigate(automationsRoute())}
       onOpenDashboard={() => navigate(dashboardRoute())}
       onCreateWorkspace={handleOpenCreateWorkspace}
       modelOptions={modelPicker.options}

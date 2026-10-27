@@ -85,7 +85,6 @@ const DESKTOP_CONFIG_ITEMS = [
   "brandLogoUrl",
   "brandIconUrl",
   "brandAccentColor",
-  "automationsEnabled",
   "dashboardEnabled",
   "connectEnabled",
   "onboardingPrompts",

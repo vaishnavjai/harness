@@ -11,10 +11,10 @@ describe("dashboard sidebar destination", () => {
   test("appears immediately after session search and before the other destinations", () => {
     const search = sidebar.indexOf("props.onOpenSessionSearch ?");
     const dashboard = sidebar.indexOf("props.onOpenDashboard ?", search);
-    const automations = sidebar.indexOf("props.onOpenAutomations ?", search);
+    const extensions = sidebar.indexOf("props.onOpenExtensions", search);
 
     expect(search).toBeGreaterThan(-1);
     expect(dashboard).toBeGreaterThan(search);
-    expect(dashboard).toBeLessThan(automations);
+    expect(dashboard).toBeLessThan(extensions);
   });
 });

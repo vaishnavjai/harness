@@ -8,7 +8,6 @@ export default defineConfig({
     "harness-affordance": "src/harness-affordance.ts",
     "harness-context": "src/harness-context.ts",
     "harness-provider": "src/harness-provider.ts",
-    "automations": "src/automations.ts",
     workflows: "src/workflows.ts",
     "skill-created-app": "src/skill-created-app.ts",
     "connection-action-app": "src/connection-action-app.ts",

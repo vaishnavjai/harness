@@ -27,12 +27,4 @@ describe("@harness/types package exports", () => {
     expect(buildDependent).toEqual([]);
   });
 
-  test("the runtime subpaths this app imports are declared", () => {
-    // Regression anchor: automations is a runtime module (zod schemas), unlike
-    // the type-only subpaths that surrounded it when it was introduced.
-    expect(manifest.exports["./automations"]).toMatchObject({
-      types: "./src/automations.ts",
-      default: "./src/automations.ts",
-    });
-  });
 });

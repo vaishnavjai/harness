@@ -8,7 +8,6 @@ import {
 } from "../connect-state.js";
 import type { CloudMcpLiveStatusObserver } from "../cloud-mcp-health.js";
 import { readHarnessConnectSkillCatalog, renderHarnessConnectSkillInstruction } from "../connect-skill-catalog.js";
-import { readHarnessAutomationCatalog, renderHarnessAutomationInstruction } from "../connect-automation-catalog.js";
 import { EnvStoreLockedError, EnvStoreReadError, InvalidEnvKeyError, isValidEnvKey, type EnvService } from "../env-file.js";
 import { syncManagedProviderAuth, type ManagedProviderAuthResult } from "../managed-provider-auth.js";
 import { ApiError } from "../errors.js";
@@ -303,17 +302,6 @@ export function registerCoreRoutes(options: RegisterCoreRoutesOptions): void {
       schemaVersion: 1,
       skills,
       instruction: renderHarnessConnectSkillInstruction(skills),
-    });
-  });
-
-  addRoute(routes, "GET", "/experimental/connect/automations", "client", async (_ctx) => {
-    // Owner-scoped through the same harness-cloud connection as skills.
-    const index = await readHarnessAutomationCatalog(config);
-    return jsonResponse({
-      ok: true,
-      schemaVersion: 1,
-      index,
-      instruction: renderHarnessAutomationInstruction(index),
     });
   });
 

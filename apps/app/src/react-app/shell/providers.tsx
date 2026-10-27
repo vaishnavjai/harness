@@ -8,7 +8,6 @@ import { hydrateHarnessServerSettingsFromEnv } from "@/app/lib/harness-server";
 import { isDesktopRuntime } from "@/app/utils";
 import { ConnectLinkProvider } from "@/react-app/domains/cloud/connect-link-provider";
 import { DenAuthProvider } from "@/react-app/domains/cloud/den-auth-provider";
-import { AutomationRunnerBridge } from "@/react-app/domains/automations/automation-runner-bridge";
 import { GlobalQueueDrainerBridge } from "@/react-app/domains/session/sync/global-queue-drainer-bridge";
 import { BrandThemeProvider } from "@/react-app/domains/cloud/brand-theme";
 import { DesktopConfigProvider } from "@/react-app/domains/cloud/desktop-config-provider";
@@ -54,7 +53,7 @@ type AppProvidersProps = {
 };
 
 // One provider tree for every activation state. The runtime bridges below
-// (DesktopRuntimeBoot, BrowserLoginSyncAccessBridge, AutomationRunnerBridge,
+// (DesktopRuntimeBoot, BrowserLoginSyncAccessBridge,
 // GlobalQueueDrainerBridge) each render nothing until enterprise activation
 // completes, so AppRoot-level consumers such as DesktopUpdaterProvider always
 // find the same contexts and nothing privileged starts before activation.
@@ -68,7 +67,6 @@ export function EnterpriseAwareAppProviders({ children }: AppProvidersProps) {
           <BrandThemeProvider>
             <RestrictionNoticeProvider>
               <LocalProvider>
-                <AutomationRunnerBridge />
                 <GlobalQueueDrainerBridge />
                 <ReloadCoordinatorProvider>{children}</ReloadCoordinatorProvider>
                 <LinkOpenDialog />

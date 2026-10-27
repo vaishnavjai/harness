@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
-import { automationRuntimeKnowledge, HarnessCapabilitiesKnowledge } from "./harness-capabilities-knowledge.js";
+import { HarnessCapabilitiesKnowledge } from "./harness-capabilities-knowledge.js";
 
 describe("Harness capabilities knowledge plugin", () => {
   test("injects current Harness Connect guidance", async () => {
@@ -127,40 +127,4 @@ describe("Harness capabilities knowledge plugin", () => {
     expect(read).not.toContain("~/.cursor/mcp.json");
   });
 
-  test("teaches Automations as the product feature for recurring work", async () => {
-    const plugin = await HarnessCapabilitiesKnowledge();
-    const output = { system: [] };
-
-    await plugin["experimental.chat.system.transform"]({}, output);
-
-    const knowledge = output.system.join("\n");
-    expect(knowledge).toContain("## Automations");
-    expect(knowledge).toContain("harness_execute");
-    expect(knowledge).toContain("automation.propose");
-    // Scheduling Harness work through the OS is the exact failure this guidance prevents.
-    expect(knowledge).toContain("Never write a cron entry, launchd/systemd unit, Task Scheduler job");
-    expect(knowledge).toContain("Desktop creation fixes placement to Desktop");
-    // Reading and changing an existing Automation is a real capability, so the
-    // guidance must name it rather than claim the agent cannot act at all.
-    expect(knowledge).toContain("listAutomations");
-    expect(knowledge).toContain("listAutomationRuns");
-    expect(knowledge).toContain("updateAutomation");
-    expect(knowledge).toContain("runAutomationNow");
-    expect(knowledge).toContain("cancelAutomationRun");
-    // "Read live before reporting" is owned by the Automation catalog section
-    // that accompanies the listing; the knowledge block does not restate it.
-    expect(knowledge).not.toContain("from an actual capability call");
-    expect(knowledge).toContain("Deactivation stops future runs but does not cancel a run already in progress");
-    expect(knowledge).not.toContain("you cannot create, activate, or run an Automation");
-    expect(knowledge).toContain("there is no interval schedule");
-    expect(knowledge).toContain("signed-in desktop runner");
-  });
-
-  test("gives Cloud workers a Cloud-only creation contract", () => {
-    const knowledge = automationRuntimeKnowledge("daytona");
-    expect(knowledge).toContain("use createCloudAutomation");
-    expect(knowledge).toContain("runs headlessly without a desktop");
-    expect(knowledge).toContain("wake a stopped Cloud container");
-    expect(knowledge).toContain("Do not use createAutomation or automation.propose from Cloud Chat");
-  });
 });

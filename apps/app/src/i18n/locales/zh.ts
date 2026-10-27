@@ -29,8 +29,6 @@ export default {
   "app.reload_stop_tasks": "重新加载并停止任务",
   "app.skills_hint_readonly": "Harness服务器对skills为只读模式。请在高级设置中添加主机令牌以启用安装。",
   "app.unknown_error": "未知错误",
-  "blueprint.automation_body": "从可复用的工作流开始，或在下方输入你的任务。",
-  "blueprint.automation_title": "你想自动化什么？",
   "blueprint.csv_session_assistant": "我可以帮你生成、清洗、合并和汇总CSV文件。你想自动化哪种CSV工作？",
   "blueprint.csv_session_title": "CSV工作流创意",
   "blueprint.csv_session_user": "我想把多个工具的导出合并成一个整洁的CSV。",

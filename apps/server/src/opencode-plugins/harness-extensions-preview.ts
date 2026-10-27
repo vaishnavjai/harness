@@ -18,7 +18,6 @@ import {
   type HarnessAffordanceEffects,
   type HarnessSessionModel,
 } from "@harness/types/harness-affordance";
-import { automationProposalSchema } from "@harness/types/automations";
 import {
   appendAgentInstructions,
   createInstructionSection,
@@ -26,7 +25,6 @@ import {
 import {
   HARNESS_EXTENSION_DISCOVERY_INSTRUCTION,
   HARNESS_ON_DEMAND_DISCOVERY_INSTRUCTION,
-  resolveHarnessAutomationInstruction,
   resolveHarnessConnectSkillInstruction,
   resolveHarnessExtensionDiscoveryInstruction,
   type OpenCodeContext,
@@ -245,7 +243,6 @@ const affordanceExternalWriteEffects: HarnessAffordanceEffects = { data: "write"
 // target session is opened in the person's pane on their behalf.
 const affordanceWriteNavigateEffects: HarnessAffordanceEffects = { data: "write", ui: "navigate", external: false };
 // A proposal writes nothing anywhere: it is rendered for a person to act on.
-const affordanceProposalEffects: HarnessAffordanceEffects = { data: "none", ui: "none", external: false };
 
 function affordanceResult(
   id: string,
@@ -461,13 +458,6 @@ async function executeHarnessAffordance(
       request.id,
       sent,
       sent.ok && sent.revealed === true ? affordanceWriteNavigateEffects : affordanceWriteEffects,
-    );
-  }
-  if (request.id === "automation.propose") {
-    return affordanceResult(
-      request.id,
-      proposeAutomation(request.args ?? {}, context),
-      affordanceProposalEffects,
     );
   }
   if (request.id === "extension.call") {
@@ -1204,31 +1194,6 @@ async function createHarnessSessions(rawArgs: unknown, context: OpenCodeContext)
   };
 }
 
-/**
- * Validates a proposed Automation and hands it back for the renderer to show.
- *
- * Deliberately does no I/O. Automations are active from the moment they exist,
- * and the Den credential lives in the renderer, so an agent can describe an
- * Automation but only a person can create one.
- */
-function proposeAutomation(rawArgs: unknown, context: OpenCodeContext): object {
-  const { workspaceId: _modelSupplied, ...parsed } = automationProposalSchema.parse(rawArgs);
-  // Pin the proposing conversation's workspace so the Automation keeps running
-  // there even after the person activates a different workspace. The pin comes
-  // from the engine-provided context only: a model-supplied workspaceId is
-  // discarded so a prompt-injected agent cannot retarget the Automation to a
-  // workspace the person is not looking at.
-  const workspaceId = context.workspaceId ?? context.workspaceID;
-  const proposal = workspaceId ? { ...parsed, workspaceId } : parsed;
-  return {
-    ok: true,
-    kind: "automation-proposal",
-    proposal,
-    created: false,
-    limitation: "This Desktop proposal creates Desktop placement and runs only while a signed-in desktop runner is connected. Use Web or Cloud Chat to create headless Cloud placement.",
-  };
-}
-
 async function postJson(path: string, body: ExtensionActionPayload | Record<string, unknown>, signal?: AbortSignal, gmailAttachment = false): Promise<unknown> {
   const transport = harnessReadTransport.getStore();
   if (transport) return transport.post(path, body, signal);
@@ -1307,17 +1272,16 @@ export const HarnessExtensionsPreview = async (factoryInput?: unknown, _options?
       description: "Read one semantic snapshot of Harness: current screen, retained conversation tabs, split view and focused pane, sidebar and side panel state, settings panel, provider contributions, remote skill guidance, and available affordances with explicit effects and executors.",
       args: {},
       async execute() {
-        const [context, routing, skills, automations] = await Promise.all([
+        const [context, routing, skills] = await Promise.all([
           readHarnessAgentContext(engineMcpStatusClient, engineMcpStatusDirectory),
           resolveHarnessExtensionDiscoveryInstruction({ context: factoryContext }, fetch, {
             client: engineMcpStatusClient,
             directory: engineMcpStatusDirectory,
           }),
           resolveHarnessConnectSkillInstruction(),
-          resolveHarnessAutomationInstruction(),
         ]);
         return JSON.stringify(
-          { ...context, instructions: { routing, skills, automations } },
+          { ...context, instructions: { routing, skills } },
           null,
           2,
         );

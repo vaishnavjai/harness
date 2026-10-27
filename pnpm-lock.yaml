@@ -333,9 +333,6 @@ importers:
       '@harness/enterprise-mcp-client':
         specifier: workspace:*
         version: link:../../packages/enterprise-mcp-client
-      '@harness/headless-threads':
-        specifier: workspace:*
-        version: link:../../packages/headless-threads
       '@harness/memory':
         specifier: workspace:*
         version: link:../../packages/memory

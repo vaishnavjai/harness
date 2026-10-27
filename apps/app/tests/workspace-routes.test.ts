@@ -114,10 +114,6 @@ describe("workspace surface routes", () => {
       to: "/workspace/workspace_1/settings/ai",
       state: { workspaceId: "workspace_1", sessionId: null },
     });
-    expect(settingsNavigationFromPathname("/automations", "general")).toEqual({
-      to: "/settings/general",
-      state: { workspaceId: "", sessionId: null },
-    });
   });
 });
 

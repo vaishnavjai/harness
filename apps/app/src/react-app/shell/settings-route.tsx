@@ -196,7 +196,6 @@ import { getDenInferenceUrl, readDenSettings, type DenSettings } from "@/app/lib
 import { readActiveWorkspaceId, writeActiveWorkspaceId } from "./session-memory";
 import { useUiStateStore } from "./ui-state-store";
 import {
-  automationsRoute,
   globalExtensionsRoute,
   settingsReturnRoute,
   workspaceExtensionsRoute,
@@ -2736,7 +2735,6 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
         onClose={() => setCommandPaletteOpen(false)}
         developerMode={developerMode}
         onToggleSidebar={toggleSidebar}
-        onOpenAutomations={() => navigate(automationsRoute())}
         onCreateNewSession={() => void handleCreatePaletteSession()}
         onOpenSession={(workspaceId, sessionId) => {
           navigate(workspaceSessionRoute(workspaceId, sessionId));

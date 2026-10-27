@@ -36,11 +36,6 @@
       "development": "./src/harness-provider.ts",
       "default": "./src/harness-provider.ts"
     },
-    "./automations": {
-      "types": "./src/automations.ts",
-      "development": "./src/automations.ts",
-      "default": "./src/automations.ts"
-    },
     "./workflows": {
       "types": "./src/workflows.ts",
       "development": "./src/workflows.ts",

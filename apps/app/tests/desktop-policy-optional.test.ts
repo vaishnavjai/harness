@@ -14,12 +14,12 @@ test("runtime projection removes desktop restrictions but preserves Cloud entitl
   const config = normalizeDesktopConfig({
     ...restrictedDesktopPolicyValue,
     allowedDesktopVersions: ["0.18.46"], execution: { commands: "deny" },
-    connectEnabled: false, automationsEnabled: false, dashboardEnabled: false,
+    connectEnabled: false, dashboardEnabled: false,
     brandAppName: "Example", showWelcomePage: false,
   });
   const before = JSON.stringify(config);
   const projected = desktopCapabilityConfig(config);
-  expect(projected).toMatchObject({ connectEnabled: false, automationsEnabled: false, dashboardEnabled: false, brandAppName: "Example", showWelcomePage: false });
+  expect(projected).toMatchObject({ connectEnabled: false, dashboardEnabled: false, brandAppName: "Example", showWelcomePage: false });
   expect(projected.execution).toBeUndefined();
   expect(projected.allowedDesktopVersions).toEqual(["0.18.46"]);
   for (const key of desktopPolicyKeys) if (key !== "showWelcomePage") expect(projected[key]).toBeUndefined();

@@ -209,7 +209,7 @@ export const SETTINGS_TAB_VALUES = [
 
 export type SettingsTab = (typeof SETTINGS_TAB_VALUES)[number];
 
-export type WorkspacePreset = "starter" | "automation" | "minimal";
+export type WorkspacePreset = "starter" | "minimal";
 
 export type WorkspaceConnectionStatus = "idle" | "connecting" | "connected" | "error";
 

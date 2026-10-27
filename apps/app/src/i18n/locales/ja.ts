@@ -25,8 +25,6 @@ export default {
   "app.reload_stop_tasks": "リロードしてタスクを停止",
   "app.skills_hint_readonly": "Harnessサーバーのスキルは読み取り専用です。インストールを有効にするには詳細設定でホストトークンを追加してください。",
   "app.unknown_error": "不明なエラー",
-  "blueprint.automation_body": "再利用可能なワークフローから始めるか、下にタスクを入力してください。",
-  "blueprint.automation_title": "何を自動化しますか？",
   "blueprint.csv_session_assistant": "CSVファイルの生成、クリーンアップ、マージ、集計のお手伝いができます。どんなCSV作業を自動化しますか？",
   "blueprint.csv_session_title": "CSVワークフローのアイデア",
   "blueprint.csv_session_user": "複数のツールからのエクスポートを1つのきれいなCSVにまとめたいです。",

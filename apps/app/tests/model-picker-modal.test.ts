@@ -1,8 +1,6 @@
 import { afterAll, describe, expect, spyOn, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act, createElement, useState } from "react";
-import type { CreateAutomation } from "@harness/types/automations";
-import type { AutomationProviderCatalog, AutomationModelOption } from "../src/react-app/domains/automations/automation-model-options";
 import type { ModelOption } from "../src/app/types";
 import { fastVariantId } from "@harness/types/cloud-model-fast";
 
@@ -237,88 +235,6 @@ test("Fast Default and custom effort persist in the same session variant read by
   }
 });
 
-test("Automation preserves same-model settings, recovers Default and saves only on explicit submission", async () => {
-  const { AutomationEditor } = await import("../src/react-app/domains/automations/automation-editor");
-  const authSpy = spyOn(auth, "useDenAuth").mockReturnValue({ status: "signed_out", user: null, verifiedIdentity: null, isSignedIn: false, error: null, refresh: async () => undefined });
-  const modelOptions: AutomationModelOption[] = ["first", "second"].map((modelId) => ({
-    providerId: "lpr_fixture", modelId, providerName: "Fixture provider", modelName: modelId, accessKind: "authorized_custom",
-  }));
-  const catalog: AutomationProviderCatalog = { lpr_fixture: {} };
-  for (const { modelId } of modelOptions) {
-    catalog.lpr_fixture[modelId] = {
-      id: modelId, providerID: "lpr_fixture", name: modelId,
-      api: { id: modelId, url: "https://fixture.invalid", npm: "@ai-sdk/openai-compatible" },
-      capabilities: { temperature: false, reasoning: true, attachment: false, toolcall: true,
-        input: { text: true, audio: false, image: false, video: false, pdf: false },
-        output: { text: true, audio: false, image: false, video: false, pdf: false }, interleaved: false },
-      cost: { input: 0, output: 0, cache: { read: 0, write: 0 } }, limit: { context: 1, output: 1 },
-      status: "active", options: {}, headers: {}, release_date: "2026-01-01",
-      variants: modelId === "first" ? { low: {}, high: {} } : { low: {} },
-    };
-  }
-  const initial: CreateAutomation = {
-    name: "Saved instructions", instructions: "Keep these instructions unchanged.",
-    schedule: { kind: "daily", timezone: "UTC", hour: 9, minute: 0 },
-    model: { providerId: "lpr_fixture", modelId: "first", variant: "retired" },
-  };
-  let providerCatalog = catalog;
-  const saved: CreateAutomation[] = [];
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  const render = () => root.render(createElement(PlatformProvider, { value: createDefaultPlatform(), children:
-    createElement(AutomationEditor, { initial, initialKey: "revision-one", placement: "desktop", modelOptions,
-      providerCatalog, busy: false, openModelPickerOnMount: true, submitLabel: "Save automation",
-      onCancel: () => undefined, onSave: (input) => { saved.push(input); } }) }));
-  const click = async (selector: string) => {
-    const control = document.querySelector<HTMLElement>(selector);
-    if (!control) throw new Error(`Missing Automation control: ${selector}`);
-    await act(async () => control.click());
-  };
-  const effort = async (label: string) => {
-    const control = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-testid="current-model-settings"] button')).find((button) => button.textContent === label);
-    if (!control) throw new Error(`Missing Automation effort: ${label}`);
-    await act(async () => control.click());
-    expect(document.querySelector('[data-testid="current-model-settings"] [aria-pressed="true"]')?.textContent).toBe(label);
-    expect(saved).toEqual([]);
-  };
-  const selectModel = async (name: string) => {
-    const control = Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === `${name}${name}`);
-    if (!control) throw new Error(`Missing model ${name}`);
-    await act(async () => control.click());
-  };
-  try {
-    await act(async () => render());
-    expect(document.querySelector('[data-testid="current-model-settings"]')?.textContent).toContain('"retired" (not in current catalog)');
-    await selectModel("first");
-    expect(document.querySelector("#automation-model")?.textContent).toContain("retired");
-    await click("#automation-model");
-    await effort("Default");
-    await effort("High");
-    providerCatalog = {};
-    await act(async () => render());
-    expect(document.querySelector('[data-testid="current-model-settings"]')?.textContent).toContain('"high" (not in current catalog)');
-    expect(document.querySelectorAll('[data-testid="current-model-settings"] button')).toHaveLength(1);
-    await effort("Default");
-    providerCatalog = catalog;
-    await act(async () => render());
-    await effort("High");
-    await selectModel("second");
-    await click("#automation-model");
-    expect(document.querySelector('[data-testid="current-model-settings"] [aria-pressed="true"]')?.textContent).toBe("Default");
-    expect(initial.model.variant).toBe("retired");
-    expect(saved).toEqual([]);
-    const done = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find((button) => button.textContent === "Done");
-    if (!done) throw new Error("Missing Done button");
-    await act(async () => done.click());
-    await click('[data-automation-editor] button[type="submit"]');
-    expect(saved).toEqual([{ ...initial, model: { providerId: "lpr_fixture", modelId: "second", variant: null } }]);
-  } finally {
-    await act(async () => root.unmount());
-    host.remove();
-    authSpy.mockRestore();
-  }
-});
 
 test("long picker labels retain full hover text and select the complete model ID", async () => {
   const authSpy = spyOn(auth, "useDenAuth").mockReturnValue({ status: "signed_out", user: null, verifiedIdentity: null, isSignedIn: false, error: null, refresh: async () => undefined });

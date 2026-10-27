@@ -26,8 +26,6 @@ export default {
   "app.reload_stop_tasks": "Recarrega i atura les tasques",
   "app.skills_hint_readonly": "El servidor Harness és de només lectura per a Skills. Afegeix un token d'host a Avançat per habilitar-ne la instal·lació.",
   "app.unknown_error": "Error desconegut",
-  "blueprint.automation_body": "Comença amb un flux de treball reutilitzable o escriu la teva pròpia tasca aquí sota.",
-  "blueprint.automation_title": "Què vols automatitzar?",
   "blueprint.csv_session_assistant": "Et puc ajudar a generar, netejar, combinar i resumir fitxers CSV. Quin tipus de feina amb CSV vols automatitzar?",
   "blueprint.csv_session_title": "Idees de flux de treball CSV",
   "blueprint.csv_session_user": "Vull combinar les exportacions de diverses eines en un sol CSV.",

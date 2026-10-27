@@ -125,23 +125,6 @@ function normalizeBlueprint(value: unknown): WorkspaceBlueprint | null {
 
 export function defaultBlueprintStartersForPreset(preset: string): WorkspaceBlueprintStarter[] {
   switch (preset.trim().toLowerCase()) {
-    case "automation":
-      return [
-        {
-          id: "automation-command",
-          kind: "prompt",
-          title: t("blueprint.starter_command_title"),
-          description: t("blueprint.starter_command_desc"),
-          prompt: t("blueprint.starter_command_prompt"),
-        },
-        {
-          id: "automation-blueprint",
-          kind: "session",
-          title: t("blueprint.starter_blueprint_title"),
-          description: t("blueprint.starter_blueprint_desc"),
-          prompt: t("blueprint.starter_blueprint_prompt"),
-        },
-      ];
     case "minimal":
       return [
         {
@@ -181,11 +164,6 @@ export function defaultBlueprintStartersForPreset(preset: string): WorkspaceBlue
 
 export function defaultBlueprintCopyForPreset(preset: string) {
   switch (preset.trim().toLowerCase()) {
-    case "automation":
-      return {
-        title: t("blueprint.automation_title"),
-        body: t("blueprint.automation_body"),
-      };
     case "minimal":
       return {
         title: t("blueprint.minimal_title"),

@@ -319,20 +319,6 @@ export async function resolveHarnessConnectSkillInstruction(_input?: unknown, fe
   }
 }
 
-export async function resolveHarnessAutomationInstruction(_input?: unknown, fetcher: HarnessFetch = fetch): Promise<string> {
-  try {
-    const { url, token } = requireHarnessServer();
-    // Automations are account-scoped like Connect skills, not per-workspace.
-    const response = await fetcher(`${url}/experimental/connect/automations`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!response.ok) return "";
-    return connectCatalogResponseSchema.parse(await parseResponse(response)).instruction;
-  } catch {
-    return "";
-  }
-}
-
 export function composeHarnessExtensionDiscoveryInstruction(state: HarnessExtensionConnectState | null): string {
   if (!state) return HARNESS_EXTENSION_DISCOVERY_INSTRUCTION;
   if (state.workspace?.resolution && state.workspace.resolution !== "resolved") return HARNESS_EXTENSION_DISCOVERY_INSTRUCTION;

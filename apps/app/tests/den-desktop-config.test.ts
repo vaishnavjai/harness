@@ -144,11 +144,7 @@ describe("Den desktop config client", () => {
     }).allowAlphaUpdates).toBeUndefined();
   });
 
-  test("normalizes only explicit Automation deployment availability", () => {
-    expect(normalizeDenDesktopConfig({ automationsEnabled: false }).automationsEnabled).toBe(false);
-    expect(normalizeDenDesktopConfig({ automationsEnabled: true }).automationsEnabled).toBe(true);
-    expect(normalizeDenDesktopConfig({ automationsEnabled: "false" }).automationsEnabled).toBeUndefined();
-    expect(normalizeDenDesktopConfig({}).automationsEnabled).toBeUndefined();
+  test("normalizes only explicit Dashboard deployment availability", () => {
     expect(normalizeDenDesktopConfig({ dashboardEnabled: false }).dashboardEnabled).toBe(false);
     expect(normalizeDenDesktopConfig({ dashboardEnabled: true }).dashboardEnabled).toBe(true);
     expect(normalizeDenDesktopConfig({ dashboardEnabled: "true" }).dashboardEnabled).toBeUndefined();

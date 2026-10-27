@@ -31,8 +31,6 @@ export default {
   "app.skills_hint_readonly": "Harness server is read-only for skills. Add a host token in Advanced to enable installs.",
   "action.remove": "Remove",
   "app.unknown_error": "Unknown error",
-  "blueprint.automation_body": "Start from a reusable workflow or type your own task below.",
-  "blueprint.automation_title": "What do you want to automate?",
   "blueprint.csv_session_assistant": "I can help you generate, clean, merge, and summarize CSV files. What kind of CSV work do you want to automate?",
   "blueprint.csv_session_title": "CSV workflow ideas",
   "blueprint.csv_session_user": "I want to combine exports from multiple tools into one clean CSV.",

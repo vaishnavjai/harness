@@ -6,7 +6,6 @@ const NATIVE_MENU_OPEN_SETTINGS_EVENT = "harness:native-menu:open-settings";
 const NATIVE_MENU_TOGGLE_SIDEBAR_EVENT = "harness:native-menu:toggle-sidebar";
 const NATIVE_MENU_CHECK_UPDATES_EVENT = "harness:native-menu:check-updates";
 const NATIVE_MENU_ZOOM_EVENT = "harness:native-menu:zoom";
-const AUTOMATION_RUNNER_CREDENTIAL_REJECTED_EVENT = "harness:automation-runner:credential-rejected";
 const BROWSER_BOUNDS_INVALIDATED_EVENT = "harness:browser:bounds-invalidated";
 
 let lastBrowserGeometry = null;
@@ -158,13 +157,6 @@ try {
 contextBridge.exposeInMainWorld("__HARNESS_ELECTRON__", {
   invokeDesktop(command, ...args) {
     return ipcRenderer.invoke("harness:desktop", command, ...args);
-  },
-  automationRunner: {
-    onCredentialRejected(callback) {
-      const handler = () => callback();
-      ipcRenderer.on(AUTOMATION_RUNNER_CREDENTIAL_REJECTED_EVENT, handler);
-      return () => ipcRenderer.removeListener(AUTOMATION_RUNNER_CREDENTIAL_REJECTED_EVENT, handler);
-    },
   },
   fileSystem: {
     getPathForFile(file) {
