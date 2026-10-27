@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { buildReport, renderSummary } from "./warden-report.mjs";
 
@@ -148,7 +149,7 @@ test("production reporter writes measurements for clean, flagged, and malformed 
       ["invalid JSON", 1, "incomplete"],
     ]) {
       await writeFile(join(directory, "findings.json"), content);
-      const result = spawnSync(process.execPath, [new URL("./warden-report.mjs", import.meta.url).pathname], {
+      const result = spawnSync(process.execPath, [fileURLToPath(new URL("./warden-report.mjs", import.meta.url))], {
         encoding: "utf8", env: {
           GITHUB_REPOSITORY: metadata.repository, PR_NUMBER: String(metadata.pr), HEAD_SHA: metadata.head,
           BASE_SHA: metadata.base, GITHUB_RUN_ID: metadata.runId, GITHUB_RUN_ATTEMPT: "2",
