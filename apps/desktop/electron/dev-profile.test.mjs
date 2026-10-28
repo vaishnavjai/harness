@@ -147,3 +147,27 @@ test("dev mode applies dev suffixes to storage identifier for on-disk paths", ()
   });
   assert.equal(userDataPath, path.join(APP_DATA_PATH, "com.vaishnavjai.harness.dev.my-feature"));
 });
+
+test("app-identifier override mapped to storageIdentifierOverride isolates user data path", () => {
+  const appIdentifierOverride = "com.vaishnavjai.harness.dev.custom-profile";
+  const devStorageIdentifier = `${PUBLIC_DESKTOP_DISTRIBUTION.storageIdentifier}.dev`;
+
+  // Mapped as in main.mjs: storage override falls back to appIdentifier when storage identifier is unset/empty
+  const storageIdentifier = resolveStorageIdentifier({
+    storageIdentifierOverride: appIdentifierOverride,
+    baseStorageIdentifier: devStorageIdentifier,
+    devStorageIdentifier,
+    isDevMode: true,
+    isPackaged: false,
+  });
+
+  assert.equal(storageIdentifier, appIdentifierOverride);
+
+  const userDataPath = resolveUserDataPath({
+    appDataPath: APP_DATA_PATH,
+    storageIdentifier,
+    appIdentifier: appIdentifierOverride,
+  });
+
+  assert.equal(userDataPath, path.join(APP_DATA_PATH, appIdentifierOverride));
+});

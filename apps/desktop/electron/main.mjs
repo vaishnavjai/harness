@@ -162,7 +162,9 @@ const APP_IDENTIFIER = resolveAppIdentifier({
 });
 const BASE_STORAGE_IDENTIFIER = isDevMode ? DEV_STORAGE_IDENTIFIER : TAURI_STORAGE_IDENTIFIER;
 const STORAGE_IDENTIFIER = resolveStorageIdentifier({
-  storageIdentifierOverride: process.env.HARNESS_ELECTRON_STORAGE_IDENTIFIER,
+  storageIdentifierOverride:
+    process.env.HARNESS_ELECTRON_STORAGE_IDENTIFIER?.trim() ||
+    process.env.HARNESS_ELECTRON_APP_IDENTIFIER,
   appRootPath: APP_ROOT,
   baseStorageIdentifier: BASE_STORAGE_IDENTIFIER,
   devStorageIdentifier: DEV_STORAGE_IDENTIFIER,
@@ -261,7 +263,8 @@ function killTerminalsForWebContents(webContentsId) {
 // separate dev identifier so it can run beside the production app.
 //
 // Dev profile precedence: HARNESS_ELECTRON_USERDATA (explicit profile path)
-// wins over everything; then HARNESS_ELECTRON_APP_IDENTIFIER; then
+// wins over everything; then HARNESS_ELECTRON_STORAGE_IDENTIFIER (falling back
+// to HARNESS_ELECTRON_APP_IDENTIFIER); then
 // HARNESS_DEV_PROFILE in unpackaged dev; then the legacy identifier default.
 app.setName(APP_NAME);
 app.setAppUserModelId(APP_IDENTIFIER);
