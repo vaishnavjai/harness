@@ -1168,15 +1168,12 @@ const desktopTransfers = createDesktopTransferRegistry();
 
 async function runDesktopTransfer(event, input, operation) {
   return desktopTransfers.run(event, input?.transferId, async (signal) => {
-    // Both authorities come from app-owned state in userData; workspace-
+    // Authority comes from app-owned state in userData; workspace-
     // writable configuration must never widen where a transfer may write.
-    const [authorizedRoots, allowedUrlPrefixes] = await Promise.all([
-      workspaceStore.listLocalWorkspacePaths(),
-      workspaceStore.listRemoteWorkspaceUrlPrefixes(),
-    ]);
+    const authorizedRoots = await workspaceStore.listLocalWorkspacePaths();
     return await operation(input, {
       authorizedRoots,
-      allowedUrlPrefixes,
+      allowedUrlPrefixes: [],
       // App-owned staging keeps in-flight downloads outside every authorized
       // workspace root until they complete.
       stagingDir: path.join(app.getPath("userData"), "binary-transfers"),

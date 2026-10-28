@@ -41,12 +41,7 @@ function engineProbeTimeoutMs(): number {
 
 type WorkspaceOpencodeClient = ReturnType<typeof createOpencodeClient>;
 
-/** Native v2 diagnostics must not consult the separately running v1 engine. */
-export type CloudMcpNativeEngine = {
-  version: string;
-  request: (path: string, directory: string | null, method?: "GET" | "POST") => Promise<unknown>;
-};
-export type CloudMcpNativeEngineResolver = (workspace: WorkspaceInfo) => CloudMcpNativeEngine | undefined;
+
 
 export type CloudMcpProviderModelContext = {
   provider: string;
@@ -1568,31 +1563,13 @@ async function readDirectCloudToolsSingleFlight(input: {
 async function readMcpStatus(
   opencode: WorkspaceOpencodeClient,
   directory: string | null,
-  nativeEngine?: CloudMcpNativeEngine,
 ): Promise<{ data?: Record<string, McpStatus>; failure?: CloudMcpFailure }> {
   try {
-    if (nativeEngine) {
-      const payload = await nativeEngine.request("/api/mcp", directory);
-      if (!isRecord(payload) || !Array.isArray(payload.data)) throw new Error("Invalid native MCP catalog");
-      const data: Record<string, McpStatus> = {};
-      for (const entry of payload.data) {
-        if (!isRecord(entry) || typeof entry.name !== "string" || !isRecord(entry.status)) throw new Error("Invalid native MCP status");
-        const status = entry.status.status;
-        if (entry.name === HARNESS_CLOUD_MCP_NAME && status === "pending") {
-          return { failure: failure({ code: "cloud_connection_failed", stage: "engine_delivery", retryable: true,
-            recommendedAction: "Wait for Harness Connect to finish connecting", message: "OpenCode v2 is still connecting to Harness Connect." }) };
-        }
-        if (status === "connected" || status === "disabled" || status === "needs_auth") data[entry.name] = { status };
-        else if (status === "failed" || status === "needs_client_registration") data[entry.name] = { status, error: typeof entry.status.error === "string" ? entry.status.error : "MCP connection failed" };
-        else data[entry.name] = { status: "failed", error: status === "pending" ? "MCP connection is still starting. Retry shortly." : "Unknown native MCP status" };
-      }
-      return { data };
-    }
     const result = await withEngineProbeTimeout(() => opencode.mcp.status(locationParams(directory)));
     if (result.data) return { data: result.data };
     return { failure: opencodeRequestFailure("engine_delivery", "/mcp", result.response, result.error) };
   } catch (error) {
-    return { failure: thrownOpencodeFailure("engine_delivery", nativeEngine ? "/api/mcp" : "/mcp", error) };
+    return { failure: thrownOpencodeFailure("engine_delivery", "/mcp", error) };
   }
 }
 
@@ -1665,26 +1642,8 @@ async function readProviderCapability(input: {
   providerModel: CloudMcpProviderModelContext;
   experimentalSplit: ToolSnapshot | null;
   experimentalError: unknown;
-  nativeEngine?: CloudMcpNativeEngine;
 }): Promise<ProviderProjectionSnapshot> {
   try {
-    if (input.nativeEngine) {
-      const payload = await input.nativeEngine.request("/api/model", input.directory);
-      if (!isRecord(payload) || !Array.isArray(payload.data)) throw new Error("Invalid native model catalog");
-      const model = payload.data.find((item) => isRecord(item) && item.providerID === input.providerModel.provider && item.id === input.providerModel.model);
-      const toolCalling = isRecord(model) && isRecord(model.capabilities) ? model.capabilities.tools === true : false;
-      return {
-        checked: true, ...input.providerModel, source: "provider_capability", modelExists: Boolean(model), toolCalling,
-        present: [], missing: expectedTools(),
-        limitation: "Using the active OpenCode v2 model catalog's native tool capability; v1 plugin canaries and experimental tool lists do not apply.",
-        ...(!toolCalling ? { failure: failure({
-          code: "provider_tool_projection_missing", stage: "provider_projection", retryable: false,
-          recommendedAction: "Choose a model that can use Harness Cloud tools",
-          message: model ? "The selected provider/model does not support tool calling." : "The selected provider/model was not found in the active OpenCode v2 model catalog.",
-          details: { ...input.providerModel, source: "native_v2_model", modelExists: Boolean(model), toolCalling },
-        }) } : {}),
-      };
-    }
     const result = await withEngineProbeTimeout(() => input.opencode.provider.list(locationParams(input.directory)));
     if (!result.data) {
       const projectionFailure = opencodeRequestFailure("provider_projection", "/provider", result.response, result.error);
@@ -1737,7 +1696,7 @@ async function readProviderCapability(input: {
       ...(projectionFailure ? { failure: projectionFailure } : {}),
     };
   } catch (error) {
-    const projectionFailure = thrownOpencodeFailure("provider_projection", input.nativeEngine ? "/api/model" : "/provider", error);
+    const projectionFailure = thrownOpencodeFailure("provider_projection", "/provider", error);
     return {
       checked: true,
       provider: input.providerModel.provider,
@@ -1922,7 +1881,6 @@ async function readOpencodeVersion(opencode: WorkspaceOpencodeClient): Promise<C
 
 async function inspectHarnessCloud(input: {
   opencode: WorkspaceOpencodeClient;
-  nativeEngine?: CloudMcpNativeEngine;
   config: ServerConfig;
   workspace: WorkspaceInfo;
   directory: string | null;
@@ -1936,13 +1894,11 @@ async function inspectHarnessCloud(input: {
   const failures: CloudMcpFailure[] = [];
   const emptyTools = splitPresentMissing([], expectedTools());
   const emptyDirectTools = directToolsNotChecked();
-  const emptyCanaries = splitPresentMissing([], input.nativeEngine ? [] : expectedCanaries());
+  const emptyCanaries = splitPresentMissing([], expectedCanaries());
   const uncheckedExperimentalToolIds = experimentalToolIdsNotChecked();
   const uncheckedExperimentalProviderTools = experimentalProviderToolsFromProjection(providerProjectionNotChecked(input.providerModel));
-  const opencodeVersion: CloudMcpCompatibilitySnapshot["opencode"] = input.nativeEngine
-    ? { expectedVersion: input.nativeEngine.version, actualVersion: null, probe: "not_checked" }
-    : await readOpencodeVersion(input.opencode);
-  const statusResult = await readMcpStatus(input.opencode, input.directory, input.nativeEngine);
+  const opencodeVersion: CloudMcpCompatibilitySnapshot["opencode"] = await readOpencodeVersion(input.opencode);
+  const statusResult = await readMcpStatus(input.opencode, input.directory);
   if (statusResult.failure) {
     failures.push(statusResult.failure);
     return {
@@ -1961,7 +1917,7 @@ async function inspectHarnessCloud(input: {
 
   const engineInspection = engineInspectionFromStatuses(statusResult.data ?? {});
   const cloudStatus = statusResult.data?.[HARNESS_CLOUD_MCP_NAME];
-  if (cloudStatus && !input.nativeEngine) {
+  if (cloudStatus) {
     input.refreshRegistrationFromLiveStatus?.(
       input.config,
       input.workspace,
@@ -1988,7 +1944,7 @@ async function inspectHarnessCloud(input: {
     };
   }
 
-  const idsResult = input.nativeEngine ? { data: [] } : await readToolIds(input.opencode, input.directory);
+  const idsResult = await readToolIds(input.opencode, input.directory);
   if (idsResult.failure) {
     failures.push(idsResult.failure);
     return {
@@ -2005,8 +1961,8 @@ async function inspectHarnessCloud(input: {
     };
   }
   const ids = idsResult.data ?? [];
-  const experimentalToolIds = input.nativeEngine ? experimentalToolIdsNotChecked() : experimentalToolIdsFromSplit(splitPresentMissing(ids, expectedTools()));
-  const pluginCanaries = splitPresentMissing(ids, input.nativeEngine ? [] : expectedCanaries());
+  const experimentalToolIds = experimentalToolIdsFromSplit(splitPresentMissing(ids, expectedTools()));
+  const pluginCanaries = splitPresentMissing(ids, expectedCanaries());
   const reusableDirectTools = input.directProbeReuse?.desiredRevision === input.desiredRevision
     && successfulDirectCloudToolsProbe(input.directProbeReuse.value)
     ? input.directProbeReuse.value
@@ -2031,10 +1987,7 @@ async function inspectHarnessCloud(input: {
   const tools = input.probe ? toolsFromDirectCloudTools(directTools) : toolsFromEngineAttestation();
 
   const providerProjection = input.providerModel
-    ? input.nativeEngine ? await readProviderCapability({
-        opencode: input.opencode, directory: input.directory, providerModel: input.providerModel,
-        experimentalSplit: null, experimentalError: undefined, nativeEngine: input.nativeEngine,
-      }) : await readProviderProjection({
+    ? await readProviderProjection({
         opencode: input.opencode,
         directory: input.directory,
         providerModel: input.providerModel,
@@ -2233,7 +2186,6 @@ type ReadHarnessCloudMcpHealthInput = {
   serverMetadata?: CloudMcpServerMetadata;
   probe?: boolean;
   createWorkspaceOpencodeClient: (config: ServerConfig, workspace: WorkspaceInfo) => WorkspaceOpencodeClient;
-  nativeEngineForWorkspace?: CloudMcpNativeEngineResolver;
   refreshRegistrationFromLiveStatus?: CloudMcpLiveStatusObserver;
 };
 
@@ -2312,7 +2264,6 @@ async function readHarnessCloudMcpHealthInternal(
   if (desired.present && desired.config && desired.revision && !desired.validationProblem && input.directory && baseUrlConfigured(input.config, input.workspace)) {
     inspection = await inspectHarnessCloud({
       opencode: input.createWorkspaceOpencodeClient(input.config, input.workspace),
-      nativeEngine: input.nativeEngineForWorkspace?.(input.workspace),
       config: input.config,
       workspace: input.workspace,
       directory: input.directory,
@@ -2445,7 +2396,6 @@ async function wait(ms: number): Promise<void> {
 
 async function pollConnected(input: {
   opencode: WorkspaceOpencodeClient;
-  nativeEngine?: CloudMcpNativeEngine;
   config: ServerConfig;
   workspace: WorkspaceInfo;
   directory: string | null;
@@ -2455,13 +2405,13 @@ async function pollConnected(input: {
   let lastFailure: CloudMcpFailure | null = null;
   for (const delay of POLL_DELAYS_MS) {
     await wait(delay);
-    const statusResult = await readMcpStatus(input.opencode, input.directory, input.nativeEngine);
+    const statusResult = await readMcpStatus(input.opencode, input.directory);
     if (statusResult.failure) {
       lastFailure = statusResult.failure;
       continue;
     }
     const cloudStatus = statusResult.data?.[HARNESS_CLOUD_MCP_NAME];
-    if (cloudStatus && !input.nativeEngine) {
+    if (cloudStatus) {
       input.refreshRegistrationFromLiveStatus?.(
         input.config,
         input.workspace,
@@ -2538,7 +2488,6 @@ export async function reconcileHarnessCloudMcp(input: {
   providerModel?: CloudMcpProviderModelContext;
   serverMetadata?: CloudMcpServerMetadata;
   createWorkspaceOpencodeClient: (config: ServerConfig, workspace: WorkspaceInfo) => WorkspaceOpencodeClient;
-  nativeEngineForWorkspace?: CloudMcpNativeEngineResolver;
   registerRuntimeMcp: CloudMcpRuntimeRegistrar;
   refreshRegistrationFromLiveStatus?: CloudMcpLiveStatusObserver;
   fanoutGlobalDesired?: boolean;
@@ -2552,7 +2501,6 @@ export async function reconcileHarnessCloudMcp(input: {
       providerModel: input.providerModel,
       serverMetadata: input.serverMetadata,
       createWorkspaceOpencodeClient: input.createWorkspaceOpencodeClient,
-      nativeEngineForWorkspace: input.nativeEngineForWorkspace,
       probe: true,
       directProbeReuse,
       refreshRegistrationFromLiveStatus: input.refreshRegistrationFromLiveStatus,
@@ -2642,7 +2590,6 @@ export async function reconcileHarnessCloudMcp(input: {
 
   const connectedFailure = await pollConnected({
     opencode,
-    nativeEngine: input.nativeEngineForWorkspace?.(input.workspace),
     config: input.config,
     workspace: input.workspace,
     directory: input.directory,
@@ -2673,7 +2620,6 @@ export async function reconcilePersistedHarnessCloudMcp(input: {
   providerModel?: CloudMcpProviderModelContext;
   serverMetadata?: CloudMcpServerMetadata;
   createWorkspaceOpencodeClient: (config: ServerConfig, workspace: WorkspaceInfo) => WorkspaceOpencodeClient;
-  nativeEngineForWorkspace?: CloudMcpNativeEngineResolver;
   registerRuntimeMcp: CloudMcpRuntimeRegistrar;
   refreshRegistrationFromLiveStatus?: CloudMcpLiveStatusObserver;
   trigger?: string;
@@ -2731,7 +2677,6 @@ export async function refreshHarnessCloudMcpEngine(input: {
   providerModel?: CloudMcpProviderModelContext;
   serverMetadata?: CloudMcpServerMetadata;
   createWorkspaceOpencodeClient: (config: ServerConfig, workspace: WorkspaceInfo) => WorkspaceOpencodeClient;
-  nativeEngineForWorkspace?: CloudMcpNativeEngineResolver;
   registerRuntimeMcp: CloudMcpRuntimeRegistrar;
   refreshRegistrationFromLiveStatus?: CloudMcpLiveStatusObserver;
   trigger?: string;
@@ -2759,12 +2704,9 @@ export async function refreshHarnessCloudMcpEngine(input: {
   const disconnectStarted = Date.now();
   try {
     const opencode = input.createWorkspaceOpencodeClient(input.config, input.workspace);
-    const nativeEngine = input.nativeEngineForWorkspace?.(input.workspace);
-    const result = nativeEngine
-      ? await nativeEngine.request(`/api/mcp/${HARNESS_CLOUD_MCP_NAME}/disconnect`, input.directory, "POST").then(() => ({ error: undefined, response: undefined }))
-      : await withEngineProbeTimeout(() => opencode.mcp.disconnect({
-          name: HARNESS_CLOUD_MCP_NAME, ...locationParams(input.directory),
-        }));
+    const result = await withEngineProbeTimeout(() => opencode.mcp.disconnect({
+      name: HARNESS_CLOUD_MCP_NAME, ...locationParams(input.directory),
+    }));
     steps.push({
       step: "engine_disconnect",
       ok: result.error === undefined,
@@ -2793,7 +2735,6 @@ export async function refreshHarnessCloudMcpEngine(input: {
     providerModel: input.providerModel,
     serverMetadata: input.serverMetadata,
     createWorkspaceOpencodeClient: input.createWorkspaceOpencodeClient,
-    nativeEngineForWorkspace: input.nativeEngineForWorkspace,
     registerRuntimeMcp: input.registerRuntimeMcp,
     refreshRegistrationFromLiveStatus: input.refreshRegistrationFromLiveStatus,
     trigger,

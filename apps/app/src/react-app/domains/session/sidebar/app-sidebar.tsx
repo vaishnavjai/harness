@@ -582,33 +582,7 @@ function WorkspaceActionsMenu({ workspace, isConnectionActionBusy, canRecover, c
             {isWindowsPlatform() ? t("workspace_list.reveal_explorer") : t("workspace_list.reveal_finder")}
           </DropdownMenuItem>
         ) : null}
-        {workspace.workspaceType === "remote" ? (
-          <>
-            {canRecover ? (
-              <DropdownMenuItem
-                onClick={() => void Promise.resolve(ctx.onRecoverWorkspace(workspace.id))}
-                disabled={isConnectionActionBusy}
-              >
-                <RefreshCw className="size-4" />
-                {t("workspace_list.recover")}
-              </DropdownMenuItem>
-            ) : null}
-            <DropdownMenuItem
-              onClick={() => void Promise.resolve(ctx.onTestWorkspaceConnection(workspace.id))}
-              disabled={isConnectionActionBusy}
-            >
-              <RefreshCw className="size-4" />
-              {t("workspace_list.test_connection")}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => ctx.onEditWorkspaceConnection(workspace.id)}
-              disabled={isConnectionActionBusy}
-            >
-              <Settings className="size-4" />
-              {t("workspace_list.edit_connection")}
-            </DropdownMenuItem>
-          </>
-        ) : null}
+
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={() => ctx.onOpenCreateGroupModal?.(workspace.id)}>
           <FolderPlus className="size-4" />
@@ -630,11 +604,6 @@ function WorkspaceActionsMenu({ workspace, isConnectionActionBusy, canRecover, c
 function RemoteConnectionIssueCard(props: {
   message: string;
   tone: "error" | "offline";
-  canRecover: boolean;
-  busy: boolean;
-  onRecover: () => void;
-  onTest: () => void;
-  onEdit: () => void;
 }) {
   return (
     <SidebarMenuSubItem>
@@ -646,40 +615,6 @@ function RemoteConnectionIssueCard(props: {
             <TaskRecovery compact title={t("workspace_list.remote_worker_unavailable")}
               description={t("workspace_list.remote_worker_unavailable_hint")} technicalDetails={props.message} />
             <HarnessDenHelpLink />
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {props.canRecover ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 gap-1.5 rounded-lg px-2 text-[11px]"
-                  onClick={props.onRecover}
-                  disabled={props.busy}
-                >
-                  {t("workspace_list.recover")}
-                </Button>
-              ) : null}
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-7 gap-1.5 rounded-lg px-2 text-[11px]"
-                onClick={props.onTest}
-                disabled={props.busy}
-              >
-                {t("workspace_list.test_connection")}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-7 gap-1.5 rounded-lg px-2 text-[11px]"
-                onClick={props.onEdit}
-                disabled={props.busy}
-              >
-                {t("common.edit")}
-              </Button>
-            </div>
           </div>
         </div>
       </div>
@@ -771,9 +706,6 @@ export type AppSidebarProps = {
   onOpenRenameWorkspace: (workspaceId: string) => void;
   onShareWorkspace: (workspaceId: string) => void;
   onRevealWorkspace: (workspaceId: string) => void;
-  onRecoverWorkspace: (workspaceId: string) => Promise<boolean> | boolean | void;
-  onTestWorkspaceConnection: (workspaceId: string) => Promise<boolean> | boolean | void;
-  onEditWorkspaceConnection: (workspaceId: string) => void;
   onForgetWorkspace: (workspaceId: string) => void;
   onOpenCreateWorkspace: () => void;
   dashboardActive?: boolean;
@@ -882,9 +814,6 @@ export function AppSidebar(props: AppSidebarProps) {
     onOpenRenameWorkspace: props.onOpenRenameWorkspace,
     onShareWorkspace: props.onShareWorkspace,
     onRevealWorkspace: props.onRevealWorkspace,
-    onRecoverWorkspace: props.onRecoverWorkspace,
-    onTestWorkspaceConnection: props.onTestWorkspaceConnection,
-    onEditWorkspaceConnection: props.onEditWorkspaceConnection,
     onForgetWorkspace: props.onForgetWorkspace,
     expandWorkspace,
     toggleWorkspaceExpanded,
@@ -1391,17 +1320,6 @@ function WorkspaceSidebarGroup({
                   <RemoteConnectionIssueCard
                     message={connectionIssueMessage}
                     tone={taskLoadError.tone}
-                    canRecover={canRecover}
-                    busy={isConnectionActionBusy}
-                    onRecover={() => {
-                      void Promise.resolve(ctx.onRecoverWorkspace(workspace.id));
-                    }}
-                    onTest={() => {
-                      void Promise.resolve(ctx.onTestWorkspaceConnection(workspace.id));
-                    }}
-                    onEdit={() => {
-                      ctx.onEditWorkspaceConnection(workspace.id);
-                    }}
                   />
                 ) : group.status === "loading" && group.sessions.length === 0 ? null : activeSessions.length > 0 || ((wsGroups.length > 0 || workspaceDraft.hasDraft) && group.status !== "error") ? (
                   <>

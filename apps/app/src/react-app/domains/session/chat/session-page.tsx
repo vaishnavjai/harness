@@ -179,9 +179,6 @@ export type SessionPageSidebarProps = {
   onOpenRenameWorkspace: (workspaceId: string) => void;
   onShareWorkspace: (workspaceId: string) => void;
   onRevealWorkspace: (workspaceId: string) => void;
-  onRecoverWorkspace: (workspaceId: string) => Promise<boolean> | boolean | void;
-  onTestWorkspaceConnection: (workspaceId: string) => Promise<boolean> | boolean | void;
-  onEditWorkspaceConnection: (workspaceId: string) => void;
   onForgetWorkspace: (workspaceId: string) => void;
   onOpenCreateWorkspace: () => void;
   dashboardActive?: boolean;
@@ -364,7 +361,6 @@ function SplitSessionSurface({ metadataCallbacks, ...props }: SessionSurfaceProp
 function UnavailableWorkbenchPane(props: {
   workspaceTitle: string;
   message: string;
-  onRetry: () => void;
   onClose: () => void;
 }) {
   return (
@@ -379,7 +375,6 @@ function UnavailableWorkbenchPane(props: {
           <p className="mt-1 text-xs leading-5 text-muted-foreground">{props.message}</p>
         </div>
         <div className="flex justify-center gap-2">
-          <Button variant="outline" size="sm" onClick={props.onRetry}>Retry connection</Button>
           <Button variant="ghost" size="sm" onClick={props.onClose}>Close pane</Button>
         </div>
       </div>
@@ -1417,9 +1412,6 @@ export function SessionPage(props: SessionPageProps) {
           onOpenRenameWorkspace={props.sidebar.onOpenRenameWorkspace}
           onShareWorkspace={props.sidebar.onShareWorkspace}
           onRevealWorkspace={props.sidebar.onRevealWorkspace}
-          onRecoverWorkspace={props.sidebar.onRecoverWorkspace}
-          onTestWorkspaceConnection={props.sidebar.onTestWorkspaceConnection}
-          onEditWorkspaceConnection={props.sidebar.onEditWorkspaceConnection}
           onForgetWorkspace={props.sidebar.onForgetWorkspace}
           onOpenCreateWorkspace={props.sidebar.onOpenCreateWorkspace}
           onOpenSessionSearch={props.sidebar.onOpenSessionSearch}
@@ -1890,9 +1882,6 @@ export function SessionPage(props: SessionPageProps) {
                               <UnavailableWorkbenchPane
                                 workspaceTitle={splitPaneRuntime.workspaceTitle}
                                 message={splitPaneRuntime.message}
-                                onRetry={() => void Promise.resolve(
-                                  props.sidebar.onTestWorkspaceConnection(splitPaneRuntime.workspaceId),
-                                )}
                                 onClose={closeSecondaryWorkbenchPane}
                               />
                             )}
@@ -1926,33 +1915,7 @@ export function SessionPage(props: SessionPageProps) {
                   ) : showSelectedWorkspaceError ? (
                     <div className="px-6 py-16">
                       <TaskRecovery title={selectedWorkspaceErrorTitle}
-                        technicalDetails={selectedWorkspaceErrorMessage}
-                        onRetry={() => void Promise.resolve(props.sidebar.onTestWorkspaceConnection(props.selectedWorkspaceId))}
-                        actions={<>
-                          <Button
-                            variant="ghost"
-                            size="xs"
-                            onClick={() => void Promise.resolve(props.sidebar.onTestWorkspaceConnection(props.selectedWorkspaceId))}
-                          >
-                            {t("workspace_list.test_connection")}
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="xs"
-                            onClick={() => props.sidebar.onEditWorkspaceConnection(props.selectedWorkspaceId)}
-                          >
-                            {t("workspace_list.edit_connection")}
-                          </Button>
-                          {props.sidebar.workspaceConnectionStateById[props.selectedWorkspaceId]?.status === "error" ? (
-                            <Button
-                              variant="ghost"
-                              size="xs"
-                              onClick={() => void Promise.resolve(props.sidebar.onRecoverWorkspace(props.selectedWorkspaceId))}
-                            >
-                              {t("workspace_list.recover")}
-                            </Button>
-                          ) : null}
-                        </>} />
+                        technicalDetails={selectedWorkspaceErrorMessage} />
                     </div>
                   ) : props.selectedSessionId ? (
                     <div className="px-6 py-16 text-center text-sm text-dls-secondary">

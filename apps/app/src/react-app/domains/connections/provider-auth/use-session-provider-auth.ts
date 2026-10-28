@@ -16,7 +16,6 @@ import { useReloadCoordinator } from "@/react-app/shell/reload-coordinator";
 import { type RouteWorkspace, workspaceLabel } from "@/react-app/shell/route-workspaces";
 import {
   refreshOrganizationModels,
-  shouldWaitForCloudProviderSyncBeforePolicyReconcile,
   type OrganizationModelsRefreshReason,
 } from "./managed-models-recovery";
 import { createSessionHarnessServer } from "./session-harness-server";
@@ -65,7 +64,6 @@ export function useSessionProviderAuth(input: UseSessionProviderAuthInput) {
     selectedWorkspace,
     selectedWorkspaceEndpoint,
     selectedWorkspaceRoot,
-    selectedWorkspaceId,
     localServerHostToken,
     localServerGeneration,
     setProviders,

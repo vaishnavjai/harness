@@ -1,5 +1,4 @@
 import { legacyExecutionPermissions } from "./managed-policy-rules.js";
-import { DESKTOP_POLICY_ENFORCEMENT_ENABLED } from "@harness/types/den/desktop-policies-runtime";
 import { materializeLegacyFastProviders } from "@harness/types/cloud-model-fast";
 /**
  * Runtime OpenCode configuration injected via a server-managed config file

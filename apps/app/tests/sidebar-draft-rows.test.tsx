@@ -44,7 +44,7 @@ async function mount(grouped: boolean, draftsOnly = false, sideChat?: "absent" |
     onSelectWorkspace: noop, onOpenSession: noop,
     onCreateTaskInWorkspace: (workspaceId, groupId) => calls.push({ workspaceId, groupId }),
     onCreateSplitTaskInWorkspace: (workspaceId) => sideChatCreations.push(workspaceId), onOpenRenameWorkspace: noop, onShareWorkspace: noop, onRevealWorkspace: noop,
-    onRecoverWorkspace: noop, onTestWorkspaceConnection: noop, onEditWorkspaceConnection: noop, onForgetWorkspace: noop,
+    onForgetWorkspace: noop,
     expandWorkspace: noop, toggleWorkspaceExpanded: noop, expandedWorkspaceIds: new Set([workspaceId]),
     sessionNumberShortcutOs: "macos", sessionNumberShortcutByTarget: new Map(),
   };

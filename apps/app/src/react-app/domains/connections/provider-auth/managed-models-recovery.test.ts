@@ -12,7 +12,6 @@ import {
   isOrganizationModelsEmpty,
   refreshOrganizationModels,
   shouldAutoOpenUnavailableModelPicker,
-  shouldWaitForCloudProviderSyncBeforePolicyReconcile,
 } from "./managed-models-recovery";
 
 const sessionProviderAuthSource = readFileSync(
@@ -25,24 +24,6 @@ const providerAuthStoreSource = readFileSync(
 );
 
 describe("managed model sync ordering", () => {
-  test("waits to reconcile policy until the first signed-in cloud provider sync settles", () => {
-    expect(shouldWaitForCloudProviderSyncBeforePolicyReconcile({
-      signedIn: true,
-      clientConnected: true,
-      workspaceId: "workspace-1",
-      activeOrgId: "org-1",
-      cloudProviderSyncReady: false,
-    })).toBe(true);
-
-    expect(shouldWaitForCloudProviderSyncBeforePolicyReconcile({
-      signedIn: true,
-      clientConnected: true,
-      workspaceId: "workspace-1",
-      activeOrgId: "org-1",
-      cloudProviderSyncReady: true,
-    })).toBe(false);
-  });
-
   test("keeps a selected cloud model loading through provider sync and workspace reload", () => {
     expect(isManagedModelAvailabilityPending({
       signedIn: true,

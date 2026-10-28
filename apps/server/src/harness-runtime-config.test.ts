@@ -2,7 +2,6 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { HARNESS_AGENT_PROMPT } from "./harness-agent-prompt.js";
 import { catalogFastVariants, fastVariantId } from "@harness/types/cloud-model-fast";
 
@@ -13,7 +12,7 @@ import {
   harnessRuntimeConfigFilePath,
   writeHarnessRuntimeConfigFile,
 } from "./harness-runtime-config.js";
-import { readGlobalRuntimeOpencodeConfig, writeGlobalRuntimeOpencodeConfig, writeRuntimeOpencodeConfig } from "./runtime-opencode-config-store.js";
+import { writeGlobalRuntimeOpencodeConfig, writeRuntimeOpencodeConfig } from "./runtime-opencode-config-store.js";
 import type { ServerConfig } from "./types.js";
 
 const roots: string[] = [];

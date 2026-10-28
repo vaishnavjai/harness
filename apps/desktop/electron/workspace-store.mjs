@@ -810,13 +810,6 @@ export function createWorkspaceStore({
       .filter(Boolean);
   }
 
-  // Binary transfers must derive authority only from app-owned state in
-  // userData, never from workspace-writable configuration, so this list is
-  // intentionally not exposed to that surface (see listLocalWorkspacePaths).
-  async function listRemoteWorkspaceUrlPrefixes() {
-    return [];
-  }
-
   function workspacePathKey(workspace) {
     return normalizeWorkspacePathKey(workspace.path);
   }
@@ -972,7 +965,6 @@ export function createWorkspaceStore({
     getDesktopBootstrapConfig,
     importConfig,
     listLocalWorkspacePaths,
-    listRemoteWorkspaceUrlPrefixes,
     migrateLegacyElectronWorkspaceStateIfNeeded,
     readDesktopBootstrapConfigSync,
     readWorkspaceHarnessConfig,

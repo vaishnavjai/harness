@@ -37,12 +37,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function readStringField(value: unknown, key: string): string {
-  if (!isRecord(value)) return "";
-  const field = value[key];
-  return typeof field === "string" ? field.trim() : "";
-}
-
 function ensurePlainObject(value: unknown): Record<string, unknown> {
   if (!isRecord(value)) return {};
   return value;

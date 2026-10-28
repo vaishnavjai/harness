@@ -32,13 +32,11 @@ import {
   type DenDesktopConfig,
 } from "../../../app/lib/den";
 import { applyBrandAppName, applyBrandIcon, getBrandIconState } from "../../../app/lib/desktop";
-import { createHarnessServerClient } from "../../../app/lib/harness-server";
 import {
   denSessionUpdatedEvent,
   denSettingsChangedEvent,
 } from "../../../app/lib/den-session-events";
 import { isDesktopRuntime } from "../../../app/lib/runtime-env";
-import { resolveHarnessConnection } from "../../shell/harness-connection";
 import { useDenAuth } from "./den-auth-provider";
 import {
   bootstrapBrandingFromDesktopConfig,
@@ -58,12 +56,6 @@ export type DesktopConfigStore = {
    * from non-hook code paths.
    */
   checkRestriction: DesktopAppRestrictionChecker;
-  /**
-   * Sanitized convergence state of the organization Connect policy against
-   * the local runtime. Informational only — nothing gates on it, so local
-   * work continues while reconciliation is pending or stalled.
-   */
-  connectPolicySync: { state: "idle" };
 };
 
 const DesktopConfigContext = createContext<DesktopConfigStore | undefined>(
@@ -198,7 +190,6 @@ export function DesktopConfigProvider({ children }: DesktopConfigProviderProps) 
   const [settingsVersion, bumpSettingsVersion] = useReducer((value: number) => value + 1, 0);
   // Monotonic run id — same guard-against-stale-resolution pattern as DenAuthProvider.
   const refreshRunRef = useRef(0);
-  const connectPolicySync = useMemo(() => ({ state: "idle" as const }), []);
   // Safe in-memory copy of the last config we actually applied. State drives
   // rendering, while this ref lets the handler compare without stale closures.
   const currentDesktopConfigRef = useRef<DenDesktopConfig>(DEFAULT_DESKTOP_CONFIG);
@@ -417,7 +408,6 @@ export function DesktopConfigProvider({ children }: DesktopConfigProviderProps) 
     };
   }, [desktopConfigHandler, isSignedIn]);
 
-  const connectEnabled = resolveConnectStateToPush(config);
 
 
   // Dev-only: expose a bridge so evals can inject config directly without
@@ -457,9 +447,8 @@ export function DesktopConfigProvider({ children }: DesktopConfigProviderProps) 
       refresh,
       refreshFresh,
       checkRestriction,
-      connectPolicySync,
     };
-  }, [checkRestriction, config, freshConfigStatus, loading, refresh, refreshFresh, connectPolicySync]);
+  }, [checkRestriction, config, freshConfigStatus, loading, refresh, refreshFresh]);
 
   return (
     <DesktopConfigContext.Provider value={value}>

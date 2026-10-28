@@ -30,7 +30,7 @@ import {
   type HarnessServerInfo,
   type WorkspaceList,
 } from "@/app/lib/desktop";
-import { createClient, unwrap } from "@/app/lib/opencode";
+import { createClient } from "@/app/lib/opencode";
 import { getNativeSession } from "@/app/lib/opencode-session-native";
 import { createHarnessServerClient, HarnessServerError, type HarnessServerClient } from "@/app/lib/harness-server";
 import { isDesktopRuntime } from "@/app/lib/runtime-env";
@@ -419,7 +419,6 @@ export function useWorkspaceRouteState(input: UseWorkspaceRouteStateInput) {
         const scope = sessionLoadScopeForWorkspace(workspace);
         if (scope === null) return;
         const endpoint = endpointForWorkspace(workspace);
-        const engineV2ChatRouting = engineRoutingByServerRef.current[JSON.stringify([endpoint?.baseUrl, endpoint?.token])] === true;
         await backgroundSessionLoadCoalescerRef.current.run(workspace.id, scope, async (isLoadCurrent) => {
           if (!isSessionReferenceInventoryCurrent(scope, sessionReferenceLoadsRef.current.get(workspace.id)?.scope)) {
             setSessionReferenceLoad(workspace.id);

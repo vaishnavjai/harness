@@ -57,7 +57,6 @@ export async function readManagedDisabledProviders(
   options: ReadManagedDisabledProvidersOptions,
 ): Promise<string[]> {
   const client = options.opencodeClient;
-  const workspaceId = options.workspaceId?.trim() ?? "";
   if (!client) return [];
   const config = unwrap(await client.config.get(options.directory ? { directory: options.directory } : undefined));
   return disabledProvidersFromConfig(config);
