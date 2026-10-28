@@ -63,7 +63,7 @@ import { installAppCsp } from "./content-security-policy.mjs";
 import { discoverOpenWithApps, isDiscoveredOpenWithApp } from "./open-with-apps.mjs";
 import { createTrustedIpc } from "./ipc-trust.mjs";
 import { resolveWorkspaceFileLaunch } from "./workspace-file-access.mjs";
-import { resolveAppIdentifier, resolveUserDataPath } from "./dev-profile.mjs";
+import { resolveAppIdentifier, resolveStorageIdentifier, resolveUserDataPath } from "./dev-profile.mjs";
 import { fetchAgentContextDiagnosticsResponse } from "./agent-context-diagnostics-fetch.mjs";
 import { fetchFiniteDesktopHttp } from "./finite-http-fetch.mjs";
 import { createDesktopTransferRegistry, downloadBinaryToPath, uploadMultipartFromBytes } from "./binary-transfer.mjs";
@@ -129,6 +129,8 @@ const DESKTOP_DISTRIBUTION = resolveDesktopDistribution({
 });
 const TAURI_APP_IDENTIFIER = DESKTOP_DISTRIBUTION.appIdentifier;
 const DEV_APP_IDENTIFIER = `${DESKTOP_DISTRIBUTION.appIdentifier}.dev`;
+const TAURI_STORAGE_IDENTIFIER = DESKTOP_DISTRIBUTION.storageIdentifier;
+const DEV_STORAGE_IDENTIFIER = `${DESKTOP_DISTRIBUTION.storageIdentifier}.dev`;
 const DESKTOP_PROTOCOL_SCHEME = DESKTOP_DISTRIBUTION.protocolScheme;
 const DEFAULT_APP_NAME =
   (!app.isPackaged ? process.env.HARNESS_ELECTRON_APP_NAME?.trim() : "") ||
@@ -154,6 +156,16 @@ const APP_IDENTIFIER = resolveAppIdentifier({
   appRootPath: APP_ROOT,
   baseAppIdentifier: BASE_APP_IDENTIFIER,
   devAppIdentifier: DEV_APP_IDENTIFIER,
+  devProfile: process.env.HARNESS_DEV_PROFILE,
+  isDevMode,
+  isPackaged: app.isPackaged,
+});
+const BASE_STORAGE_IDENTIFIER = isDevMode ? DEV_STORAGE_IDENTIFIER : TAURI_STORAGE_IDENTIFIER;
+const STORAGE_IDENTIFIER = resolveStorageIdentifier({
+  storageIdentifierOverride: process.env.HARNESS_ELECTRON_STORAGE_IDENTIFIER,
+  appRootPath: APP_ROOT,
+  baseStorageIdentifier: BASE_STORAGE_IDENTIFIER,
+  devStorageIdentifier: DEV_STORAGE_IDENTIFIER,
   devProfile: process.env.HARNESS_DEV_PROFILE,
   isDevMode,
   isPackaged: app.isPackaged,
@@ -264,6 +276,7 @@ if (
 }
 const userDataPath = BLANK_SLATE_LAUNCH.userDataPath ?? resolveUserDataPath({
   appDataPath: app.getPath("appData"),
+  storageIdentifier: STORAGE_IDENTIFIER,
   appIdentifier: APP_IDENTIFIER,
   userDataOverride: process.env.HARNESS_ELECTRON_USERDATA,
 });

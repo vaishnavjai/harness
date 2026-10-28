@@ -215,7 +215,7 @@ function main() {
   const seconds = Math.round((Date.now() - started) / 1000);
   process.stdout.write([
     "",
-    `Harness is packaged (${seconds}s).`,
+    `BBFF Desktop is packaged (${seconds}s).`,
     `  App:       ${relative(repoRoot, app.root)}`,
     `  Engine:    OpenCode ${opencodeVersion}`,
     `  Memory:    ${JSON.parse(readFileSync(join(app.resources, "hindsight-runtime", "runtime.json"), "utf8")).hindsightVersion} (Python runtime bundled)`,

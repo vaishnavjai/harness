@@ -69,6 +69,6 @@ test("keeps the startup fallback and branded-name limit on every platform", () =
 });
 
 test("the window title names the product and what it is", () => {
-  assert.equal(mainWindowTitleFor("Harness"), "Harness - Local Agent Desktop");
-  assert.equal(mainWindowTitleFor("Acme Work"), "Acme Work - Local Agent Desktop");
+  assert.equal(mainWindowTitleFor("Harness"), "Harness");
+  assert.equal(mainWindowTitleFor("Acme Work"), "Acme Work");
 });

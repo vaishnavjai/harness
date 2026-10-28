@@ -67,8 +67,41 @@ export function resolveAppIdentifier({
   return `${devAppIdentifier}.${profileName}`;
 }
 
-export function resolveUserDataPath({ appDataPath, appIdentifier, userDataOverride }) {
+export function resolveStorageIdentifier({
+  storageIdentifierOverride,
+  appRootPath,
+  baseStorageIdentifier,
+  devStorageIdentifier,
+  devProfile,
+  isDevMode,
+  isPackaged,
+}) {
+  const explicitIdentifier = storageIdentifierOverride?.trim();
+  if (explicitIdentifier) return explicitIdentifier;
+  if (!isDevMode || isPackaged) return baseStorageIdentifier;
+
+  const profile = devProfile?.trim();
+  if (!profile) return baseStorageIdentifier;
+
+  const profileName = profile.toLowerCase() === "auto"
+    ? deriveAutoDevProfileName(appRootPath)
+    : sanitizeDevProfileName(profile);
+  return `${devStorageIdentifier}.${profileName}`;
+}
+
+export function resolveUserDataPath({
+  appDataPath,
+  storageIdentifier,
+  appIdentifier,
+  distribution,
+  userDataOverride,
+}) {
   const explicitUserData = userDataOverride?.trim();
   if (explicitUserData) return explicitUserData;
-  return path.join(appDataPath, appIdentifier);
+  const targetIdentifier =
+    storageIdentifier ??
+    distribution?.storageIdentifier ??
+    appIdentifier ??
+    distribution?.appIdentifier;
+  return path.join(appDataPath, targetIdentifier);
 }

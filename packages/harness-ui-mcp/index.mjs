@@ -84,8 +84,8 @@ async function bridgeRequest(path, options = {}) {
   if (!bridge) {
     return {
       ok: false,
-      error: "Harness is not running. Launch the Harness desktop app first.",
-      hint: "The MCP server connects to a running Harness instance via its local bridge.",
+      error: "BBFF Desktop is not running. Launch the BBFF Desktop app first.",
+      hint: "The MCP server connects to a running BBFF Desktop instance via its local bridge.",
     };
   }
   const url = `${bridge.baseUrl}${path}`;
@@ -183,7 +183,7 @@ server.resource(
 // ── ui.context ──
 server.tool(
   "ui_context",
-  "Read Harness's semantic app context: current screen, all open conversation tabs, split-screen layout, focused pane, sidebar, side panel, settings, and currently available queries and commands. Reads app state without focusing the window.",
+  "Read BBFF Desktop's semantic app context: current screen, all open conversation tabs, split-screen layout, focused pane, sidebar, side panel, settings, and currently available queries and commands. Reads app state without focusing the window.",
   {},
   async () => {
     const result = await bridgeRequest("/context");
@@ -197,7 +197,7 @@ server.tool(
 // ── ui.snapshot ──
 server.tool(
   "ui_snapshot",
-  "Get a snapshot of the current Harness UI state: active route, narration, visible actions, and status. Use this before taking action to understand what the user sees.",
+  "Get a snapshot of the current BBFF Desktop UI state: active route, narration, visible actions, and status. Use this before taking action to understand what the user sees.",
   {},
   async () => {
     const result = await bridgeRequest("/snapshot");
@@ -217,14 +217,14 @@ server.tool(
         lines.push(`  ${action.id} — ${action.label || action.description || ""}${args}`);
       }
     }
-    return { content: [{ type: "text", text: lines.join("\n") || "Harness is reachable, but it did not return visible UI state." }] };
+    return { content: [{ type: "text", text: lines.join("\n") || "BBFF Desktop is reachable, but it did not return visible UI state." }] };
   }
 );
 
 // ── ui.list_actions ──
 server.tool(
   "ui_list_actions",
-  "List all UI control actions currently available in Harness: session navigation, composer control, transcript access, and more. Each action has an id you can pass to ui_execute_action.",
+  "List all UI control actions currently available in BBFF Desktop: session navigation, composer control, transcript access, and more. Each action has an id you can pass to ui_execute_action.",
   {},
   async () => {
     const result = await bridgeRequest("/actions");
@@ -232,7 +232,7 @@ server.tool(
       return { content: [{ type: "text", text: `Error: ${result.error}` }], isError: true };
     }
     if (!Array.isArray(result.actions) || result.actions.length === 0) {
-      return { content: [{ type: "text", text: "No actions available. Is Harness on the main screen?" }] };
+      return { content: [{ type: "text", text: "No actions available. Is BBFF Desktop on the main screen?" }] };
     }
     const text = result.actions.map(formatActionLine).join("\n\n");
     return { content: [{ type: "text", text: `${result.actions.length} actions:\n\n${text}` }] };
@@ -242,7 +242,7 @@ server.tool(
 // ── ui.execute_action ──
 server.tool(
   "ui_execute_action",
-  "Execute a Harness UI action by its id without activating the desktop window. Use ui_list_actions first to see available actions and their required arguments.",
+  "Execute a BBFF Desktop UI action by its id without activating the desktop window. Use ui_list_actions first to see available actions and their required arguments.",
   {
     actionId: z.string().describe("The action id from ui_list_actions, e.g. 'session.create_task' or 'composer.set_text'"),
     args: z.record(z.unknown()).optional().describe("JSON arguments for the action, if required"),
@@ -262,7 +262,7 @@ server.tool(
 // ── ui.query ──
 server.tool(
   "ui_query",
-  "Run a side-effect-free Harness query by id. Use ui_context to inspect currently available queries. Queries never focus or navigate the app.",
+  "Run a side-effect-free BBFF Desktop query by id. Use ui_context to inspect currently available queries. Queries never focus or navigate the app.",
   {
     id: z.string().describe("Query id from ui_context, such as 'session.list_sessions' or 'notifications.list'"),
     args: z.record(z.unknown()).optional().describe("JSON arguments for the query, if required"),
@@ -282,7 +282,7 @@ server.tool(
 // ── ui.command ──
 server.tool(
   "ui_command",
-  "Execute a semantic Harness command by id while Harness remains in the background. Use ui_context first and pass its revision to prevent acting on stale UI state.",
+  "Execute a semantic BBFF Desktop command by id while BBFF Desktop remains in the background. Use ui_context first and pass its revision to prevent acting on stale UI state.",
   {
     id: z.string().describe("Command id from ui_context"),
     args: z.record(z.unknown()).optional().describe("JSON arguments for the command, if required"),
@@ -304,20 +304,20 @@ server.tool(
 // ── ui.status ──
 server.tool(
   "ui_status",
-  "Check if Harness is running and the bridge is reachable. Returns connection status and app info.",
+  "Check if BBFF Desktop is running and the bridge is reachable. Returns connection status and app info.",
   {},
   async () => {
     const bridge = await discoverBridge();
     if (!bridge) {
-      return { content: [{ type: "text", text: "Harness is not running.\nLaunch the Harness desktop app to enable UI control." }], isError: true };
+      return { content: [{ type: "text", text: "BBFF Desktop is not running.\nLaunch the BBFF Desktop app to enable UI control." }], isError: true };
     }
     try {
       const response = await fetch(`${bridge.baseUrl}/health`, { signal: AbortSignal.timeout(3000) });
       const data = await response.json();
-      return { content: [{ type: "text", text: `Connected to ${data.app || "Harness"}\nBridge: ${bridge.baseUrl}\nVersion: ${data.version ?? "?"}` }] };
+      return { content: [{ type: "text", text: `Connected to ${data.app || "BBFF Desktop"}\nBridge: ${bridge.baseUrl}\nVersion: ${data.version ?? "?"}` }] };
     } catch (error) {
       clearBridgeCache();
-      return { content: [{ type: "text", text: `Bridge file found but not reachable: ${error.message}\nHarness may have quit. Relaunch it.` }], isError: true };
+      return { content: [{ type: "text", text: `Bridge file found but not reachable: ${error.message}\nBBFF Desktop may have quit. Relaunch it.` }], isError: true };
     }
   }
 );
