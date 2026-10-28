@@ -1,6 +1,6 @@
 extends: ./electron-builder.base.yml
 appId: com.vaishnavjai.harness
-productName: Harness Cloud
+productName: BBFF Cloud
 extraMetadata:
   harnessDistribution: cloud
 protocols:

@@ -29,7 +29,7 @@ describe("Electron distribution configs", () => {
     const config = await readConfig("electron-builder.yml");
     assert.equal(config.extends, "./electron-builder.base.yml");
     assert.equal(config.appId, "com.vaishnavjai.harness");
-    assert.equal(config.productName, "Harness");
+    assert.equal(config.productName, "BBFF Desktop");
     assert.equal(config.protocols[0].schemes[0], "harness");
     assert.equal(config.artifactName, "harness-${os}-${arch}-${version}.${ext}");
   });
@@ -55,7 +55,7 @@ describe("Electron distribution configs", () => {
     const config = await readConfig("electron-builder.cloud.yml");
     assert.equal(config.extends, "./electron-builder.base.yml");
     assert.equal(config.appId, "com.vaishnavjai.harness");
-    assert.equal(config.productName, "Harness Cloud");
+    assert.equal(config.productName, "BBFF Cloud");
     assert.equal(config.extraMetadata.harnessDistribution, "cloud");
     assert.equal(config.protocols[0].schemes[0], "harness");
     assert.equal(config.publish[0].channel, "cloud");

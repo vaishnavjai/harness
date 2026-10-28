@@ -65,7 +65,7 @@ mac:
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
   extendInfo:
-    NSMicrophoneUsageDescription: Harness uses the microphone when you allow a page to access audio input.
+    NSMicrophoneUsageDescription: BBFF Desktop uses the microphone when you allow a page to access audio input.
   extraResources:
     - from: resources/sidecars
       to: sidecars

@@ -12,8 +12,8 @@ function recorder() {
 }
 
 for (const appPath of [
-  "/tmp/dist/mac-arm64/Harness.app",
-  "/tmp/dist/mac-arm64/Harness Cloud.app",
+  "/tmp/dist/mac-arm64/BBFF Desktop.app",
+  "/tmp/dist/mac-arm64/BBFF Cloud.app",
   "/tmp/dist/mac-x64/Harness Enterprise.app",
 ]) {
   test(`verifies the bundle itself for ${appPath}`, () => {
@@ -32,7 +32,7 @@ test("a failing check fails the build", () => {
   const runCommand = (command) => {
     if (command === "spctl") throw new Error("spctl --assess failed with status 3");
   };
-  assert.throws(() => verifySignedApp("/tmp/Harness Cloud.app", { runCommand }), /spctl/);
+  assert.throws(() => verifySignedApp("/tmp/BBFF Cloud.app", { runCommand }), /spctl/);
 });
 
 test("the build step never launches the packaged app", () => {

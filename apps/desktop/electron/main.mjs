@@ -2684,7 +2684,7 @@ async function createMainWindow() {
     onRepeatedCrash: (details) => {
       dialog.showErrorBox(
         `${APP_NAME} could not recover`,
-        `The app renderer stopped repeatedly (${details.reason ?? "unknown reason"}). Quit and reopen Harness. Your workspace files were not deleted.`,
+        `The app renderer stopped repeatedly (${details.reason ?? "unknown reason"}). Quit and reopen ${APP_NAME}. Your workspace files were not deleted.`,
       );
     },
   });
@@ -2892,12 +2892,12 @@ const browserLoginSync = createBrowserLoginSync({
         title: action === "resume" ? "Resume browser login sync?" : action === "configure" ? "Enable browser login sync?" : action === "discover" ? "Look for browser profiles?" : "Read logins from this browser?",
         message: sourceLabel,
         detail: action === "resume"
-          ? "Harness will resume reading the sites you selected from this profile. It never changes the source browser."
+          ? `${APP_NAME} will resume reading the sites you selected from this profile. It never changes the source browser.`
           : action === "configure"
-            ? `Harness will keep reading login cookies for these sites until you pause or disconnect: ${sites.join(", ")}. It never changes the source browser.`
+            ? `${APP_NAME} will keep reading login cookies for these sites until you pause or disconnect: ${sites.join(", ")}. It never changes the source browser.`
             : action === "discover"
-              ? "Harness will look only for supported browser profile locations. It will not read cookie databases until you choose a profile and confirm again."
-              : "Harness will read login metadata from this profile so you can choose sites. Nothing syncs until you confirm those sites, and the source browser is never changed.",
+              ? `${APP_NAME} will look only for supported browser profile locations. It will not read cookie databases until you choose a profile and confirm again.`
+              : `${APP_NAME} will read login metadata from this profile so you can choose sites. Nothing syncs until you confirm those sites, and the source browser is never changed.`,
         noLink: true,
       };
       const result = mainWindow
@@ -3047,8 +3047,8 @@ or use: pnpm dev:worktree`);
     if (firstLaunchWorkspaceFailure) {
       runDetachedTask("show default workspace warning", () => dialog.showMessageBox(win, {
         type: "warning",
-        message: "Harness could not prepare its default folder",
-        detail: `Harness is open without a workspace. Use Add workspace in the sidebar to choose another folder.\n\n${firstLaunchWorkspaceFailure.error}`,
+        message: `${APP_NAME} could not prepare its default folder`,
+        detail: `${APP_NAME} is open without a workspace. Use Add workspace in the sidebar to choose another folder.\n\n${firstLaunchWorkspaceFailure.error}`,
         buttons: ["Continue"],
       }));
     }
@@ -3070,7 +3070,7 @@ or use: pnpm dev:worktree`);
     if (quitInProgress()) return;
     dialog.showErrorBox(
       `${APP_NAME} could not start`,
-      "Harness hit an unexpected startup error. Quit and reopen the app. If it continues, switch to a Stable build and share the diagnostics with support.",
+      `${APP_NAME} hit an unexpected startup error. Quit and reopen the app. If it continues, switch to a Stable build and share the diagnostics with support.`,
     );
     app.quit();
   });

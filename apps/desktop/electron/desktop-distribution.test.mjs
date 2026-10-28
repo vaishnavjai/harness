@@ -21,7 +21,7 @@ describe("resolveDesktopDistribution", () => {
       }),
       {
         flavor: "cloud",
-        appName: "Harness Cloud",
+        appName: "BBFF Cloud",
         appIdentifier: "com.vaishnavjai.harness",
         protocolScheme: "harness",
         requireSignin: true,

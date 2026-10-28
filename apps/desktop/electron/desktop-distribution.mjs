@@ -1,6 +1,6 @@
 export const PUBLIC_DESKTOP_DISTRIBUTION = Object.freeze({
   flavor: "public",
-  appName: "Harness",
+  appName: "BBFF Desktop",
   appIdentifier: "com.vaishnavjai.harness",
   protocolScheme: "harness",
   requireSignin: false,
@@ -9,7 +9,7 @@ export const PUBLIC_DESKTOP_DISTRIBUTION = Object.freeze({
 
 export const CLOUD_DESKTOP_DISTRIBUTION = Object.freeze({
   flavor: "cloud",
-  appName: "Harness Cloud",
+  appName: "BBFF Cloud",
   appIdentifier: "com.vaishnavjai.harness",
   protocolScheme: "harness",
   requireSignin: true,

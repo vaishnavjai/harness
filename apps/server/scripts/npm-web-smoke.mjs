@@ -104,7 +104,7 @@ try {
   log("/health ok");
 
   const page = await request(`${base}/`);
-  if (page.status !== 200 || !page.text.includes("<title>Harness</title>")) fail(`/ returned ${page.status}`);
+  if (page.status !== 200 || !page.text.includes("<title>BBFF Desktop</title>")) fail(`/ returned ${page.status}`);
   log("web UI served");
 
   const tokensPath = /Tokens: (.+)/.exec(output)?.[1]?.trim();

@@ -737,7 +737,7 @@ export function readDesktopDistributionInfo(): DesktopDistributionInfo {
     : window.__HARNESS_ELECTRON__?.meta?.distribution;
   return distribution ?? {
     flavor: "public",
-    appName: "Harness",
+    appName: "BBFF Desktop",
     appIdentifier: "com.vaishnavjai.harness",
     protocolScheme: "harness",
     requireSignin: false,
