@@ -183,7 +183,7 @@ export function buildAgentSandboxPolicy(input: {
     // Judged as the folder it really is, so a junction to the profile cannot pass as a workspace.
     const real = exists(path) ? (windowsPath(resolve(path)) ?? path) : path;
     const clash = protect.find((dir) => within(dir, real) || within(real, dir));
-    const why = whyNotGrantable(real, input.env) ?? (exists(path) ? null : "it does not exist") ?? (clash ? `it overlaps Harness's own data at ${clash}` : null);
+    const why = whyNotGrantable(real, input.env) ?? (exists(path) ? null : "it does not exist") ?? (clash ? `it overlaps BBFF Desktop's own data at ${clash}` : null);
     if (why === null) readWrite.push(real);
     else skipped.push({ path: raw, reason: why });
   }

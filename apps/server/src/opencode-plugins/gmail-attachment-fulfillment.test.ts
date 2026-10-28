@@ -212,7 +212,7 @@ test("definite file, size, connection and policy rejections retain their actiona
     new ApiError(404, "file_not_found", "File was not found inside an authorized workspace root."),
     new ApiError(413, "file_too_large", "Direct uploads support files up to 4194304 bytes."),
     new ApiError(413, "files_too_large", "Attachments exceed 4 MiB."),
-    new ApiError(409, "cloud_not_connected", "Connect Harness Cloud before uploading files."),
+    new ApiError(409, "cloud_not_connected", "Connect BBFF Cloud before uploading files."),
     new ApiError(409, "cloud_upload_failed", "Connect the selected Google account in Settings > Connect.", { upstreamCode: "needs_connection" }),
     new ApiError(401, "cloud_upload_failed", "Sign in again to renew your token.", { upstreamCode: "invalid_mcp_token" }),
     new ApiError(403, "cloud_upload_failed", "Connect is disabled for this organization. Ask your administrator to have it re-enabled.", { upstreamCode: "policy_blocked" }),
@@ -298,7 +298,7 @@ test("pinned loader options retain the authenticated default host transport", as
 
 test.each([
   { status: 404, code: "file_not_found", message: "Choose a file inside an authorized workspace root.", details: undefined },
-  { status: 409, code: "cloud_not_connected", message: "Connect Harness Cloud before uploading files.", details: undefined },
+  { status: 409, code: "cloud_not_connected", message: "Connect BBFF Cloud before uploading files.", details: undefined },
   { status: 409, code: "cloud_upload_failed", message: "Reconnect the selected account in Settings > Connect.", details: { upstreamCode: "needs_connection" } },
   { status: 403, code: "cloud_upload_failed", message: "Connect is disabled for this organization. Ask your administrator to have it re-enabled.", details: { upstreamCode: "policy_blocked" } },
 ])("Gmail loopback adapter preserves structured rejection $code", async ({ status, ...payload }) => {

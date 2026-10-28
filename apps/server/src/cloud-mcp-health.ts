@@ -772,7 +772,7 @@ function strictCloudMcpDesiredConfigProblem(config: Record<string, unknown>, met
       code: "cloud_endpoint_invalid",
       stage: "desired_config",
       retryable: false,
-      recommendedAction: "Reconnect Harness Cloud",
+      recommendedAction: "Reconnect BBFF Cloud",
       message: "harness-cloud must be configured as a remote MCP endpoint.",
       details: { type: typeof config.type === "string" ? config.type : null },
     };
@@ -797,7 +797,7 @@ function strictCloudMcpDesiredConfigProblem(config: Record<string, unknown>, met
       code: "cloud_endpoint_invalid",
       stage: "desired_config",
       retryable: false,
-      recommendedAction: "Reconnect Harness Cloud",
+      recommendedAction: "Reconnect BBFF Cloud",
       message: "harness-cloud URL must be a valid http(s) endpoint at /mcp/agent.",
       details: { url: typeof config.url === "string" ? sanitizeDiagnosticString(config.url) : null },
     };
@@ -809,7 +809,7 @@ function strictCloudMcpDesiredConfigProblem(config: Record<string, unknown>, met
       code: "invalid_mcp_token",
       stage: "desired_config",
       retryable: false,
-      recommendedAction: "Reconnect Harness Cloud",
+      recommendedAction: "Reconnect BBFF Cloud",
       message: "harness-cloud desired config is missing an Authorization header.",
       aliases: ["harness_cloud_auth_required"],
     };
@@ -820,7 +820,7 @@ function strictCloudMcpDesiredConfigProblem(config: Record<string, unknown>, met
       code: "invalid_mcp_token",
       stage: "desired_config",
       retryable: false,
-      recommendedAction: "Reconnect Harness Cloud",
+      recommendedAction: "Reconnect BBFF Cloud",
       message: "harness-cloud desired config must use the minted bearer token, not OAuth.",
       aliases: ["harness_cloud_auth_invalid"],
       details: { oauth: config.oauth === undefined ? "missing" : "configured" },
@@ -847,7 +847,7 @@ function strictCloudMcpDesiredConfigProblem(config: Record<string, unknown>, met
       code: "cloud_endpoint_invalid",
       stage: "desired_config",
       retryable: false,
-      recommendedAction: "Reconnect Harness Cloud",
+      recommendedAction: "Reconnect BBFF Cloud",
       message: "harness-cloud desired config is not a valid remote MCP config.",
       details: { error: error instanceof Error ? error.message : String(error) },
     };
@@ -1139,7 +1139,7 @@ function opencodeRequestFailure(stage: CloudMcpFailureStage, path: string, respo
       code: "opencode_tool_ids_unsupported",
       stage,
       retryable: false,
-      recommendedAction: "Update Harness",
+      recommendedAction: "Update BBFF Desktop",
       message: "OpenCode does not support listing tool IDs.",
       details: { path, status: response.status, error },
     });
@@ -1148,7 +1148,7 @@ function opencodeRequestFailure(stage: CloudMcpFailureStage, path: string, respo
     code: stage === "provider_projection" ? "provider_tool_projection_missing" : "opencode_tool_ids_unavailable",
     stage,
     retryable: response.status >= 500,
-    recommendedAction: response.status >= 500 ? "Retry after OpenCode is healthy" : "Update Harness",
+    recommendedAction: response.status >= 500 ? "Retry after OpenCode is healthy" : "Update BBFF Desktop",
     message: "OpenCode request failed while checking harness-cloud MCP readiness.",
     aliases: stage === "provider_projection" ? ["provider_projection_unavailable"] : undefined,
     details: { path, status: response.status, error },
@@ -1257,7 +1257,7 @@ function directCloudToolsFailure(input: {
     code: "cloud_tools_missing",
     stage: "tool_registration",
     retryable: input.retryable,
-    recommendedAction: "Reconnect Harness Cloud or contact Harness support",
+    recommendedAction: "Reconnect BBFF Cloud or contact BBFF Cloud support",
     message: input.message,
     details: input.details,
   });
@@ -1269,8 +1269,8 @@ function directCloudAuthFailure(response: Response, payload: unknown, endpoint: 
       code: "invalid_mcp_token",
       stage: "transport_auth",
       retryable: false,
-      recommendedAction: "Reconnect Harness Cloud",
-      message: "The Harness Cloud MCP endpoint rejected the persisted Authorization header.",
+      recommendedAction: "Reconnect BBFF Cloud",
+      message: "The BBFF Cloud MCP endpoint rejected the persisted Authorization header.",
       aliases: ["harness_cloud_auth_invalid"],
       details: { endpoint, status: response.status, response: payload },
     });
@@ -1281,7 +1281,7 @@ function directCloudAuthFailure(response: Response, payload: unknown, endpoint: 
       stage: "transport_auth",
       retryable: false,
       recommendedAction: "Check organization policy and resource access",
-      message: "The Harness Cloud MCP endpoint denied access to this resource.",
+      message: "The BBFF Cloud MCP endpoint denied access to this resource.",
       aliases: ["harness_cloud_resource_forbidden"],
       details: { endpoint, status: response.status, response: payload },
     });
@@ -1308,7 +1308,7 @@ function directToolsFromNames(names: string[]): DirectCloudToolsSnapshot {
   const failureResult = split.missing.length
     ? directCloudToolsFailure({
         retryable: false,
-        message: "The Harness Cloud MCP endpoint tools/list is missing required unprefixed tools.",
+        message: "The BBFF Cloud MCP endpoint tools/list is missing required unprefixed tools.",
         details: { expected: split.expected, present: split.present, missing: split.missing },
       })
     : undefined;
@@ -1410,7 +1410,7 @@ async function readDirectCloudTools(config: Record<string, unknown>): Promise<Di
   if (!url || !authorization) {
     const failureResult = directCloudToolsFailure({
       retryable: false,
-      message: "The persisted Harness Cloud MCP config cannot be used for direct tools/list verification.",
+      message: "The persisted BBFF Cloud MCP config cannot be used for direct tools/list verification.",
       details: { endpoint, authorizationPresent: Boolean(authorization) },
     });
     return { ...directToolsNotChecked(), checked: true, missing: expectedDirectToolNames(), trace: trace(), error: failureResult.details, failure: failureResult };
@@ -1445,7 +1445,7 @@ async function readDirectCloudTools(config: Record<string, unknown>): Promise<Di
       const authFailure = directCloudAuthFailure(initialized.response, initialized.payload, endpoint ?? "unknown");
       const failureResult = authFailure ?? directCloudToolsFailure({
         retryable: initialized.response.status >= 500,
-        message: "The Harness Cloud MCP endpoint initialize request failed during direct verification.",
+        message: "The BBFF Cloud MCP endpoint initialize request failed during direct verification.",
         details: { endpoint, status: initialized.response.status, response: initialized.payload },
       });
       return { ...directToolsNotChecked(), checked: true, missing: expectedDirectToolNames(), trace: trace(), error: failureResult.details, failure: failureResult };
@@ -1495,7 +1495,7 @@ async function readDirectCloudTools(config: Record<string, unknown>): Promise<Di
       const authFailure = directCloudAuthFailure(listed.response, listed.payload, endpoint ?? "unknown");
       const failureResult = authFailure ?? directCloudToolsFailure({
         retryable: listed.response.status >= 500,
-        message: "The Harness Cloud MCP endpoint tools/list request failed during direct verification.",
+        message: "The BBFF Cloud MCP endpoint tools/list request failed during direct verification.",
         details: { endpoint, status: listed.response.status, response: listed.payload },
       });
       return { ...directToolsNotChecked(), checked: true, missing: expectedDirectToolNames(), trace: trace(), error: failureResult.details, failure: failureResult };
@@ -1504,7 +1504,7 @@ async function readDirectCloudTools(config: Record<string, unknown>): Promise<Di
     if (!toolNames.names) {
       const failureResult = directCloudToolsFailure({
         retryable: false,
-        message: "The Harness Cloud MCP endpoint tools/list response could not be parsed.",
+        message: "The BBFF Cloud MCP endpoint tools/list response could not be parsed.",
         details: { endpoint, error: toolNames.error },
       });
       return { ...directToolsNotChecked(), checked: true, missing: expectedDirectToolNames(), trace: trace(), error: failureResult.details, failure: failureResult };
@@ -1519,7 +1519,7 @@ async function readDirectCloudTools(config: Record<string, unknown>): Promise<Di
       stage: "tool_registration",
       retryable: true,
       recommendedAction: "Check this machine's network path (proxy/TLS trust) to the Cloud MCP endpoint. The engine's own MCP connection is authoritative.",
-      message: "The Harness server could not reach the Cloud MCP endpoint for direct verification (transport error before any HTTP response). This does not indicate missing tools.",
+      message: "The BBFF Desktop server could not reach the Cloud MCP endpoint for direct verification (transport error before any HTTP response). This does not indicate missing tools.",
       details: { endpoint, error: error instanceof Error ? error.message : String(error), transport: describeTransportError(error) },
     });
     return { ...directToolsNotChecked(), checked: false, missing: [], trace: trace(), error: failureResult.details, failure: failureResult };
@@ -1671,7 +1671,7 @@ async function readProviderCapability(input: {
           code: "provider_tool_projection_missing",
           stage: "provider_projection",
           retryable: false,
-          recommendedAction: "Choose a model that can use Harness Cloud tools",
+          recommendedAction: "Choose a model that can use BBFF Cloud tools",
           message: modelExists ? "The selected provider/model does not support tool calling." : "The selected provider/model was not found in OpenCode provider catalog.",
           aliases: ["provider_projection_missing"],
           details: {
@@ -1741,7 +1741,7 @@ function statusFailure(status: McpStatus | undefined): CloudMcpFailure {
       code: "cloud_mcp_needs_auth",
       stage: "transport_auth",
       retryable: false,
-      recommendedAction: "Reconnect Harness Cloud",
+      recommendedAction: "Reconnect BBFF Cloud",
       message: "harness-cloud MCP needs authentication.",
       aliases: ["harness_cloud_auth_required"],
     });
@@ -1751,7 +1751,7 @@ function statusFailure(status: McpStatus | undefined): CloudMcpFailure {
       code: "opencode_mcp_sync_failed",
       stage: "engine_delivery",
       retryable: false,
-      recommendedAction: "Reconnect Harness Cloud or update Harness",
+      recommendedAction: "Reconnect BBFF Cloud or update BBFF Desktop",
       message: "harness-cloud MCP needs OAuth client registration.",
       aliases: ["harness_cloud_client_registration_required"],
       details: { error: status.error },
@@ -1786,37 +1786,37 @@ function inferFailedStatus(error: string): CloudMcpFailure {
     lower.includes("self signed") ||
     lower.includes("self-signed");
   if (!certTransport && lower.includes("expired")) {
-    return failure({ code: "invalid_mcp_token", stage: "transport_auth", retryable: false, recommendedAction: "Reconnect Harness Cloud", message: "harness-cloud token is expired.", aliases: ["harness_cloud_token_expired"], details: { error } });
+    return failure({ code: "invalid_mcp_token", stage: "transport_auth", retryable: false, recommendedAction: "Reconnect BBFF Cloud", message: "harness-cloud token is expired.", aliases: ["harness_cloud_token_expired"], details: { error } });
   }
   if (!certTransport && (lower.includes("missing_mcp_token") || lower.includes("missing mcp token") || lower.includes("provide a bearer token"))) {
-    return failure({ code: "missing_mcp_token", stage: "transport_auth", retryable: false, recommendedAction: "Refresh Harness Cloud authentication", message: "harness-cloud token is missing.", aliases: ["harness_cloud_auth_required"], details: { error } });
+    return failure({ code: "missing_mcp_token", stage: "transport_auth", retryable: false, recommendedAction: "Refresh BBFF Cloud authentication", message: "harness-cloud token is missing.", aliases: ["harness_cloud_auth_required"], details: { error } });
   }
   if (!certTransport && (lower.includes("invalid_token") || lower.includes("unauthorized") || lower.includes("401") || lower.includes("auth"))) {
-    return failure({ code: "invalid_mcp_token", stage: "transport_auth", retryable: false, recommendedAction: "Reconnect Harness Cloud", message: "harness-cloud authentication failed.", aliases: ["harness_cloud_auth_invalid"], details: { error } });
+    return failure({ code: "invalid_mcp_token", stage: "transport_auth", retryable: false, recommendedAction: "Reconnect BBFF Cloud", message: "harness-cloud authentication failed.", aliases: ["harness_cloud_auth_invalid"], details: { error } });
   }
   if (!certTransport && (lower.includes("invalid_grant") || lower.includes("session") || lower.includes("revoked"))) {
-    return failure({ code: "mcp_session_revoked", stage: "transport_auth", retryable: false, recommendedAction: "Reconnect Harness Cloud", message: "harness-cloud session was revoked.", details: { error } });
+    return failure({ code: "mcp_session_revoked", stage: "transport_auth", retryable: false, recommendedAction: "Reconnect BBFF Cloud", message: "harness-cloud session was revoked.", details: { error } });
   }
   if (lower.includes("membership") || lower.includes("member")) {
-    return failure({ code: "mcp_membership_revoked", stage: "transport_auth", retryable: false, recommendedAction: "Ask an organization admin to grant access", message: "Harness Cloud membership is required.", aliases: ["harness_cloud_membership_required"], details: { error } });
+    return failure({ code: "mcp_membership_revoked", stage: "transport_auth", retryable: false, recommendedAction: "Ask an organization admin to grant access", message: "BBFF Cloud membership is required.", aliases: ["harness_cloud_membership_required"], details: { error } });
   }
   if (lower.includes("insufficient_scope") || lower.includes("scope")) {
-    return failure({ code: "insufficient_mcp_scope", stage: "transport_auth", retryable: false, recommendedAction: "Reconnect Harness Cloud with the required scopes", message: "harness-cloud token is missing required scopes.", aliases: ["harness_cloud_scope_missing"], details: { error } });
+    return failure({ code: "insufficient_mcp_scope", stage: "transport_auth", retryable: false, recommendedAction: "Reconnect BBFF Cloud with the required scopes", message: "harness-cloud token is missing required scopes.", aliases: ["harness_cloud_scope_missing"], details: { error } });
   }
   if (lower.includes("forbidden") || lower.includes("403") || lower.includes("policy")) {
-    return failure({ code: "wrong_mcp_resource", stage: "transport_auth", retryable: false, recommendedAction: "Check organization policy and resource access", message: "Harness Cloud denied access to this resource.", aliases: ["harness_cloud_resource_forbidden"], details: { error } });
+    return failure({ code: "wrong_mcp_resource", stage: "transport_auth", retryable: false, recommendedAction: "Check organization policy and resource access", message: "BBFF Cloud denied access to this resource.", aliases: ["harness_cloud_resource_forbidden"], details: { error } });
   }
   if (lower.includes("not found") || lower.includes("404") || lower.includes("resource")) {
-    return failure({ code: "wrong_mcp_resource", stage: "transport_auth", retryable: false, recommendedAction: "Reconnect Harness Cloud or choose an accessible organization", message: "Harness Cloud resource was not found.", aliases: ["harness_cloud_resource_not_found"], details: { error } });
+    return failure({ code: "wrong_mcp_resource", stage: "transport_auth", retryable: false, recommendedAction: "Reconnect BBFF Cloud or choose an accessible organization", message: "BBFF Cloud resource was not found.", aliases: ["harness_cloud_resource_not_found"], details: { error } });
   }
   if (lower.includes("client registration")) {
-    return failure({ code: "opencode_mcp_sync_failed", stage: "engine_delivery", retryable: false, recommendedAction: "Reconnect Harness Cloud or update Harness", message: "harness-cloud needs client registration.", aliases: ["harness_cloud_client_registration_required"], details: { error } });
+    return failure({ code: "opencode_mcp_sync_failed", stage: "engine_delivery", retryable: false, recommendedAction: "Reconnect BBFF Cloud or update BBFF Desktop", message: "harness-cloud needs client registration.", aliases: ["harness_cloud_client_registration_required"], details: { error } });
   }
   return failure({
     code: "opencode_mcp_sync_failed",
     stage: "engine_delivery",
     retryable: true,
-    recommendedAction: "Retry reconcile or reconnect Harness Cloud",
+    recommendedAction: "Retry reconcile or reconnect BBFF Cloud",
     message: "harness-cloud MCP connection failed.",
     aliases: ["cloud_connection_failed"],
     details: { error },
@@ -2002,8 +2002,8 @@ async function inspectHarnessCloud(input: {
       code: "extensions_plugin_missing",
       stage: "plugin_load",
       retryable: true,
-      recommendedAction: "Reload the OpenCode engine so Harness extensions are loaded",
-      message: "Harness extension plugin canary tools are missing.",
+      recommendedAction: "Reload the OpenCode engine so BBFF Desktop extensions are loaded",
+      message: "BBFF Desktop extension plugin canary tools are missing.",
       details: { missing: pluginCanaries.missing },
     }));
   }
@@ -2220,7 +2220,7 @@ async function readHarnessCloudMcpHealthInternal(
       code: "cloud_mcp_missing",
       stage: "desired_config",
       retryable: false,
-      recommendedAction: "Connect Harness Cloud",
+      recommendedAction: "Connect BBFF Cloud",
       message: "No global harness-cloud MCP desired config is persisted.",
       aliases: ["cloud_desired_missing"],
     }));

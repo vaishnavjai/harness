@@ -1030,7 +1030,7 @@ export class CloudProviderSync {
     if (credentialSetId !== undefined && !/^gcs_[0-7][0-9a-hjkmnp-tv-z]{25}$/.test(credentialSetId)) throw new ApiError(400, "invalid_credential_set", "A credential set ID is required");
     const session = this.session;
     const generation = this.contextGeneration;
-    if (!session) throw new ApiError(401, "no_session", "Sign in to Harness first");
+    if (!session) throw new ApiError(401, "no_session", "Sign in to BBFF Desktop first");
     if (session.orgId !== orgId) throw new ApiError(403, "organization_mismatch", "The active organization changed");
     const query = credentialSetId ? `?credentialSetId=${encodeURIComponent(credentialSetId)}` : "";
     const payload = await requestJson(this.fetchImpl, session, `/v1/inference-providers/${providerId}/oauth/start${query}`, this.providerFetchController.signal);

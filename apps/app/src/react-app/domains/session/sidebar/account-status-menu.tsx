@@ -245,7 +245,7 @@ export function AccountStatusMenu(props: AccountStatusMenuProps) {
 
   const docsControlAction = useMemo<HarnessControlAction>(() => ({
     id: "status.docs.open",
-    label: "Open Harness docs",
+    label: "Open BBFF Desktop docs",
     description: "Open the documentation from the account menu.",
     sideEffect: "external",
     targetRef: triggerRef,
@@ -256,7 +256,7 @@ export function AccountStatusMenu(props: AccountStatusMenuProps) {
   const feedbackControlAction = useMemo<HarnessControlAction>(() => ({
     id: "status.feedback.open",
     label: "Send feedback",
-    description: "Open the Harness feedback surface from the account menu.",
+    description: "Open the BBFF Desktop feedback surface from the account menu.",
     sideEffect: "external",
     disabled: !props.onSendFeedback,
     targetRef: triggerRef,
@@ -287,12 +287,12 @@ export function AccountStatusMenu(props: AccountStatusMenuProps) {
   });
   const accountLabel = signedIn
     ? user.name?.trim() || user.email
-    : restoringSession ? "Harness Cloud" : "Sign in";
+    : restoringSession ? "BBFF Cloud" : "Sign in";
   // The sidebar row shows the name only; the email stays inside the account
   // menu so it is not permanently on screen (matches Claude Code and Codex).
   const accountDetail = signedIn
-    ? "Harness Cloud"
-    : restoringSession ? "Restoring your session" : "Sync with Harness Cloud";
+    ? "BBFF Cloud"
+    : restoringSession ? "Restoring your session" : "Sync with BBFF Cloud";
 
   const runtimeStatus = props.showConnectionStatus
     ? resolveRuntimeStatus({
@@ -536,7 +536,7 @@ export function AccountStatusMenu(props: AccountStatusMenuProps) {
             >
               <span className="inline-flex min-w-0 items-center gap-2">
                 <UserRound className="size-3.5" />
-                <span className="truncate">Sign in to Harness Cloud</span>
+                <span className="truncate">Sign in to BBFF Cloud</span>
               </span>
               <ArrowUpRight className="size-3.5" />
             </Button>

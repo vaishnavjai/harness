@@ -56,7 +56,7 @@ function desktopNotificationPreferenceLabel(value: DesktopNotificationPreference
 
 export function PreferencesView(props: PreferencesViewProps) {
   const linkDestinationItems = [
-    { value: "harness", label: "Harness" },
+    { value: "harness", label: "BBFF Desktop" },
     { value: "external", label: t("settings.links.external") },
   ];
   const desktopNotificationItems = DESKTOP_NOTIFICATION_PREFERENCE_VALUES.map((value) => ({

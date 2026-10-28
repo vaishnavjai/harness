@@ -157,7 +157,7 @@ export const BUILT_IN_HARNESS_EXTENSION_MANIFESTS: HarnessExtensionManifest[] = 
     schemaVersion: 1,
     id: "harness-browser",
     name: "Harness Browser",
-    description: "Automate the built-in browser panel that stays visible inside Harness.",
+    description: "Automate the built-in browser panel that stays visible inside BBFF Desktop.",
     source: { format: "harness-builtin", origin: "builtin", trusted: true },
     icon: { src: "/harness-mark.svg" },
     composer: { prompt: "Use the Harness Browser extension to " },
@@ -194,7 +194,7 @@ export const BUILT_IN_HARNESS_EXTENSION_MANIFESTS: HarnessExtensionManifest[] = 
     icon: { src: "/harness-mark.svg" },
     composer: { prompt: "Use Computer Use to " },
     setup: {
-      instructions: "Enable Computer Use on macOS 14 or later and grant Accessibility and Screen Recording in the helper. For each session, choose an app window and allow reading, app controls, or mouse and keyboard. Choose Allow and start in Harness. Your input interrupts control; Stop in the preview ends access.",
+      instructions: "Enable Computer Use on macOS 14 or later and grant Accessibility and Screen Recording in the helper. For each session, choose an app window and allow reading, app controls, or mouse and keyboard. Choose Allow and start in BBFF Desktop. Your input interrupts control; Stop in the preview ends access.",
       primaryCta: "Enable Computer Use",
       secondaryCta: "Check macOS permissions",
       testActionRef: "harness.computerUse.healthCheck",

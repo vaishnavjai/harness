@@ -1428,7 +1428,7 @@ const SHUTDOWN_SCREEN_HTML = `<!doctype html>
   <body>
     <main>
       <div class="spinner" aria-hidden="true"></div>
-      <div class="title">Stopping Harness services</div>
+      <div class="title">Stopping BBFF Desktop services</div>
       <div class="body">Closing local workers and background services...</div>
     </main>
   </body>
@@ -1483,13 +1483,13 @@ const quitInProgress = () => quitSequencer.phase() !== "idle";
 
 function assertHarnessServerReady(info) {
   if (!info?.running) {
-    throw new Error("Harness server did not stay running after startup.");
+    throw new Error("BBFF Desktop server did not stay running after startup.");
   }
   if (!info.baseUrl) {
-    throw new Error("Harness server did not report a base URL after startup.");
+    throw new Error("BBFF Desktop server did not report a base URL after startup.");
   }
   if (!info.ownerToken && !info.clientToken) {
-    throw new Error("Harness server did not report an access token after startup.");
+    throw new Error("BBFF Desktop server did not report an access token after startup.");
   }
   return info;
 }
@@ -1996,7 +1996,7 @@ const desktopCommandHandlers = {
   },
   "getComputerUseState": async () => getComputerUseState(),
   "computerUseAction": async (event, value) => {
-    if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) throw new Error("Computer Use controls require the main Harness window.");
+    if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) throw new Error("Computer Use controls require the main BBFF Desktop window.");
     return computerUseAction(value);
   },
   "getComputerUseMcpCommand": async (event, ...args) => {
@@ -2275,7 +2275,7 @@ const desktopCommandHandlers = {
       const workspaceRoot = String(args[0] ?? "").trim();
       const target = String(args[1] ?? "").trim();
       if (process.platform === "win32" && (isNetworkPath(target) || isNetworkPath(workspaceRoot))) {
-        return { ok: false, error: "Network paths are not opened from Harness." };
+        return { ok: false, error: "Network paths are not opened from BBFF Desktop." };
       }
       const decision = await resolveWorkspaceFileLaunch(workspaceRoot, target);
       if (decision.ok === true) {
@@ -2298,7 +2298,7 @@ const desktopCommandHandlers = {
   "__revealItemInDir": async (event, ...args) => {
       const target = String(args[0] ?? "").trim();
       if (!target) return "Path is required.";
-      if (process.platform === "win32" && isNetworkPath(target)) return "Network paths are not opened from Harness.";
+      if (process.platform === "win32" && isNetworkPath(target)) return "Network paths are not opened from BBFF Desktop.";
       if (existsSync(target)) {
         shell.showItemInFolder(target);
         return undefined;
@@ -2377,7 +2377,7 @@ const desktopCommandHandlers = {
       const workspaceRoot = String(args[2] ?? "").trim();
       if (!requested || !appPath) return "Target and app path are required.";
       if (!(await isDiscoveredOpenWithApp(appPath, { platform: process.platform, homedir: os.homedir(), readdir, readFile }))) {
-        return "That application is not one Harness found on this computer.";
+        return "That application is not one BBFF Desktop found on this computer.";
       }
       const decision = await resolveWorkspaceFileLaunch(workspaceRoot, requested);
       if (decision.ok === false) return decision.error;
@@ -2553,7 +2553,7 @@ function assertDesktopActivation() {
     DESKTOP_DISTRIBUTION,
     workspaceStore.readDesktopBootstrapConfigSync(),
   )) {
-    throw new Error("Harness must be activated from your Den portal before this command is available.");
+    throw new Error("BBFF Desktop must be activated from your Den portal before this command is available.");
   }
 }
 

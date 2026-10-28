@@ -332,7 +332,7 @@ test("Gmail transport preserves cloud rejection codes without asserting no creat
     }, { directory: root }, {
       readCloudMcp: async () => cloudMcp(),
       fetchImpl: async () => Response.json({ error, message: "Actionable error." }, { status }),
-    })).rejects.toMatchObject({ status, code: "cloud_upload_failed", details: { upstreamCode: error }, message: "Harness Cloud could not upload the file: Actionable error." });
+    })).rejects.toMatchObject({ status, code: "cloud_upload_failed", details: { upstreamCode: error }, message: "BBFF Cloud could not upload the file: Actionable error." });
   }
 });
 

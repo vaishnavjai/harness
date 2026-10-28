@@ -1270,7 +1270,7 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
   const installOpenAiImageExtension = useCallback(async (apiKey: string) => {
     const resolvedApiKey = apiKey.trim();
     if (!harnessClient) {
-      setImageExtensionError("Harness server is not connected.");
+      setImageExtensionError("BBFF Desktop server is not connected.");
       return;
     }
     if (!resolvedApiKey) {
@@ -1298,7 +1298,7 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
     const apiKey = input.apiKey.trim();
     const prompt = input.prompt.trim();
     if (!client || !workspaceId) {
-      setImageGenerationError("Harness server is not connected for this workspace.");
+      setImageGenerationError("BBFF Desktop server is not connected for this workspace.");
       return;
     }
     if (!apiKey) {
@@ -1345,7 +1345,7 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
     const workspaceId = runtimeWorkspaceId?.trim() ?? "";
     const modelId = input.modelId.trim();
     if (!client || !workspaceId) {
-      setLocalProviderError("Harness server is not connected for this workspace.");
+      setLocalProviderError("BBFF Desktop server is not connected for this workspace.");
       return;
     }
     if (!modelId) {
@@ -2184,7 +2184,7 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
     setRenameWorkspaceBusy(true);
     try {
       if (!harnessClient) {
-        toast.error("Harness server is unavailable. Reconnect the server before renaming workspaces.");
+        toast.error("BBFF Desktop server is unavailable. Reconnect the server before renaming workspaces.");
         return;
       }
       await harnessClient.updateWorkspaceDisplayName(renameWorkspaceId, trimmed);
@@ -2221,7 +2221,7 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
       }
       return;
     }
-    throw new Error("Harness server is unavailable. Reconnect the server before exporting workspace config.");
+    throw new Error("BBFF Desktop server is unavailable. Reconnect the server before exporting workspace config.");
   }, [workspaceServerClientResolver, workspaces]);
 
   const handleForgetWorkspace = useCallback(async (workspaceId: string) => {

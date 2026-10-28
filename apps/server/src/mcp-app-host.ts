@@ -255,7 +255,7 @@ function resourcePresentationMeta(value: unknown): { csp: McpAppCsp; prefersBord
   if (Object.keys(permissions).length > 0 || ui.domain !== undefined) {
     throw new McpAppHostError(
       "unsupported_resource_permissions",
-      "This Harness host slice does not grant device permissions or dedicated sandbox origins.",
+      "This BBFF Desktop host slice does not grant device permissions or dedicated sandbox origins.",
     );
   }
   return {
@@ -958,7 +958,7 @@ export async function callMcpAppTool(input: {
   /** Required for conversation leases; the HTTP host checks current ownership/archive state. */
   assertSessionActive?: () => Promise<void>;
 }): Promise<McpAppToolResult> {
-  if (!input.launchId) throw new McpAppHostError("missing_launch_context", "This App has no live launch context. Update Harness and reopen the App before using its actions.");
+  if (!input.launchId) throw new McpAppHostError("missing_launch_context", "This App has no live launch context. Update BBFF Desktop and reopen the App before using its actions.");
   const launchId = input.launchId;
   const launch = liveLaunches(input.serverConfig).get(launchId);
   const assertLive = () => {
@@ -1012,7 +1012,7 @@ export async function callMcpAppTool(input: {
       if (expectedResourceDigest !== undefined) {
         const resourceDigest = mcpAppResourceDigest({ html: resource.html, ...resourcePresentationMeta(resource.meta) });
         if (expectedResourceDigest.toLowerCase() !== launch.resourceDigest || resourceDigest !== launch.resourceDigest) {
-          throw new McpAppHostError("mcp_app_resource_changed", "The App resource changed. Harness stopped the refresh before calling the tool. Reload the App before refreshing again.");
+          throw new McpAppHostError("mcp_app_resource_changed", "The App resource changed. BBFF Desktop stopped the refresh before calling the tool. Reload the App before refreshing again.");
         }
       }
     } catch (error) {
@@ -1047,7 +1047,7 @@ export async function callMcpAppTool(input: {
     if ((toolRequiresApproval(tool) || hostConnectionAction) && input.approved !== true) {
       throw new McpAppHostError(
         "tool_requires_approval",
-        "This MCP App tool requires user approval before Harness can call it.",
+        "This MCP App tool requires user approval before BBFF Desktop can call it.",
       );
     }
     await currentConfig();

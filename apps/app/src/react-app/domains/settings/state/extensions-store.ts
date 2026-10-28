@@ -642,7 +642,7 @@ export function createExtensionsStore(options: {
     const nextConfig = withWorkspaceCloudImports(config, nextCloudImports);
     const persisted = await writeWorkspaceHarnessConfigRecord(nextConfig);
     if (!persisted) {
-      throw new Error("Harness server unavailable. Connect to manage imported cloud marketplaces.");
+      throw new Error("BBFF Desktop server unavailable. Connect to manage imported cloud marketplaces.");
     }
     setStateField("importedCloudMarketplaces", nextMarketplaces);
     void refreshPendingCloudPluginChanges();
@@ -658,7 +658,7 @@ export function createExtensionsStore(options: {
     const nextConfig = withWorkspaceCloudImports(config, nextCloudImports);
     const persisted = await writeWorkspaceHarnessConfigRecord(nextConfig);
     if (!persisted) {
-      throw new Error("Harness server unavailable. Connect to manage imported cloud plugins.");
+      throw new Error("BBFF Desktop server unavailable. Connect to manage imported cloud plugins.");
     }
     setStateField("importedCloudPlugins", nextPlugins);
     void refreshPendingCloudPluginChanges(nextPlugins);
@@ -696,11 +696,11 @@ export function createExtensionsStore(options: {
     }
 
     if (hasHarnessTarget) {
-      throw new Error("Harness server cannot remove skills for this workspace.");
+      throw new Error("BBFF Desktop server cannot remove skills for this workspace.");
     }
 
     if (isRemoteWorkspace) {
-      throw new Error("Harness server unavailable. Connect to remove skills.");
+      throw new Error("BBFF Desktop server unavailable. Connect to remove skills.");
     }
 
     if (!isDesktopRuntime()) {
@@ -914,7 +914,7 @@ export function createExtensionsStore(options: {
       await harnessClient.addMcp(harnessWorkspaceId, { name, config });
       return;
     }
-    throw new Error("Harness server unavailable. Connect to import MCP servers into this workspace.");
+    throw new Error("BBFF Desktop server unavailable. Connect to import MCP servers into this workspace.");
   };
 
   const deletePluginMcpConfig = async (name: string) => {
@@ -930,7 +930,7 @@ export function createExtensionsStore(options: {
       await harnessClient.removeMcp(harnessWorkspaceId, name);
       return;
     }
-    throw new Error("Harness server unavailable. Connect to remove imported MCP servers from this workspace.");
+    throw new Error("BBFF Desktop server unavailable. Connect to remove imported MCP servers from this workspace.");
   };
 
   const pluginReloadReason = (objectType: string): ReloadReason => {
@@ -961,7 +961,7 @@ export function createExtensionsStore(options: {
       await harnessClient.writeWorkspaceFile(harnessWorkspaceId, { path, content, force: true });
       return;
     }
-    throw new Error("Harness server unavailable. Connect to import plugin files into this workspace.");
+    throw new Error("BBFF Desktop server unavailable. Connect to import plugin files into this workspace.");
   };
 
   const deletePluginWorkspaceFiles = async (files: Array<{ path: string; recursive?: boolean }>) => {
@@ -984,7 +984,7 @@ export function createExtensionsStore(options: {
       }
       return;
     }
-    throw new Error("Harness server unavailable. Connect to remove imported plugin files from this workspace.");
+    throw new Error("BBFF Desktop server unavailable. Connect to remove imported plugin files from this workspace.");
   };
 
   const applyCloudOrgPluginImport = async (
@@ -1257,7 +1257,7 @@ export function createExtensionsStore(options: {
       const settings = readDenSettings();
       const token = settings.authToken?.trim() ?? "";
       const orgId = settings.activeOrgId?.trim() ?? "";
-      if (!token || !orgId) throw new Error("Sign in to Harness Cloud and choose an organization first.");
+      if (!token || !orgId) throw new Error("Sign in to BBFF Cloud and choose an organization first.");
       const client = createDenClient({ baseUrl: settings.baseUrl, token });
       const resolved = await client.getOrgPluginResolved(orgId, plugin);
       const target = await resolveWorkspaceServerTarget();
@@ -1299,7 +1299,7 @@ export function createExtensionsStore(options: {
   async function previewClaudePlugin(url: string): Promise<HarnessClaudePluginPreview> {
     const target = await resolveWorkspaceServerTarget();
     if (!target.harnessClient || !target.harnessWorkspaceId) {
-      throw new Error("Harness server unavailable. Connect to install plugins from GitHub.");
+      throw new Error("BBFF Desktop server unavailable. Connect to install plugins from GitHub.");
     }
     const result = await target.harnessClient.previewClaudePlugin(target.harnessWorkspaceId, { url });
     return result.preview;
@@ -1312,7 +1312,7 @@ export function createExtensionsStore(options: {
     try {
       const target = await resolveWorkspaceServerTarget();
       if (!target.harnessClient || !target.harnessWorkspaceId) {
-        throw new Error("Harness server unavailable. Connect to install plugins from GitHub.");
+        throw new Error("BBFF Desktop server unavailable. Connect to install plugins from GitHub.");
       }
       const result = await target.harnessClient.installClaudePlugin(target.harnessWorkspaceId, { url });
       await refreshSkills({ force: true });
@@ -1477,7 +1477,7 @@ export function createExtensionsStore(options: {
       mutateState((current) => ({
         ...current,
         skills: [],
-        skillsStatus: "Harness server cannot read skills for this workspace.",
+        skillsStatus: "BBFF Desktop server cannot read skills for this workspace.",
       }));
       return;
     }
@@ -1527,7 +1527,7 @@ export function createExtensionsStore(options: {
       mutateState((current) => ({
         ...current,
         skills: [],
-        skillsStatus: "Harness server unavailable. Connect to load skills.",
+        skillsStatus: "BBFF Desktop server unavailable. Connect to load skills.",
       }));
       return;
     }
@@ -1647,9 +1647,9 @@ export function createExtensionsStore(options: {
     if (scope === "project" && hasHarnessTarget) {
       mutateState((current) => ({
         ...current,
-        pluginStatus: "Harness server cannot read plugins for this workspace.",
+        pluginStatus: "BBFF Desktop server cannot read plugins for this workspace.",
         pluginList: [],
-        sidebarPluginStatus: "Harness server cannot read plugins for this workspace.",
+        sidebarPluginStatus: "BBFF Desktop server cannot read plugins for this workspace.",
         sidebarPluginList: [],
       }));
       refreshPluginsInFlight = false;
@@ -1671,9 +1671,9 @@ export function createExtensionsStore(options: {
     if (!isLocalWorkspace && !canUseHarnessServer) {
       mutateState((current) => ({
         ...current,
-        pluginStatus: "Harness server unavailable. Connect to manage plugins.",
+        pluginStatus: "BBFF Desktop server unavailable. Connect to manage plugins.",
         pluginList: [],
-        sidebarPluginStatus: "Connect a Harness server to load plugins.",
+        sidebarPluginStatus: "Connect a BBFF Desktop server to load plugins.",
         sidebarPluginList: [],
       }));
       refreshPluginsInFlight = false;
@@ -1792,7 +1792,7 @@ export function createExtensionsStore(options: {
     }
 
     if (snapshot.pluginScope === "project" && hasHarnessTarget) {
-      setStateField("pluginStatus", "Harness server cannot write plugins for this workspace.");
+      setStateField("pluginStatus", "BBFF Desktop server cannot write plugins for this workspace.");
       return;
     }
 
@@ -1802,7 +1802,7 @@ export function createExtensionsStore(options: {
     }
 
     if (!isLocalWorkspace) {
-      setStateField("pluginStatus", "Harness server unavailable. Connect to manage plugins.");
+      setStateField("pluginStatus", "BBFF Desktop server unavailable. Connect to manage plugins.");
       return;
     }
 
@@ -1883,7 +1883,7 @@ export function createExtensionsStore(options: {
     }
 
     if (snapshot.pluginScope === "project" && hasHarnessTarget) {
-      setStateField("pluginStatus", "Harness server cannot write plugins for this workspace.");
+      setStateField("pluginStatus", "BBFF Desktop server cannot write plugins for this workspace.");
       return;
     }
 
@@ -1893,7 +1893,7 @@ export function createExtensionsStore(options: {
     }
 
     if (!isLocalWorkspace) {
-      setStateField("pluginStatus", "Harness server unavailable. Connect to manage plugins.");
+      setStateField("pluginStatus", "BBFF Desktop server unavailable. Connect to manage plugins.");
       return;
     }
 
@@ -2005,13 +2005,13 @@ export function createExtensionsStore(options: {
     }
 
     if (hasHarnessTarget) {
-      const message = "Harness server cannot write skills for this workspace.";
+      const message = "BBFF Desktop server cannot write skills for this workspace.";
       setStateField("skillsStatus", message);
       return { ok: false, message };
     }
 
     if (isRemoteWorkspace) {
-      const message = "Harness server unavailable. Connect to install skills.";
+      const message = "BBFF Desktop server unavailable. Connect to install skills.";
       setStateField("skillsStatus", message);
       return { ok: false, message };
     }
@@ -2147,7 +2147,7 @@ export function createExtensionsStore(options: {
     }
 
     if (hasHarnessTarget) {
-      setStateField("skillsStatus", "Harness server cannot read skills for this workspace.");
+      setStateField("skillsStatus", "BBFF Desktop server cannot read skills for this workspace.");
       return null;
     }
 
@@ -2157,7 +2157,7 @@ export function createExtensionsStore(options: {
     }
 
     if (isRemoteWorkspace) {
-      setStateField("skillsStatus", "Harness server unavailable. Connect to view skills.");
+      setStateField("skillsStatus", "BBFF Desktop server unavailable. Connect to view skills.");
       return null;
     }
     if (!isDesktopRuntime()) {
@@ -2215,7 +2215,7 @@ export function createExtensionsStore(options: {
     }
 
     if (hasHarnessTarget) {
-      setStateField("skillsStatus", "Harness server cannot write skills for this workspace.");
+      setStateField("skillsStatus", "BBFF Desktop server cannot write skills for this workspace.");
       return;
     }
 
@@ -2225,7 +2225,7 @@ export function createExtensionsStore(options: {
     }
 
     if (isRemoteWorkspace) {
-      setStateField("skillsStatus", "Harness server unavailable. Connect to edit skills.");
+      setStateField("skillsStatus", "BBFF Desktop server unavailable. Connect to edit skills.");
       return;
     }
     if (!isDesktopRuntime()) {

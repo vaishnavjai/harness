@@ -735,7 +735,7 @@ export function createProviderAuthStore(options: CreateProviderAuthStoreOptions)
         const delivery = syncDenSessionDelivery();
         const contextKey = getCloudProviderSyncContextKey();
         const harnessClient = options.harnessServer.getSnapshot().harnessServerClient;
-        if (!harnessClient) throw new Error("Harness server unavailable.");
+        if (!harnessClient) throw new Error("BBFF Desktop server unavailable.");
         const status = await harnessClient.getCloudProviderSyncStatus();
         if (!isCurrentDenSessionDelivery(delivery) || contextKey !== getCloudProviderSyncContextKey()) return state.importedCloudProviders;
         const next = Object.fromEntries(status.providers.map((provider) => [provider.cloudProviderId, provider]));
@@ -820,7 +820,7 @@ export function createProviderAuthStore(options: CreateProviderAuthStoreOptions)
     if (!isCurrent()) return;
     if (!persisted) {
       throw new Error(
-        "Harness server unavailable. Connect to manage imported cloud providers.",
+        "BBFF Desktop server unavailable. Connect to manage imported cloud providers.",
       );
     }
     setStateField("importedCloudProviders", nextProviders);
@@ -838,7 +838,7 @@ export function createProviderAuthStore(options: CreateProviderAuthStoreOptions)
     }
 
     if (hasHarnessTarget) {
-      throw new Error("Harness server config API is unavailable for this workspace.");
+      throw new Error("BBFF Desktop server config API is unavailable for this workspace.");
     }
 
     if (isLocalWorkspace && isDesktopRuntime() && root) {
@@ -869,7 +869,7 @@ export function createProviderAuthStore(options: CreateProviderAuthStoreOptions)
     }
 
     if (hasHarnessTarget) {
-      throw new Error("Harness server config API is unavailable for this workspace.");
+      throw new Error("BBFF Desktop server config API is unavailable for this workspace.");
     }
 
     if (isLocalWorkspace && isDesktopRuntime() && root) {
@@ -894,7 +894,7 @@ export function createProviderAuthStore(options: CreateProviderAuthStoreOptions)
       await resolveHarnessConfigTarget("write");
     if (!isCurrent()) return;
     if (!canUseHarnessServer || !harnessClient || !harnessWorkspaceId) {
-      throw new Error("Harness server unavailable. Connect to manage cloud providers.");
+      throw new Error("BBFF Desktop server unavailable. Connect to manage cloud providers.");
     }
     await harnessClient.patchConfig(harnessWorkspaceId, {
       opencode: { provider: update },
@@ -908,7 +908,7 @@ export function createProviderAuthStore(options: CreateProviderAuthStoreOptions)
     const { harnessClient, harnessWorkspaceId, canUseHarnessServer } =
       await resolveHarnessConfigTarget("write");
     if (!canUseHarnessServer || !harnessClient || !harnessWorkspaceId) {
-      throw new Error("Harness server unavailable. Connect to manage cloud providers.");
+      throw new Error("BBFF Desktop server unavailable. Connect to manage cloud providers.");
     }
     const config = await readWorkspaceHarnessConfigRecord();
     const cloudImports = readWorkspaceCloudImports(config);
@@ -1931,7 +1931,7 @@ export function createProviderAuthStore(options: CreateProviderAuthStoreOptions)
     const token = settings.authToken?.trim() ?? "";
     const orgId = settings.activeOrgId?.trim() ?? "";
     if (!token || !orgId) {
-      throw new Error("Sign in to Harness Cloud and choose an organization first.");
+      throw new Error("Sign in to BBFF Cloud and choose an organization first.");
     }
 
     try {
@@ -1959,7 +1959,7 @@ export function createProviderAuthStore(options: CreateProviderAuthStoreOptions)
           throw new CloudProviderNeedsServerError(
             `${provider.name} needs environment variables (${envEntries
               .map((entry) => entry.key)
-              .join(", ")}) but the Harness server is not available.`,
+              .join(", ")}) but the BBFF Desktop server is not available.`,
           );
         }
         await harnessClient.upsertUserEnv(envEntries);
@@ -2381,7 +2381,7 @@ export function createProviderAuthStore(options: CreateProviderAuthStoreOptions)
   async function startGatewayProviderOAuth(providerId: string, credentialSetId?: string, signal?: AbortSignal) {
     const orgId = readDenSettings().activeOrgId;
     const client = options.harnessServer.getSnapshot().harnessServerClient;
-    if (!orgId || !client) throw new Error("Sign in to Harness before connecting this provider.");
+    if (!orgId || !client) throw new Error("Sign in to BBFF Desktop before connecting this provider.");
     if (getHarnessGatewayOrigin()) throw new Error("Open My Model Connections in Den to connect your Google account, then refresh models here.");
     const contextKey = getCloudProviderSyncContextKey();
     const isCurrent = () => !disposed && !signal?.aborted && contextKey === getCloudProviderSyncContextKey();
@@ -2452,7 +2452,7 @@ export function createProviderAuthStore(options: CreateProviderAuthStoreOptions)
           async () => {
             if (!isCurrent()) return;
             const harnessClient = options.harnessServer.getSnapshot().harnessServerClient;
-            if (!harnessClient) throw new Error("Harness server unavailable.");
+            if (!harnessClient) throw new Error("BBFF Desktop server unavailable.");
             // An old server session can still return noop after a failed token
             // refresh. Delivery must succeed before every run, not just no_session.
             if (!await pushDenSession() || !isCurrent()) return;

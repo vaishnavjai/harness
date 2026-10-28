@@ -126,7 +126,7 @@ const taxonomyDesc: Record<ExtensionTaxonomy, string> = {
   skill: "A reusable workflow that your agent can execute on demand.",
   command: "A slash command the composer can run in this workspace.",
   agent: "A named agent the composer can run a session as.",
-  plugin: "Extends Harness with additional capabilities managed by your organization.",
+  plugin: "Extends BBFF Desktop with additional capabilities managed by your organization.",
 };
 
 // Display-only placeholder for web builds, where the desktop cannot report
@@ -804,7 +804,7 @@ function UiControlConnectionDetails(props: UiControlConnectionDetailsProps) {
         </CardHeader>
         <CardContent>
           <div className="flex flex-col gap-2 text-sm leading-relaxed text-muted-foreground">
-            <div>Harness desktop starts a private localhost bridge automatically.</div>
+            <div>BBFF Desktop starts a private localhost bridge automatically.</div>
             <div>Your MCP client starts <span className="font-mono text-card-foreground">harness-ui-mcp</span> over stdio; the wrapper discovers the bridge and proxies UI tools to it.</div>
             <div>Do not point clients at the random localhost bridge URL directly.</div>
           </div>

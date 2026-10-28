@@ -40,7 +40,7 @@ export function HarnessDenHelpLink() {
             <DialogDescription>
               We recently upgraded our servers. If your remote worker was
               provisioned before that upgrade, it may no longer be compatible
-              with the current Harness app.
+              with the current BBFF Desktop app.
             </DialogDescription>
           </DialogHeader>
 

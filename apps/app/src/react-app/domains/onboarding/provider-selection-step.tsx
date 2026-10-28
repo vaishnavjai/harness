@@ -32,7 +32,7 @@ export function ProviderSelectionStep({
         <PageHeader className="mb-8 text-center">
           <PageTitle>Power your first task</PageTitle>
           <PageDescription>
-            Connect a model, then try a real task in chat so you can see Harness work.
+            Connect a model, then try a real task in chat so you can see BBFF Desktop work.
           </PageDescription>
         </PageHeader>
 
@@ -49,7 +49,7 @@ export function ProviderSelectionStep({
                   Use Harness Models
                 </div>
                 <div className="mt-0.5 text-xs text-muted-foreground">
-                  Pay through Harness Cloud and skip API key setup.
+                  Pay through BBFF Cloud and skip API key setup.
                 </div>
               </div>
             </button>

@@ -113,12 +113,12 @@ export function googleWorkspaceCloudRequired(cloudHealth: CloudMcpHealth | null)
   return {
     ok: false,
     error: "use_harness_cloud",
-    message: "Local Google Workspace actions are retired. Use Google Workspace through Harness Cloud Connect only. Discover the capability with search_capabilities, then call execute_capability with the exact returned name. If Cloud reports a connection or authorization requirement, relay its exact next action; local credentials cannot be used.",
+    message: "Local Google Workspace actions are retired. Use Google Workspace through BBFF Cloud Connect only. Discover the capability with search_capabilities, then call execute_capability with the exact returned name. If Cloud reports a connection or authorization requirement, relay its exact next action; local credentials cannot be used.",
     nextAction: cloudHealth?.usable
       ? { tool: "search_capabilities", arguments: { query: "Google Workspace" } }
       : failure
         ? { code: failure.code, stage: failure.stage, recommendedAction: failure.recommendedAction }
-        : { recommendedAction: "Open Settings > Library > Connections to check your Cloud connections, or Settings > Debug to diagnose Harness Cloud agent access for this workspace." },
+        : { recommendedAction: "Open Settings > Library > Connections to check your Cloud connections, or Settings > Debug to diagnose BBFF Cloud agent access for this workspace." },
   };
 }
 

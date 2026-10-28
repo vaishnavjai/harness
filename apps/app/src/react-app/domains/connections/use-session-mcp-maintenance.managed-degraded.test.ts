@@ -109,7 +109,7 @@ function cloudHealth(usable: boolean): HarnessCloudMcpHealth {
       code: "cloud_desired_missing",
       stage: "desired",
       retryable: false,
-      recommendedAction: "Connect Harness Cloud",
+      recommendedAction: "Connect BBFF Cloud",
       message: "missing",
     },
     checkedAt: new Date(NOW).toISOString(),
@@ -137,7 +137,7 @@ describe("managed MCP secure-storage degradation in session maintenance", () => 
         throw new HarnessServerError(
           503,
           "managed_mcp_secure_storage_unavailable",
-          "Secure storage for Harness-managed MCP credentials is unavailable.",
+          "Secure storage for BBFF Desktop-managed MCP credentials is unavailable.",
         );
       },
       getHarnessCloudMcpHealth: async () => cloudHealth(false),

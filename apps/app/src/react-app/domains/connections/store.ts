@@ -364,7 +364,7 @@ export function createConnectionsStore(options: {
     });
 
     if (hasHarnessTarget && !canTryHarnessServer) {
-      throw new Error("Harness server cannot read MCP config for this workspace.");
+      throw new Error("BBFF Desktop server cannot read MCP config for this workspace.");
     }
 
     if (!canTryHarnessServer || !harnessClient || !harnessWorkspaceId) return null;
@@ -450,7 +450,7 @@ export function createConnectionsStore(options: {
       if (!fallbackOnError) {
         throw error instanceof Error
           ? error
-          : new Error("Computer Use helper app is unavailable. Restart Harness or reinstall the app.");
+          : new Error("Computer Use helper app is unavailable. Restart BBFF Desktop or reinstall the app.");
       }
       // Fall through to the published package command in the manifest/catalog.
     }
@@ -461,12 +461,12 @@ export function createConnectionsStore(options: {
     const mcpResource = extensionResource(entry.extensionManifest, "mcp");
     if (mcpResource?.localCommandRef === "harness.computerUseMcp") {
       const command = await resolveDesktopCommand("getComputerUseMcpCommand", false);
-      if (!command) throw new Error("Computer Use requires the bundled Harness helper on macOS.");
+      if (!command) throw new Error("Computer Use requires the bundled BBFF Desktop helper on macOS.");
       return command;
     }
     if (mcpResource?.localCommandRef === "harness.uiMcp" || entry.serverName === "harness-ui") {
       const command = await resolveDesktopCommand("getHarnessUiMcpCommand");
-      if (!command) throw new Error("UI control is only available in the Harness desktop app.");
+      if (!command) throw new Error("UI control is only available in the BBFF Desktop app.");
       return command;
     }
     return entry.command;
@@ -576,7 +576,7 @@ export function createConnectionsStore(options: {
       if (!isCurrentRefresh()) return;
       mutateState((current) => ({
         ...current,
-        mcpStatus: "Harness server unavailable. MCP config is read-only.",
+        mcpStatus: "BBFF Desktop server unavailable. MCP config is read-only.",
         mcpServers: [],
         mcpStatuses: {},
       }));
@@ -733,7 +733,7 @@ export function createConnectionsStore(options: {
       await resolveWritableHarnessTarget();
 
     if (isRemoteWorkspace && !canUseHarnessServer) {
-      const error = "Harness server unavailable. MCP config is read-only.";
+      const error = "BBFF Desktop server unavailable. MCP config is read-only.";
       setStateField("mcpStatus", error);
       finishPerf(options.developerMode(), "mcp.connect", "blocked", startedAt, {
         reason: "harness-server-unavailable",
@@ -742,7 +742,7 @@ export function createConnectionsStore(options: {
     }
 
     if (hasHarnessTarget && !canUseHarnessServer) {
-      const error = "Harness server MCP config is read-only.";
+      const error = "BBFF Desktop server MCP config is read-only.";
       setStateField("mcpStatus", error);
       finishPerf(options.developerMode(), "mcp.connect", "blocked", startedAt, {
         reason: "harness-server-read-only",
@@ -808,11 +808,11 @@ export function createConnectionsStore(options: {
           throw new Error("Harness Connect MCP metadata is invalid.");
         }
         if (!canUseHarnessServer || !harnessClient || !harnessWorkspaceId) {
-          throw new Error("Harness server is required to repair agent access to connected services.");
+          throw new Error("BBFF Desktop server is required to repair agent access to connected services.");
         }
         const context = await resolveCloudMcpOperationContext(null);
         if (!context) {
-          throw new Error("Sign in to Harness Cloud and choose an organization first.");
+          throw new Error("Sign in to BBFF Cloud and choose an organization first.");
         }
         clearCloudMcpDisabledIntent(context);
         const result = await runHarnessCloudMcpReconciler({
@@ -850,13 +850,13 @@ export function createConnectionsStore(options: {
 
       if (entry.managedOAuth) {
         if (isRemoteWorkspace || !isDesktopRuntime()) {
-          throw new Error("Harness-managed MCP OAuth is currently available for local desktop workspaces only.");
+          throw new Error("BBFF Desktop-managed MCP OAuth is currently available for local desktop workspaces only.");
         }
         if (entryType !== "remote" || !entry.url) {
-          throw new Error("Harness-managed OAuth requires a remote MCP URL.");
+          throw new Error("BBFF Desktop-managed OAuth requires a remote MCP URL.");
         }
         if (!canUseHarnessServer || !harnessClient || !harnessWorkspaceId) {
-          throw new Error("The local Harness server is required for managed MCP sign-in.");
+          throw new Error("The local BBFF Desktop server is required for managed MCP sign-in.");
         }
         const result = await harnessClient.addManagedMcp(harnessWorkspaceId, {
           name: slug,
@@ -914,7 +914,7 @@ export function createConnectionsStore(options: {
 
       if (entryType === "remote") {
         if (!resolvedUrl) {
-          throw new Error("Missing MCP URL. Is the Harness desktop app running?");
+          throw new Error("Missing MCP URL. Is the BBFF Desktop app running?");
         }
         mcpEntryConfig["url"] = resolvedUrl;
         if (resolvedHeaders) {
@@ -1161,7 +1161,7 @@ export function createConnectionsStore(options: {
       try {
         const { harnessClient, harnessWorkspaceId, canUseHarnessServer } = await resolveWritableHarnessTarget();
         if (!canUseHarnessServer || !harnessClient || !harnessWorkspaceId) {
-          throw new Error("The local Harness server is required for managed MCP sign-in.");
+          throw new Error("The local BBFF Desktop server is required for managed MCP sign-in.");
         }
         mutateState((current) => ({ ...current, mcpStatus: null, mcpConnectingName: entry.name }));
         const result = await harnessClient.connectManagedMcp(harnessWorkspaceId, entry.name);
@@ -1211,12 +1211,12 @@ export function createConnectionsStore(options: {
       await resolveWritableHarnessTarget();
 
     if (isRemoteWorkspace && !canUseHarnessServer) {
-      setStateField("mcpStatus", "Harness server unavailable. MCP auth is read-only.");
+      setStateField("mcpStatus", "BBFF Desktop server unavailable. MCP auth is read-only.");
       return;
     }
 
     if (hasHarnessTarget && !canUseHarnessServer) {
-      setStateField("mcpStatus", "Harness server MCP auth is read-only.");
+      setStateField("mcpStatus", "BBFF Desktop server MCP auth is read-only.");
       return;
     }
 
@@ -1277,7 +1277,7 @@ export function createConnectionsStore(options: {
         await harnessClient.removeMcp(harnessWorkspaceId, name);
       } else {
         if (hasHarnessTarget) {
-          setStateField("mcpStatus", "Harness server MCP config is read-only.");
+          setStateField("mcpStatus", "BBFF Desktop server MCP config is read-only.");
           return;
         }
         const projectDir = options.projectDir().trim();

@@ -85,7 +85,7 @@ export function useOpencodeEngineControls(client: OpencodeEngineClient | null | 
   }));
   if (offered) items.push({ id: "opencode.migrate-v2", title: "Migrate chats to OpenCode v2", keywords: ["migration", "history", "import", "v1", "v2"],
     group: "actions", disabled: disabled || !status?.migration,
-    detail: blockedReason ?? (!status?.migration ? "Update Harness to migrate chats." : undefined),
+    detail: blockedReason ?? (!status?.migration ? "Update BBFF Desktop to migrate chats." : undefined),
     action: () => setMigrationOpen(true) });
   const migration = status?.migration;
   const message = migration?.state === "running" ? `Migrating chats: ${migration.imported + migration.skipped} of ${migration.total}`

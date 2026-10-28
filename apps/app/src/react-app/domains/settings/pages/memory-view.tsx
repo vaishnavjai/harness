@@ -79,7 +79,7 @@ export function MemoryView() {
   if (!isDesktopRuntime()) {
     return (
       <LayoutStack>
-        <SettingsNotice>Memory runs on your computer and is available in the Harness desktop app.</SettingsNotice>
+        <SettingsNotice>Memory runs on your computer and is available in the BBFF Desktop app.</SettingsNotice>
       </LayoutStack>
     );
   }
@@ -159,7 +159,7 @@ function DesktopMemoryView() {
             {!current.runtimeAvailable ? (
               <LayoutSectionItemContent>
                 <SettingsNotice>
-                  The memory engine isn't installed in this build. Package Harness with <code>npm run package</code>, or run{" "}
+                  The memory engine isn't installed in this build. Package BBFF Desktop with <code>npm run package</code>, or run{" "}
                   <code>node scripts/hindsight/prepare-runtime.mjs --dev</code> in a development checkout.
                 </SettingsNotice>
               </LayoutSectionItemContent>
@@ -399,7 +399,7 @@ function MemoryBrowserSection() {
             setSubmittedQuery(query.trim());
           }}
         >
-          <Input value={query} placeholder="Ask what Harness remembers" onChange={(event) => setQuery(event.target.value)} />
+          <Input value={query} placeholder="Ask what BBFF Desktop remembers" onChange={(event) => setQuery(event.target.value)} />
           <Button type="submit" variant="outline">
             <Search size={14} />
             Recall
@@ -430,7 +430,7 @@ function MemoryBrowserSection() {
           <Textarea
             value={draft}
             rows={2}
-            placeholder="Something Harness should remember, like a preference or a project fact"
+            placeholder="Something BBFF Desktop should remember, like a preference or a project fact"
             onChange={(event) => setDraft(event.target.value)}
           />
           <div>

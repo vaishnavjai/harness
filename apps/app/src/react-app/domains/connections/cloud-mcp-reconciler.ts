@@ -493,7 +493,7 @@ export function cloudMcpFailureStageLabel(input: {
   if (code === "cloud_tools_missing") return "Cloud endpoint tools are missing";
   if (code === "cloud_status_missing" || code === "cloud_registration_failed") return "Cloud tools weren’t registered";
   if (isProviderProjectionFailure(input.health?.firstFailure)) return "Current model can’t use Cloud tools";
-  if (code.includes("tool_ids") || code.includes("client_registration")) return "Harness components need updating";
+  if (code.includes("tool_ids") || code.includes("client_registration")) return "BBFF Desktop components need updating";
   if (code === "extensions_plugin_missing") return "Agent instructions are out of date";
   if (code.includes("unreachable") || code.includes("connection") || code.includes("status_missing")) return "Cloud connection unavailable";
   return "Couldn’t apply Cloud access to this workspace";
@@ -505,7 +505,7 @@ export function cloudMcpRecommendedAction(input: {
   userState?: CloudMcpUserState | null;
   health?: HarnessCloudMcpHealth | null;
 }): string {
-  if (!input.signedIn) return "Sign in to Harness Cloud.";
+  if (!input.signedIn) return "Sign in to BBFF Cloud.";
   if (!input.orgSelected) return "Choose the organization agents should use.";
   if (input.userState) return "Enable Agent access or use Repair and test when you want agents to use connected services.";
   const code = normalizeCode(input.health?.firstFailure?.code);
@@ -517,12 +517,12 @@ export function cloudMcpRecommendedAction(input: {
   if (code === "cloud_desired_missing" || code === "cloud_mcp_missing") return "Use Repair and test to apply agent access for this workspace.";
   if (code.includes("auth") || code.includes("token") || code.includes("unauthorized")) return "Use Repair and test to refresh Cloud authentication.";
   if (code.includes("membership")) return "Ask an organization admin to grant access.";
-  if (code.includes("scope")) return "Reconnect Harness Cloud with the required permissions.";
+  if (code.includes("scope")) return "Reconnect BBFF Cloud with the required permissions.";
   if (code.includes("policy") || code.includes("forbidden") || code.includes("resource")) return "Check organization policy and resource access.";
-  if (isProviderProjectionFailure(input.health?.firstFailure)) return "Choose a model that can use Harness Cloud tools.";
-  if (code.includes("tool_ids") || code.includes("client_registration")) return "Update Harness, then retry.";
-  if (code === "extensions_plugin_missing") return "Reload the agent so Harness instructions are current.";
-  if (code === "cloud_tools_missing") return "Reconnect Harness Cloud so the endpoint exposes search_capabilities and execute_capability.";
+  if (isProviderProjectionFailure(input.health?.firstFailure)) return "Choose a model that can use BBFF Cloud tools.";
+  if (code.includes("tool_ids") || code.includes("client_registration")) return "Update BBFF Desktop, then retry.";
+  if (code === "extensions_plugin_missing") return "Reload the agent so BBFF Desktop instructions are current.";
+  if (code === "cloud_tools_missing") return "Reconnect BBFF Cloud so the endpoint exposes search_capabilities and execute_capability.";
   if (code === "cloud_status_missing" || code === "cloud_registration_failed") return "Use Repair and test to register the Cloud tools.";
   return input.health?.firstFailure?.recommendedAction || "Use Repair and test, then check Advanced Settings if it still fails.";
 }

@@ -905,7 +905,7 @@ export function useDebugViewModel(options: UseDebugViewModelOptions) {
       if (!isDesktopRuntime()) return;
       const message =
         mode === "all"
-          ? "Reset ALL Harness app data? Open sessions and workspaces will be removed."
+          ? "Reset ALL BBFF Desktop app data? Open sessions and workspaces will be removed."
           : "Reset onboarding state only?";
       if (typeof window !== "undefined" && !window.confirm(message)) {
         return;
@@ -917,7 +917,7 @@ export function useDebugViewModel(options: UseDebugViewModelOptions) {
           clearHarnessLocalStorageForReset(mode);
           setResetStatus(
             mode === "all"
-              ? "Reset Harness state. Restart the app to see changes."
+              ? "Reset BBFF Desktop state. Restart the app to see changes."
               : "Reset onboarding state. Restart the app to see changes.",
           );
           pushDeveloperLog(`reset_harness_state mode=${mode}`);

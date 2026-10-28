@@ -72,7 +72,7 @@ const errorBannerClass =
  */
 export function DenSignInSurface(props: DenSignInSurfaceProps) {
   const variant: DenSignInSurfaceVariant = props.variant ?? "panel";
-  const appName = props.appName?.trim() || "Harness";
+  const appName = props.appName?.trim() || "BBFF Desktop";
 
   /* -- Panel content (reused by both variants) -- */
   const panelContent = (

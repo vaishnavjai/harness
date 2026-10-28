@@ -112,7 +112,7 @@ export async function checkOpenablePath(target, deps = {}) {
   const requested = String(target ?? "").trim();
   if (!requested) return { ok: false, reason: "invalid", error: "Path is required." };
   if (platform === "win32" && isNetworkPath(requested)) {
-    return { ok: false, reason: "invalid", error: "Network paths are not opened from Harness." };
+    return { ok: false, reason: "invalid", error: "Network paths are not opened from BBFF Desktop." };
   }
   if (!path.isAbsolute(requested)) return { ok: false, reason: "invalid", error: "Path must be absolute." };
   let resolved;
@@ -122,7 +122,7 @@ export async function checkOpenablePath(target, deps = {}) {
     return { ok: false, reason: "missing", error: `Could not find "${requested}" on disk.` };
   }
   /** @type {{ ok: false; reason: "unsafe-type"; path: string; error: string }} */
-  const refused = { ok: false, reason: "unsafe-type", path: resolved, error: "This kind of file is not opened from Harness. It can be shown in its folder instead." };
+  const refused = { ok: false, reason: "unsafe-type", path: resolved, error: "This kind of file is not opened from BBFF Desktop. It can be shown in its folder instead." };
   if (isCodeLaunchingType(requested) || isCodeLaunchingType(resolved)) return refused;
   let info;
   try {

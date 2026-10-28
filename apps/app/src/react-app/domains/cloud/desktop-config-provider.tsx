@@ -232,7 +232,7 @@ export function DesktopConfigProvider({ children }: DesktopConfigProviderProps) 
     const brandAppNameAction = actions.find((action) => action.item === "brandAppName");
     if (brandAppNameAction) {
       const appName = typeof brandAppNameAction.nextValue === "string" ? brandAppNameAction.nextValue : null;
-      document.title = appName ?? "Harness";
+      document.title = appName ?? "BBFF Desktop";
       void applyBrandAppName(appName).catch(() => null);
     }
 

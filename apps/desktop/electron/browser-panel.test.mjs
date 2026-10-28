@@ -1432,7 +1432,7 @@ test("the simplified native menu launches the external browser once with the exa
   assert.deepEqual(request, {
     point: LINK.point,
     items: [
-      { type: "item", id: "open-builtin", label: "Open in Harness" },
+      { type: "item", id: "open-builtin", label: "Open in BBFF Desktop" },
       { type: "item", id: "open-external", label: "Open in external browser" },
       { type: "separator" },
       { type: "item", id: "copy-url", label: "Copy Link Address" },

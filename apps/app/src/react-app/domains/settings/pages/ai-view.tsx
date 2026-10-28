@@ -216,19 +216,19 @@ export function AiSettingsView(props: AiSettingsViewProps) {
                   <div>
                     <div className="text-sm font-medium text-dls-text">Harness Models</div>
                     <div className="mt-0.5 text-xs text-muted-foreground">
-                      Hosted frontier models for Harness tasks without managing provider API keys.
+                      Hosted frontier models for BBFF Desktop tasks without managing provider API keys.
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-2 text-[11px] text-blue-11">
                     <span className="inline-flex items-center gap-1 rounded-full border border-blue-6 bg-blue-3 px-2 py-0.5">
-                      <CheckCircle2 className="size-3" /> Managed by Harness Cloud
+                      <CheckCircle2 className="size-3" /> Managed by BBFF Cloud
                     </span>
                     <span className="inline-flex items-center gap-1 rounded-full border border-blue-6 bg-blue-3 px-2 py-0.5">
                       <KeyRound className="size-3" /> No API key setup
                     </span>
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    Pricing is handled through Harness Cloud. You can continue using OpenCode Zen or your own providers.
+                    Pricing is handled through BBFF Cloud. You can continue using OpenCode Zen or your own providers.
                   </p>
                 </div>
               </div>

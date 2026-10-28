@@ -179,7 +179,7 @@ export function WelcomeRoute() {
           list = null;
         }
         if (!list) {
-          throw new Error("Harness server is unavailable. Start or reconnect the server before creating a workspace.");
+          throw new Error("BBFF Desktop server is unavailable. Start or reconnect the server before creating a workspace.");
         }
         const createdId =
           resolveWorkspaceListSelectedId(list) ||

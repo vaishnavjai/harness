@@ -47,10 +47,10 @@ async function getComputerUseMcpCommand() {
   if (helperExecutable) return [helperExecutable, "relay", (await computerUseHost()).socketPath];
 
   if (app.isPackaged) {
-    throw new Error("Harness Computer Use is missing from this Harness build.");
+    throw new Error("Harness Computer Use is missing from this BBFF Desktop build.");
   }
 
-  throw new Error("The Computer Use helper is unavailable. Rebuild or reinstall Harness.");
+  throw new Error("The Computer Use helper is unavailable. Rebuild or reinstall BBFF Desktop.");
 }
 
 // ---------------------------------------------------------------------------
@@ -116,7 +116,7 @@ function spawnCheckPermissions(bin) {
           screenRecording: parsed?.screenRecording === true && parsed?.protocolVersion === "harness.computer-use/1",
           supported: parsed?.supported === true,
           protocolVersion: parsed?.protocolVersion,
-          ...(parsed?.protocolVersion !== "harness.computer-use/1" ? { error: "This helper uses the previous Computer Use implementation. Rebuild or reinstall Harness, then reconnect Computer Use." } : {}),
+          ...(parsed?.protocolVersion !== "harness.computer-use/1" ? { error: "This helper uses the previous Computer Use implementation. Rebuild or reinstall BBFF Desktop, then reconnect Computer Use." } : {}),
         });
       } catch {
         resolve({ ok: false, accessibility: false, screenRecording: false, error: "Permission check returned invalid output." });
@@ -154,7 +154,7 @@ let setupProcess = null;
 async function openComputerUseSetupApp() {
   if (process.platform !== "darwin") throw new Error("Desktop Computer Use requires macOS 14 or later.");
   const bin = resolveComputerUseExecutable();
-  if (!bin) throw new Error("The Computer Use helper is unavailable. Rebuild or reinstall Harness.");
+  if (!bin) throw new Error("The Computer Use helper is unavailable. Rebuild or reinstall BBFF Desktop.");
   // Keep the responsible application consistent with --check and the MCP
   // child. LaunchServices gives the GUI its own TCC identity instead.
   if (setupProcess && setupProcess.exitCode === null && !setupProcess.killed) {

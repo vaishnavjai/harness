@@ -129,13 +129,13 @@ export function useDesktopRuntimeBoot() {
             markReady();
             return;
           }
-          setPhase("starting-engine", "Starting Harness server");
+          setPhase("starting-engine", "Starting BBFF Desktop server");
           const serverInfo = await harnessServerRestart({}).catch((error) => {
             console.warn("[desktop-boot] harnessServerRestart failed:", error);
             return null;
           });
           if (!isHarnessServerInfoLike(serverInfo) || !isHarnessServerReady(serverInfo)) {
-            setError("Harness server did not finish starting. Please restart Harness.");
+            setError("BBFF Desktop server did not finish starting. Please restart BBFF Desktop.");
             return;
           }
           publishHarnessServerInfo(serverInfo);
@@ -179,12 +179,12 @@ export function useDesktopRuntimeBoot() {
           };
 
           if (boot.ok === false) {
-            setError(boot.error || "Failed to start Harness runtime");
+            setError(boot.error || "Failed to start BBFF Desktop runtime");
             return;
           }
 
           if (!boot.skipped && !isHarnessServerReady(boot.harnessServer)) {
-            setError("Harness server did not finish starting. Please restart Harness.");
+            setError("BBFF Desktop server did not finish starting. Please restart BBFF Desktop.");
             return;
           }
 

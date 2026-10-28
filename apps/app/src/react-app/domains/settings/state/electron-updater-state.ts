@@ -438,7 +438,7 @@ export function useElectronUpdaterState(options: UseElectronUpdaterStateOptions)
         if (!isCurrentRequest()) return;
         const currentVersion = channelState?.currentVersion ?? appVersion;
         if (!currentVersion) {
-          throw new Error("Could not determine the installed Harness version.");
+          throw new Error("Could not determine the installed BBFF Desktop version.");
         }
 
         const selection = await resolveFreshStableDesktopUpdate({

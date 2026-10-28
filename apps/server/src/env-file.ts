@@ -91,7 +91,7 @@ async function resolveStoreKey(rootKey: EnvStoreRootKey | undefined): Promise<Bu
 }
 
 const SECURE_STORAGE_UNAVAILABLE =
-  "Secure storage for environment variables is unavailable. Start through Harness Desktop or set HARNESS_ENCRYPTION_KEY.";
+  "Secure storage for environment variables is unavailable. Start through BBFF Desktop or set HARNESS_ENCRYPTION_KEY.";
 
 async function readStore(
   path: string,

@@ -113,7 +113,7 @@ function genericSubmissionIssue(input?: {
     stage: input?.stage ?? "engine_delivery",
     retryable: input?.retryable ?? true,
     recommendedAction: input?.recommendedAction ?? "Retry, then open Settings → Connect if the problem continues.",
-    message: input?.message ?? "Harness could not verify connected service tools for the selected model.",
+    message: input?.message ?? "BBFF Desktop could not verify connected service tools for the selected model.",
   };
 }
 
@@ -176,8 +176,8 @@ function authResolutionIssue(input?: { timedOut?: boolean }): CloudMcpSubmission
       ? "cloud_mcp_auth_resolution_timeout"
       : "cloud_mcp_auth_resolution_failed",
     message: input?.timedOut
-      ? "Harness timed out while restoring connected service access."
-      : "Harness could not finish restoring connected service access.",
+      ? "BBFF Desktop timed out while restoring connected service access."
+      : "BBFF Desktop could not finish restoring connected service access.",
     recommendedAction: "Retry or open Settings → Connect.",
   });
 }
@@ -237,7 +237,7 @@ export function assessCloudMcpSubmissionReadiness(input: {
       issue: genericSubmissionIssue({
         code: "cloud_mcp_direct_tools_unverified",
         stage: "tool_registration",
-        message: "Harness Cloud did not prove that search_capabilities and execute_capability are available.",
+        message: "BBFF Cloud did not prove that search_capabilities and execute_capability are available.",
       }),
     };
   }
@@ -264,7 +264,7 @@ export function assessCloudMcpSubmissionReadiness(input: {
       issue: genericSubmissionIssue({
         code: "provider_tool_projection_unverified",
         stage: "provider_projection",
-        message: "Harness could not read tool capability information for the selected provider and model.",
+        message: "BBFF Desktop could not read tool capability information for the selected provider and model.",
         recommendedAction: "Retry, or check Settings → Advanced → Agent access diagnostics if the problem continues.",
       }),
     };
@@ -284,7 +284,7 @@ export function assessCloudMcpSubmissionReadiness(input: {
           ? "The selected model was not found for this provider."
           : toolCallingUnavailable
             ? "The selected model does not support tool calling."
-            : "Harness could not confirm that the selected model supports tool calling.",
+            : "BBFF Desktop could not confirm that the selected model supports tool calling.",
         recommendedAction: modelMissing
           ? "Choose a model available from this provider, or check Settings → Advanced → Agent access diagnostics."
           : "Choose a model with tool calling, or check Settings → Advanced → Agent access diagnostics.",
@@ -299,7 +299,7 @@ export function assessCloudMcpSubmissionReadiness(input: {
         code: "provider_tool_projection_unverified",
         stage: "provider_projection",
         retryable: false,
-        message: "Harness received an unsupported tool capability result for the selected provider and model.",
+        message: "BBFF Desktop received an unsupported tool capability result for the selected provider and model.",
         recommendedAction: "Choose a model with tool calling, or check Settings → Advanced → Agent access diagnostics.",
       }),
     };
@@ -327,7 +327,7 @@ export function assessCloudMcpSubmissionReadiness(input: {
 function timeoutIssue(): CloudMcpSubmissionIssue {
   return genericSubmissionIssue({
     code: "cloud_mcp_submission_timeout",
-    message: "Harness timed out while preparing connected service tools.",
+    message: "BBFF Desktop timed out while preparing connected service tools.",
   });
 }
 
@@ -353,7 +353,7 @@ function errorAssessment(error: unknown): CloudMcpSubmissionReadinessAssessment 
       ? timeoutIssue()
       : genericSubmissionIssue({
           code: "cloud_mcp_submission_check_failed",
-          message: "Harness could not check connected service tools before sending.",
+          message: "BBFF Desktop could not check connected service tools before sending.",
         }),
   };
 }

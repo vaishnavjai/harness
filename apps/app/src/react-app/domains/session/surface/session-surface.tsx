@@ -177,7 +177,7 @@ import { buildConnectorToolIdentities } from "@/react-app/domains/connections/co
 
 const EMPTY_TRANSCRIPT: UIMessage[] = [];
 const IDLE_STATUS: SessionStatus = { type: "idle" };
-const DEFAULT_COMPOSER_CONTROL_TEXT = "Help me outline the next Harness task.";
+const DEFAULT_COMPOSER_CONTROL_TEXT = "Help me outline the next BBFF Desktop task.";
 const SESSION_SURFACE_SELECTOR = "[data-session-surface-id]";
 
 function sanitizedInspectorDiagnosticText(value: string) {
@@ -665,7 +665,7 @@ export type SessionSurfaceProps = {
 };
 
 function messageToReadableText(message: UIMessage) {
-  const header = message.role === "user" ? "You" : message.role === "assistant" ? "Harness" : message.role;
+  const header = message.role === "user" ? "You" : message.role === "assistant" ? "BBFF Desktop" : message.role;
   const body = message.parts
     .flatMap((part) => {
       if (part.type === "text") return [part.text];
@@ -3076,7 +3076,7 @@ export function SessionSurface(props: SessionSurfaceProps) {
     const organizationId = settings.activeOrgId?.trim() ?? "";
     if (!token || !organizationId) {
       props.onOpenConnect();
-      throw new Error("Sign in to Harness Cloud, then try reconnecting again.");
+      throw new Error("Sign in to BBFF Cloud, then try reconnecting again.");
     }
 
     const scope: ChatMcpReconnectScope = {

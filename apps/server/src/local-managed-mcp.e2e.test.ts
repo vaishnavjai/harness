@@ -314,7 +314,7 @@ describe("Harness-managed local MCP OAuth gateway", () => {
       expect(created.status).toBe(502);
       expect(await created.json()).toMatchObject({
         code: "managed_mcp_connection_failed",
-        message: "Harness could not connect to this MCP server. Check its OAuth settings and availability, then try again.",
+        message: "BBFF Desktop could not connect to this MCP server. Check its OAuth settings and availability, then try again.",
       });
 
       const status = await fetch(
@@ -358,7 +358,7 @@ describe("Harness-managed local MCP OAuth gateway", () => {
       const server = await startServer(config);
       stops.push(() => server.stop());
       const harnessBaseUrl = `http://127.0.0.1:${server.port}`;
-      const expectedMessage = "Harness could not connect to this MCP server. Check its OAuth settings and availability, then try again.";
+      const expectedMessage = "BBFF Desktop could not connect to this MCP server. Check its OAuth settings and availability, then try again.";
 
       const registrationProvider = startHandshakeFailureProvider("oauth-client-registration");
       await createLocalManagedMcpConnection(config, {

@@ -65,7 +65,7 @@ export function AuditLogView() {
   if (!isDesktopRuntime()) {
     return (
       <LayoutStack>
-        <SettingsNotice>The audit log is kept by the Harness desktop app.</SettingsNotice>
+        <SettingsNotice>The audit log is kept by the BBFF Desktop app.</SettingsNotice>
       </LayoutStack>
     );
   }
@@ -128,7 +128,7 @@ function DesktopAuditLogView() {
           {records.isPending ? (
             <div className="h-40 animate-pulse rounded-xl bg-dls-hover" />
           ) : records.isError ? (
-            <SettingsNotice tone="error">Couldn't read the audit log. Check that Harness can open the file above.</SettingsNotice>
+            <SettingsNotice tone="error">Couldn't read the audit log. Check that BBFF Desktop can open the file above.</SettingsNotice>
           ) : visible.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               {filter ? "No records match this filter." : "Nothing recorded yet. Agent tool runs, terminal commands and file writes appear here."}

@@ -28,7 +28,7 @@ export function orgMcpConnectionToComposerEntry(connection: DenExternalMcpConnec
     name: connection.name,
     config: { type: "remote", url: connection.url },
     origin: "harness-connect",
-    marketplaceName: provider ?? "Harness Cloud",
+    marketplaceName: provider ?? "BBFF Cloud",
     orgMcpConnectionId: connection.id,
   };
 }

@@ -542,7 +542,7 @@ describe("pre-activation guard", () => {
     const { tempDir, handlers, calls, feeds } = await registerFakeUpdaterIpc({
       version: "9.9.9",
       assertActivation: () => {
-        if (activationRequired) throw new Error("Harness must be activated from your Den portal before this command is available.");
+        if (activationRequired) throw new Error("BBFF Desktop must be activated from your Den portal before this command is available.");
       },
     });
     try {

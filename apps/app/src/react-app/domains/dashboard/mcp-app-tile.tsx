@@ -427,7 +427,7 @@ function McpAppTileContent({
           if (!target) return { phase: "error", message: "This tool no longer advertises an interactive app." };
           const { endpoint, app } = target;
           attempt.endpoint = endpoint;
-          if (!app.launchId) throw new HarnessServerError(422, "missing_launch_context", "This App has no live launch context. Update Harness and run the tile again.");
+          if (!app.launchId) throw new HarnessServerError(422, "missing_launch_context", "This App has no live launch context. Update BBFF Desktop and run the tile again.");
           acquiredLaunchId = app.launchId;
           ownedLaunches.current.set(app.launchId, endpoint);
           const request = {

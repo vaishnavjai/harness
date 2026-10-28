@@ -140,7 +140,7 @@ describe("policy", () => {
     expect(reasons["C:\\Users\\me"]).toMatch(/profile/);
     expect(reasons["C:\\"]).toMatch(/drive/);
     expect(reasons["\\\\server\\share\\x"]).toMatch(/not a local drive folder/);
-    expect(reasons["C:\\Users\\me\\AppData\\Roaming\\harness\\data"]).toMatch(/Harness's own data/);
+    expect(reasons["C:\\Users\\me\\AppData\\Roaming\\harness\\data"]).toMatch(/BBFF Desktop's own data/);
     expect(reasons["C:\\gone"]).toMatch(/does not exist/);
   });
 

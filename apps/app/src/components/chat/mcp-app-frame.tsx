@@ -409,7 +409,7 @@ export function McpAppSandboxView({ origin, app, toolName, inputArguments, resul
     checkpoint("resource-resolved")
     if (!readOnly && !app.launchId) {
       fail("MCP_APP_LAUNCH_CONTEXT_MISSING", "resource-resolution", null,
-        "This App has no live launch context. Update Harness and reopen the App before using its actions.")
+        "This App has no live launch context. Update BBFF Desktop and reopen the App before using its actions.")
       return
     }
     const sandbox = harnessServerClient.mcpAppSandbox(app, window.location.origin)
@@ -418,14 +418,14 @@ export function McpAppSandboxView({ origin, app, toolName, inputArguments, resul
         "MCP_APP_SANDBOX_ORIGIN_INVALID",
         "sandbox-proxy",
         null,
-        "The sandbox resolved to the same origin as the Harness host.",
+        "The sandbox resolved to the same origin as the BBFF Desktop host.",
         sandbox.expectedOrigin,
       )
       return
     }
     const bridge = new AppBridge(
       null,
-      { name: "Harness", version: "1.0.0" },
+      { name: "BBFF Desktop", version: "1.0.0" },
       readOnly ? {} : { serverTools: {}, openLinks: {} },
       {
         hostContext: {

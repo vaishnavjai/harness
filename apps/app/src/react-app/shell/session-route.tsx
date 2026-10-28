@@ -328,7 +328,7 @@ function describeTaskCreateError(error: unknown) {
     lower.includes("internal_error") ||
     lower.includes("unexpected server error")
   ) {
-    return "OpenCode is unavailable for this workspace. Retry once it restarts, or restart Harness if the problem continues.";
+    return "OpenCode is unavailable for this workspace. Retry once it restarts, or restart BBFF Desktop if the problem continues.";
   }
   return message;
 }
@@ -2192,7 +2192,7 @@ export function SessionRoute() {
     setRenameWorkspaceBusy(true);
     try {
       if (!client) {
-        toast.error("Harness server is unavailable. Reconnect the server before renaming workspaces.");
+        toast.error("BBFF Desktop server is unavailable. Reconnect the server before renaming workspaces.");
         return;
       }
       await client.updateWorkspaceDisplayName(renameWorkspaceId, trimmed);
@@ -2233,7 +2233,7 @@ export function SessionRoute() {
         downloadWorkspaceJson(workspaceExportFilename(workspace), payload);
         return;
       }
-      throw new Error("Harness server is unavailable. Reconnect the server before exporting workspace config.");
+      throw new Error("BBFF Desktop server is unavailable. Reconnect the server before exporting workspace config.");
     },
     [endpointForWorkspace, workspaces],
   );
@@ -3263,7 +3263,7 @@ export function SessionRoute() {
           .catch(() => null);
       }
       if (!list) {
-        throw new Error("Harness server is unavailable. Start or reconnect the server before creating a workspace.");
+        throw new Error("BBFF Desktop server is unavailable. Start or reconnect the server before creating a workspace.");
       }
       const createdId = resolveWorkspaceListSelectedId(list) || list.workspaces[list.workspaces.length - 1]?.id || "";
       let targetWorkspaceId = createdId;

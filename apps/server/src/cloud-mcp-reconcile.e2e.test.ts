@@ -828,7 +828,7 @@ describe("harness-cloud MCP strict reconcile", () => {
 
     const body = await responseRecord(await reconcile(harness.base, "ws_1", { provider: "anthropic", model: "claude" }));
     expect(firstFailure(body).code).toBe("provider_tool_projection_missing");
-    expect(firstFailure(body).recommendedAction).toBe("Choose a model that can use Harness Cloud tools");
+    expect(firstFailure(body).recommendedAction).toBe("Choose a model that can use BBFF Cloud tools");
     expect(requireRecord(requireRecord(body.tools, "tools").providerProjection, "projection")).toMatchObject({
       source: "provider_capability",
       modelExists: true,
@@ -873,14 +873,14 @@ describe("harness-cloud MCP strict reconcile", () => {
     expect(requireArray(requireRecord(body.pluginCanaries, "pluginCanaries").missing, "missing")).toContain("harness_query");
   });
 
-  test("old engines without tool.ids return Update Harness guidance", async () => {
+  test("old engines without tool.ids return Update BBFF Desktop guidance", async () => {
     const root = await createRoot();
     const mock = startMockOpencode({ unsupportedToolIds: true });
     const harness = await startHarness([workspace("ws_1", root, `http://127.0.0.1:${mock.server.port}`)]);
 
     const body = await responseRecord(await reconcile(harness.base));
     expect(firstFailure(body).code).toBe("opencode_tool_ids_unsupported");
-    expect(firstFailure(body).recommendedAction).toBe("Update Harness");
+    expect(firstFailure(body).recommendedAction).toBe("Update BBFF Desktop");
   });
 
   test("health detects project tool denies while generic MCP add remains best-effort", async () => {
@@ -990,7 +990,7 @@ describe("harness-cloud MCP engine refresh", () => {
     // A transport/cert failure must never be classified as an expired token:
     // "Reconnect Harness Cloud" cannot repair a broken TLS path.
     expect(failure.code).toBe("opencode_mcp_sync_failed");
-    expect(failure.recommendedAction).toBe("Retry reconcile or reconnect Harness Cloud");
+    expect(failure.recommendedAction).toBe("Retry reconcile or reconnect BBFF Cloud");
   });
 
   test("token-expired engine errors keep their token classification", async () => {

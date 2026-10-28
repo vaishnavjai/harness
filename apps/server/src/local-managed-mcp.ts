@@ -163,7 +163,7 @@ const VAULT_RECOVERY_REASON = "secure_storage_changed";
 const VAULT_RECOVERED_LAST_ERROR =
   "Secure storage on this device changed, so saved sign-ins were cleared. Reconnect to restore this connection.";
 const MANAGED_MCP_CONNECTION_FAILED_MESSAGE =
-  "Harness could not connect to this MCP server. Check its OAuth settings and availability, then try again.";
+  "BBFF Desktop could not connect to this MCP server. Check its OAuth settings and availability, then try again.";
 const EXTERNAL_HANDSHAKE_REQUEST_PHASES = new Set<EnterpriseMcpRequestPhase>([
   "oauth-client-registration",
   "mcp-discovery",
@@ -186,7 +186,7 @@ function secureVaultStorageUnavailable(): ApiError {
   return new ApiError(
     503,
     "managed_mcp_secure_storage_unavailable",
-    "Secure storage for Harness-managed MCP credentials is unavailable. Start through Harness Desktop or set HARNESS_ENCRYPTION_KEY.",
+    "Secure storage for BBFF Desktop-managed MCP credentials is unavailable. Start through BBFF Desktop or set HARNESS_ENCRYPTION_KEY.",
   );
 }
 
@@ -784,7 +784,7 @@ export async function createLocalManagedMcpConnection(config: ServerConfig, inpu
   } catch (error) {
     if (!(error instanceof LocalManagedMcpPrivateUrlError)) throw error;
     const message = error.message.includes("managed MCP egress requires HTTPS")
-      ? `Harness-managed sign-in requires an HTTPS server URL. ${error.message}`
+      ? `BBFF Desktop-managed sign-in requires an HTTPS server URL. ${error.message}`
       : error.message;
     throw new ApiError(400, "managed_mcp_url_not_allowed", message);
   }
@@ -1294,7 +1294,7 @@ export async function handleLocalManagedMcpGateway(
       throw new McpError(
         ErrorCode.InternalError,
         reconnect
-          ? "This MCP connection needs to be reconnected in Harness."
+          ? "This MCP connection needs to be reconnected in BBFF Desktop."
           : "This MCP tool catalog could not be loaded. Retry the request.",
       );
     }
@@ -1314,7 +1314,7 @@ export async function handleLocalManagedMcpGateway(
       throw new McpError(
         ErrorCode.InternalError,
         reconnect
-          ? "This MCP tool could not run. Reconnect it in Harness and retry."
+          ? "This MCP tool could not run. Reconnect it in BBFF Desktop and retry."
           : "This MCP tool could not run. Review the tool input or provider response and retry.",
       );
     }

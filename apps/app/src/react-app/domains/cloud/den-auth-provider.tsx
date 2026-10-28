@@ -317,7 +317,7 @@ export function DenAuthProvider({ children }: DenAuthProviderProps) {
       setError(
         nextError instanceof Error
           ? nextError.message
-          : "Failed to restore Harness Cloud session.",
+          : "Failed to restore BBFF Cloud session.",
       );
       updateStatus(failureStatus);
     }

@@ -171,7 +171,7 @@ async function cloudUploadEndpoint(config: ServerConfig, suffix: string, depende
       ? headers.authorization
       : "";
   if (!endpoint || !authorization) {
-    throw new ApiError(409, "cloud_not_connected", "Harness Cloud must be connected before uploading files.");
+    throw new ApiError(409, "cloud_not_connected", "BBFF Cloud must be connected before uploading files.");
   }
   let url: URL;
   try {
@@ -236,7 +236,7 @@ async function postDirectUpload(
   const payload: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     const message = isRecord(payload) && typeof payload.message === "string" ? payload.message : `HTTP ${response.status}`;
-    throw new ApiError(response.status || 502, "cloud_upload_failed", `Harness Cloud could not upload the file: ${message}`, {
+    throw new ApiError(response.status || 502, "cloud_upload_failed", `BBFF Cloud could not upload the file: ${message}`, {
       upstreamCode: isRecord(payload) && typeof payload.error === "string" ? payload.error : undefined,
     });
   }

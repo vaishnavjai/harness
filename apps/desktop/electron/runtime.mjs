@@ -518,13 +518,13 @@ export function resetRuntimeStatesAfterFailedServerStart(harnessServerStateRef, 
 
 function assertHarnessServerReady(snapshot) {
   if (!snapshot?.running) {
-    throw new Error("Harness server did not stay running after startup.");
+    throw new Error("BBFF Desktop server did not stay running after startup.");
   }
   if (!snapshot.baseUrl) {
-    throw new Error("Harness server did not report a base URL after startup.");
+    throw new Error("BBFF Desktop server did not report a base URL after startup.");
   }
   if (!snapshot.ownerToken && !snapshot.clientToken) {
-    throw new Error("Harness server did not report an access token after startup.");
+    throw new Error("BBFF Desktop server did not report an access token after startup.");
   }
   return snapshot;
 }
@@ -2290,7 +2290,7 @@ export function createRuntimeManager({
         status: -1,
         stdout: "",
         stderr:
-          "Guided install is not supported on Windows yet. Install the Harness-pinned OpenCode version manually, then restart Harness.",
+          "Guided install is not supported on Windows yet. Install the BBFF Desktop-pinned OpenCode version manually, then restart BBFF Desktop.",
       };
     }
 

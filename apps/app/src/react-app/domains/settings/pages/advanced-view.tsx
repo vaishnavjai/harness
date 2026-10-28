@@ -124,12 +124,12 @@ export function AdvancedView(props: AdvancedViewProps) {
     ? ["Chat and task creation can use the OpenCode engine for this workspace."]
     : [
         "Chat and task creation may fail until OpenCode restarts.",
-        "Harness server config sources below can still be inspected.",
+        "BBFF Desktop server config sources below can still be inspected.",
       ];
 
   const harnessDetailLines = props.harnessServerStatus === "connected"
     ? ["Runtime DB, workspace config, and migration diagnostics are available."]
-    : ["Runtime config diagnostics need the Harness server connection."];
+    : ["Runtime config diagnostics need the BBFF Desktop server connection."];
 
   const submitDebugDeepLink = async () => {
     const rawUrl = debugDeepLinkInput.trim();

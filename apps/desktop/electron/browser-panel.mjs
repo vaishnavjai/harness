@@ -490,7 +490,7 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink, che
     try {
       if (request.source === "link") {
         request.items = [
-          { type: "item", id: "open-builtin", label: "Open in Harness" },
+          { type: "item", id: "open-builtin", label: "Open in BBFF Desktop" },
           { type: "item", id: "open-external", label: "Open in external browser" },
           { type: "separator" },
           { type: "item", id: "copy-url", label: "Copy Link Address" },
@@ -735,9 +735,9 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink, che
     // Check synchronously before creating a WebContentsView, including pending
     // opens, popups, transcript links and the tab-strip button.
     if (browserTabs.size >= MAX_BROWSER_TABS) {
-      throw new BrowserTaskError("tab_limit", `Harness has ${MAX_BROWSER_TABS} browser tabs open. Close an unused browser tab in any conversation, then try again.`);
+      throw new BrowserTaskError("tab_limit", `BBFF Desktop has ${MAX_BROWSER_TABS} browser tabs open. Close an unused browser tab in any conversation, then try again.`);
     }
-    if (!restoreTabId && registry.size() >= 100) throw new Error("Harness has 100 saved browser tabs. Close an unused tab, then try again.");
+    if (!restoreTabId && registry.size() >= 100) throw new Error("BBFF Desktop has 100 saved browser tabs. Close an unused tab, then try again.");
     installBrowserSessionHooks();
     ensureWebMcpFramePolicy();
     const tabId = restoreTabId ?? createBrowserTabId();

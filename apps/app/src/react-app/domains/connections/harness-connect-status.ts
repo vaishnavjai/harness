@@ -74,7 +74,7 @@ export function resolveHarnessConnectStatus(
     return {
       state: "ready",
       label: "Ready",
-      description: "Signed in to Harness Cloud. Connected service tools will be checked when a workspace is active.",
+      description: "Signed in to BBFF Cloud. Connected service tools will be checked when a workspace is active.",
     };
   }
 

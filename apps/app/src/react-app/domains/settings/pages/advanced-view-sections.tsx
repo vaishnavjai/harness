@@ -403,13 +403,13 @@ export function AdvancedCloudMcpDiagnosticsSection(props: AdvancedCloudMcpDiagno
       <LayoutSectionHeader>
         <LayoutSectionTitle>Agent access diagnostics</LayoutSectionTitle>
         <LayoutSectionDescription>
-          Technical details for Harness Cloud MCP delivery. Tokens and Authorization headers are redacted before display or copy.
+          Technical details for BBFF Cloud MCP delivery. Tokens and Authorization headers are redacted before display or copy.
         </LayoutSectionDescription>
       </LayoutSectionHeader>
 
       <LayoutSectionItem>
         <LayoutSectionItemHeader>
-          <LayoutSectionItemTitle>Harness Cloud MCP health</LayoutSectionItemTitle>
+          <LayoutSectionItemTitle>BBFF Cloud MCP health</LayoutSectionItemTitle>
           <LayoutSectionItemDescription>
             Use this when support needs exact runtime state. The main Connect card stays user-facing.
           </LayoutSectionItemDescription>
@@ -461,7 +461,7 @@ export function AdvancedCloudMcpDiagnosticsSection(props: AdvancedCloudMcpDiagno
               <DiagnosticRow label="Safe capabilities" value={`schema v${props.cloudMcpHealth.schemaVersion}; connect catalog ${props.cloudMcpHealth.connectCatalogEnabled ? "enabled" : "disabled"}`} />
               {compatibility ? (
                 <>
-                  <DiagnosticRow label="Harness versions" value={`server ${formatMaybe(compatibility.harness.serverVersion)}; app ${formatMetadataRecord(compatibility.harness.app)}`} />
+                  <DiagnosticRow label="BBFF Desktop versions" value={`server ${formatMaybe(compatibility.harness.serverVersion)}; app ${formatMetadataRecord(compatibility.harness.app)}`} />
                   <DiagnosticRow label="OpenCode compatibility" value={`expected ${formatMaybe(compatibility.opencode.expectedVersion)}; actual ${formatMaybe(compatibility.opencode.actualVersion)}; probe ${compatibility.opencode.probe}`} />
                   <DiagnosticRow label="Feature probes" value={formatSupportedFeatures(compatibility.supportedFeatures)} />
                   <DiagnosticRow label="Experimental tool IDs" value={formatMcpToolExposure(compatibility.experimentalToolIds)} />
@@ -601,7 +601,7 @@ export function AdvancedRuntimeConfigSourcesSection(props: AdvancedRuntimeConfig
       <LayoutSectionHeader>
         <LayoutSectionTitle>OpenCode config sources</LayoutSectionTitle>
         <LayoutSectionDescription>
-          Inspect what Harness controls at runtime versus what belongs to your workspace config. This works through the Harness server and does not require the OpenCode engine to be healthy.
+          Inspect what BBFF Desktop controls at runtime versus what belongs to your workspace config. This works through the BBFF Desktop server and does not require the OpenCode engine to be healthy.
         </LayoutSectionDescription>
       </LayoutSectionHeader>
 
@@ -609,7 +609,7 @@ export function AdvancedRuntimeConfigSourcesSection(props: AdvancedRuntimeConfig
         <LayoutSectionItemHeader>
           <LayoutSectionItemTitle>Config source snapshot</LayoutSectionItemTitle>
           <LayoutSectionItemDescription>
-            Shows the Harness runtime database, the injected runtime config, and the workspace-owned OpenCode config files.
+            Shows the BBFF Desktop runtime database, the injected runtime config, and the workspace-owned OpenCode config files.
           </LayoutSectionItemDescription>
           <LayoutSectionItemHeaderActions>
             <Button
@@ -628,9 +628,9 @@ export function AdvancedRuntimeConfigSourcesSection(props: AdvancedRuntimeConfig
         {props.configStatus ? (
           <div className="space-y-3 rounded-xl border border-gray-6 bg-gray-1/60 p-3 text-xs text-gray-10">
             <div className="space-y-2 rounded-xl border border-blue-6/50 bg-blue-2/40 p-3">
-              <div className="font-medium text-gray-12">Desired Harness runtime config</div>
+              <div className="font-medium text-gray-12">Desired BBFF Desktop runtime config</div>
               <div className="text-[11px] text-gray-9">
-                This is the Harness-built config object requested for the runtime database and injected safely by the server. Sensitive headers are redacted here.
+                This is the BBFF Desktop-built config object requested for the runtime database and injected safely by the server. Sensitive headers are redacted here.
               </div>
               <RuntimeConfigSummary config={effectiveRuntimeConfig ?? {}} />
               <details className="rounded-lg bg-gray-3 p-2">
@@ -645,7 +645,7 @@ export function AdvancedRuntimeConfigSourcesSection(props: AdvancedRuntimeConfig
                 <div>
                   <div className="font-medium text-gray-12">OpenCode source breakdown</div>
                   <div className="text-[11px] text-gray-9">
-                    OpenCode also reads its own project and global config files. Harness injects the runtime config separately; for Harness-managed keys, the injected config is the source to inspect.
+                    OpenCode also reads its own project and global config files. BBFF Desktop injects the runtime config separately; for BBFF Desktop-managed keys, the injected config is the source to inspect.
                   </div>
                 </div>
                 <RuntimeConfigSourceBlock
@@ -665,14 +665,14 @@ export function AdvancedRuntimeConfigSourcesSection(props: AdvancedRuntimeConfig
                   config={props.configStatus.sources.globalOpencode.config}
                 />
                 <RuntimeConfigSourceBlock
-                  title="Harness runtime DB"
-                  description="Harness-managed runtime values stored outside workspace files."
+                  title="BBFF Desktop runtime DB"
+                  description="BBFF Desktop-managed runtime values stored outside workspace files."
                   keys={props.configStatus.sources.runtimeDatabase.keys}
                   config={props.configStatus.sources.runtimeDatabase.config}
                 />
                 <RuntimeConfigSourceBlock
-                  title="Harness injected config"
-                  description="The object Harness injects into OpenCode at runtime."
+                  title="BBFF Desktop injected config"
+                  description="The object BBFF Desktop injects into OpenCode at runtime."
                   keys={props.configStatus.sources.injected.keys}
                   config={props.configStatus.sources.injected.config}
                 />
@@ -753,7 +753,7 @@ export function AdvancedWorkspaceRunModeSection() {
         <LayoutSectionItemHeader>
           <LayoutSectionItemTitle>Show workspace run mode</LayoutSectionItemTitle>
           <LayoutSectionItemDescription>
-            Choose when Harness asks before acting, using the icon beside attachments. Off by default. Available with the standard desktop engine.
+            Choose when BBFF Desktop asks before acting, using the icon beside attachments. Off by default. Available with the standard desktop engine.
           </LayoutSectionItemDescription>
           <LayoutSectionItemHeaderActions>
             <Switch

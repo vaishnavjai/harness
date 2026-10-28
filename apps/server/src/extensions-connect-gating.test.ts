@@ -239,7 +239,7 @@ describe("Cloud-only Google Workspace extension retirement", () => {
           const response = await callLegacyAction(base, action);
           expect(response.status).toBe(200);
           const body = await readSchema(response, gatedCallSchema);
-          expect(body.nextAction.recommendedAction).toBe("Connect Harness Cloud");
+          expect(body.nextAction.recommendedAction).toBe("Connect BBFF Cloud");
           expect(body.message).toContain("local credentials cannot be used");
           expect(body).not.toHaveProperty("connected");
           expect(body).not.toHaveProperty("result");
@@ -280,7 +280,7 @@ describe("Cloud-only Google Workspace extension retirement", () => {
       new EnvService({ path: join(root, "env.json") }),
       { extensionId: "google-workspace", action: "calendar_list_events", args: {} },
     ));
-    expect(result.nextAction).toEqual({ recommendedAction: "Open Settings > Library > Connections to check your Cloud connections, or Settings > Debug to diagnose Harness Cloud agent access for this workspace." });
+    expect(result.nextAction).toEqual({ recommendedAction: "Open Settings > Library > Connections to check your Cloud connections, or Settings > Debug to diagnose BBFF Cloud agent access for this workspace." });
     expect(result).not.toHaveProperty("connected");
     expect(externalRequests).toEqual([]);
   });

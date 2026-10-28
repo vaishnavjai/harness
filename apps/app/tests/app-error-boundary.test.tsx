@@ -38,7 +38,7 @@ test("a captured error renders the recovery screen with the details collapsed", 
   error.stack = "Error: render exploded\n    at sessionRoute (session-route.tsx:1797)";
   const html = renderFallback(error);
 
-  expect(html).toContain("Harness hit an unexpected error");
+  expect(html).toContain("BBFF Desktop hit an unexpected error");
   expect(html).toContain("Reload");
   expect(html).toContain('aria-expanded="false"');
   expect(html).toContain("Technical details");
@@ -60,7 +60,7 @@ test("the copy payload carries message, stack, app version and distribution flav
   const report = buildCrashReport(describeCrash(error), context);
 
   expect(report.split("\n\n")).toEqual([
-    "Harness 0.18.44 (desktop, enterprise)",
+    "BBFF Desktop 0.18.44 (desktop, enterprise)",
     "Local context is missing",
     error.stack,
   ]);
@@ -68,7 +68,7 @@ test("the copy payload carries message, stack, app version and distribution flav
 
 test("the copy payload omits an empty stack", () => {
   expect(buildCrashReport({ message: "plain", stack: "" }, context)).toBe(
-    "Harness 0.18.44 (desktop, enterprise)\n\nplain",
+    "BBFF Desktop 0.18.44 (desktop, enterprise)\n\nplain",
   );
 });
 
@@ -310,7 +310,7 @@ test.each(["ready", "error"])("pending startup remains actionable and settles to
         </StrictMode>,
       );
     });
-    expect(container.textContent).toContain("Starting Harness");
+    expect(container.textContent).toContain("Starting BBFF Desktop");
     expect(mounted).toBe(0);
     const retry = container.querySelector("button");
     expect(retry?.textContent).toBe("Reload");
@@ -321,12 +321,12 @@ test.each(["ready", "error"])("pending startup remains actionable and settles to
       if (outcome === "ready") startup.resolve(<Session />);
       else startup.reject(new Error("bootstrap IPC failed"));
     });
-    expect(container.textContent).not.toContain("Starting Harness");
+    expect(container.textContent).not.toContain("Starting BBFF Desktop");
     if (outcome === "ready") {
       expect(container.textContent).toBe("restored thread");
       expect(mounted).toBeGreaterThan(0);
     } else {
-      expect(container.textContent).toContain("Harness hit an unexpected error");
+      expect(container.textContent).toContain("BBFF Desktop hit an unexpected error");
       expect(container.textContent).toContain("Reload");
       expect(container.textContent).not.toContain("bootstrap IPC failed");
       expect(mounted).toBe(0);

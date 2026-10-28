@@ -137,7 +137,7 @@ function EnterpriseActivationPage() {
         setAuthError("We couldn't open your browser automatically. Try again, or paste the sign-in link from your browser into the address field.");
         return;
       }
-      setStatusMessage("Finish signing in in your browser, then return to Harness.");
+      setStatusMessage("Finish signing in in your browser, then return to BBFF Desktop.");
     } catch (error) {
       setStatusMessage(null);
       setServerError(
