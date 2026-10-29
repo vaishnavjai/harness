@@ -67,6 +67,17 @@ export function resolveAppIdentifier({
   return `${devAppIdentifier}.${profileName}`;
 }
 
+/**
+ * @param {{
+ *   storageIdentifierOverride?: string | undefined,
+ *   appRootPath?: string | undefined,
+ *   baseStorageIdentifier?: string | undefined,
+ *   devStorageIdentifier?: string | undefined,
+ *   devProfile?: string | undefined,
+ *   isDevMode?: boolean | undefined,
+ *   isPackaged?: boolean | undefined,
+ * }} options
+ */
 export function resolveStorageIdentifier({
   storageIdentifierOverride,
   appRootPath,
@@ -89,6 +100,15 @@ export function resolveStorageIdentifier({
   return `${devStorageIdentifier}.${profileName}`;
 }
 
+/**
+ * @param {{
+ *   appDataPath?: string | undefined,
+ *   storageIdentifier?: string | undefined,
+ *   appIdentifier?: string | undefined,
+ *   distribution?: { storageIdentifier?: string, appIdentifier?: string } | undefined,
+ *   userDataOverride?: string | undefined,
+ * }} options
+ */
 export function resolveUserDataPath({
   appDataPath,
   storageIdentifier,
