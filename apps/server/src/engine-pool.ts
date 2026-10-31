@@ -409,6 +409,8 @@ export async function computeEngineConfigFingerprint(template: EngineSpawnTempla
     .update(template.bin?.trim() ?? "")
     .update("\u0000")
     .update(template.env.OPENCODE_MODELS_URL ?? "")
+    .update("\u0000")
+    .update(template.env.HARNESS_GATEWAY_BASE_URL ?? process.env.HARNESS_GATEWAY_BASE_URL ?? "")
     .digest("hex");
 }
 

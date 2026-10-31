@@ -14,6 +14,8 @@ export type RuntimeOpencodeConfig = {
     external_directory?: Record<string, unknown>;
   };
   provider?: Record<string, unknown>;
+  model?: string;
+  small_model?: string;
 };
 
 export const ENGINE_GLOBAL_RUNTIME_CONFIG_ID = "__harness_engine_global__";
@@ -36,6 +38,8 @@ function normalizeRuntimeOpencodeConfig(value: unknown): RuntimeOpencodeConfig {
   const permission = isRecord(value.permission) ? value.permission : undefined;
   const externalDirectory = permission && isRecord(permission.external_directory) ? permission.external_directory : undefined;
   const provider = isRecord(value.provider) ? value.provider : undefined;
+  const model = typeof value.model === "string" ? value.model : undefined;
+  const smallModel = typeof value.small_model === "string" ? value.small_model : undefined;
   return {
     ...(defaultAgent ? { default_agent: defaultAgent } : {}),
     ...(plugin ? { plugin } : {}),
@@ -43,6 +47,8 @@ function normalizeRuntimeOpencodeConfig(value: unknown): RuntimeOpencodeConfig {
     ...(mcp ? { mcp } : {}),
     ...(externalDirectory ? { permission: { external_directory: externalDirectory } } : {}),
     ...(provider ? { provider } : {}),
+    ...(model ? { model } : {}),
+    ...(smallModel ? { small_model: smallModel } : {}),
   };
 }
 

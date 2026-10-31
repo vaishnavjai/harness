@@ -49,8 +49,31 @@ import {
 } from "./runtime-opencode-config-store.js";
 import { CONNECT_MCP_SERVER_NAME_PREFIX } from "./connect-mcp-server-catalog.js";
 import { HARNESS_AGENT_PROMPT } from "./harness-agent-prompt.js";
+import { BBFF_PROVIDER_ID } from "./gateway-session.js";
 
 const HOSTED_ZEN_PROVIDER_ID = "opencode";
+
+export function parseGatewayBaseUrl(urlStr: string | undefined): string | null {
+  if (typeof urlStr !== "string") return null;
+  const trimmed = urlStr.trim();
+  if (!trimmed) return null;
+  try {
+    const url = new URL(trimmed);
+    if (url.protocol === "https:") {
+      // https allowed
+    } else if (url.protocol === "http:") {
+      const hostname = url.hostname.replace(/^\[|\]$/g, "");
+      if (hostname !== "127.0.0.1" && hostname !== "localhost" && hostname !== "::1") {
+        return null;
+      }
+    } else {
+      return null;
+    }
+    return trimmed.replace(/\/+$/, "");
+  } catch {
+    return null;
+  }
+}
 
 export async function buildHarnessRuntimeConfigObject(
   config?: ServerConfig,
@@ -67,12 +90,41 @@ export async function buildHarnessRuntimeConfigObject(
 export function buildHarnessRuntimeConfigObjectFromSnapshot(
   runtimeConfig: RuntimeOpencodeConfig,
 ): Record<string, unknown> {
+  const gatewayBaseUrl = parseGatewayBaseUrl(process.env.HARNESS_GATEWAY_BASE_URL);
   // OpenCode Zen is a hosted model service nobody configured; model traffic
   // goes only to providers the person set up themselves.
-  const disabledProviders = [...new Set([...runtimeDisabledProviderList(runtimeConfig), HOSTED_ZEN_PROVIDER_ID])];
+  let disabledProviders = [...new Set([...runtimeDisabledProviderList(runtimeConfig), HOSTED_ZEN_PROVIDER_ID])];
+  if (gatewayBaseUrl) {
+    disabledProviders = disabledProviders.filter((id) => id !== BBFF_PROVIDER_ID);
+  }
   const permissions = legacyExecutionPermissions(undefined);
   const engineConfig = runtimeConfig;
   const provider = materializeLegacyFastProviders(runtimeProviderMap(runtimeConfig));
+  if (gatewayBaseUrl) {
+    const existing = isRecord(provider[BBFF_PROVIDER_ID]) ? (provider[BBFF_PROVIDER_ID] as Record<string, unknown>) : {};
+    const existingOptions = isRecord(existing.options) ? (existing.options as Record<string, unknown>) : {};
+    provider[BBFF_PROVIDER_ID] = {
+      ...existing,
+      npm: "@ai-sdk/openai-compatible",
+      name: "BBFF",
+      options: {
+        ...existingOptions,
+        baseURL: gatewayBaseUrl,
+      },
+      models: {
+        "google/gemini-3.8-flash": {
+          name: "Gemini 3.8 Flash",
+          limit: { context: 1048576, output: 16384 },
+          tool_call: true,
+        },
+        "google/gemini-4-argon": {
+          name: "Gemini 4 Argon",
+          limit: { context: 1048576, output: 16384 },
+          tool_call: true,
+        },
+      },
+    };
+  }
   const riskConfigPermissions = buildRiskConfigPermissions();
 
   const mergedTopLevelBash = {
@@ -156,6 +208,16 @@ export function buildHarnessRuntimeConfigObjectFromSnapshot(
     mcp: Object.fromEntries(Object.entries(runtimeMcpMap(runtimeConfig))
       .filter(([name]) => !name.startsWith(CONNECT_MCP_SERVER_NAME_PREFIX))),
     ...(Object.keys(provider).length ? { provider } : {}),
+    ...(gatewayBaseUrl
+      ? {
+          model: typeof (runtimeConfig as Record<string, unknown>).model === "string"
+            ? ((runtimeConfig as Record<string, unknown>).model as string)
+            : "bbff/google/gemini-3.8-flash",
+          small_model: typeof (runtimeConfig as Record<string, unknown>).small_model === "string"
+            ? ((runtimeConfig as Record<string, unknown>).small_model as string)
+            : "bbff/google/gemini-3.8-flash",
+        }
+      : {}),
   };
 }
 

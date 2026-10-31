@@ -237,6 +237,7 @@ export async function startEmbeddedServer(options: EmbeddedServerOptions): Promi
       ...(process.env.HARNESS_DEV_MODE ? { HARNESS_DEV_MODE: process.env.HARNESS_DEV_MODE } : {}),
       ...agentSandbox?.env,
       ...(process.env.HARNESS_UI_CONTROL_DISCOVERY ? { HARNESS_UI_CONTROL_DISCOVERY: process.env.HARNESS_UI_CONTROL_DISCOVERY } : {}),
+      ...(process.env.HARNESS_GATEWAY_BASE_URL ? { HARNESS_GATEWAY_BASE_URL: process.env.HARNESS_GATEWAY_BASE_URL } : {}),
       HARNESS_SERVER_URL: serverUrl,
       HARNESS_SERVER_TOKEN: config.token,
       OPENCODE_CONFIG: runtimeConfigPath,
