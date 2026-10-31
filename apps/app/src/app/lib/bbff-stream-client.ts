@@ -1,0 +1,164 @@
+import { createNdjsonStreamParser } from "./ndjson-stream-parser";
+
+export type BbffStreamErrorKind =
+  | "unauthorized"
+  | "rate_limited"
+  | "too_large"
+  | "server"
+  | "network";
+
+export type StreamBbffChatArgs = {
+  endpoint: string;                       // full URL
+  getToken: () => Promise<string | null>; // called once per request
+  message: string;
+  sessionId: string;
+  signal?: AbortSignal;
+  fetchImpl?: typeof fetch;               // default globalThis.fetch
+  onItem: (content: string) => void;
+  onDone: () => void;
+  onError: (kind: BbffStreamErrorKind, status?: number) => void;
+};
+
+function isAbortError(err: unknown): boolean {
+  if (err instanceof Error) {
+    if (err.name === "AbortError" || err.message.toLowerCase().includes("abort")) {
+      return true;
+    }
+  }
+  if (typeof DOMException !== "undefined" && err instanceof DOMException) {
+    return err.name === "AbortError";
+  }
+  return false;
+}
+
+export async function streamBbffChat(args: StreamBbffChatArgs): Promise<void> {
+  if (args.signal?.aborted) {
+    return;
+  }
+
+  const token = await args.getToken();
+  if (token === null) {
+    args.onError("unauthorized");
+    return;
+  }
+
+  if (args.signal?.aborted) {
+    return;
+  }
+
+  const fetcher = args.fetchImpl ?? globalThis.fetch;
+  let response: Response;
+
+  try {
+    response = await fetcher(args.endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        message: args.message,
+        sessionId: args.sessionId,
+      }),
+      signal: args.signal,
+    });
+  } catch (err) {
+    if (args.signal?.aborted || isAbortError(err)) {
+      return;
+    }
+    args.onError("network");
+    return;
+  }
+
+  if (args.signal?.aborted) {
+    return;
+  }
+
+  if (!response.ok) {
+    let kind: BbffStreamErrorKind = "server";
+    if (response.status === 401 || response.status === 403) {
+      kind = "unauthorized";
+    } else if (response.status === 413) {
+      kind = "too_large";
+    } else if (response.status === 429) {
+      kind = "rate_limited";
+    }
+    args.onError(kind, response.status);
+    return;
+  }
+
+  if (!response.body) {
+    args.onError("server", response.status);
+    return;
+  }
+
+  let doneCalled = false;
+  const parser = createNdjsonStreamParser({
+    onItem: (content) => {
+      args.onItem(content);
+    },
+    onDone: () => {
+      if (!doneCalled) {
+        doneCalled = true;
+        args.onDone();
+      }
+    },
+  });
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+
+  const onAbort = () => {
+    void reader.cancel().catch(() => undefined);
+  };
+
+  if (args.signal) {
+    if (args.signal.aborted) {
+      void reader.cancel().catch(() => undefined);
+      return;
+    }
+    args.signal.addEventListener("abort", onAbort, { once: true });
+  }
+
+  try {
+    while (true) {
+      if (args.signal?.aborted) {
+        await reader.cancel().catch(() => undefined);
+        return;
+      }
+
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+
+      if (value) {
+        parser.push(decoder.decode(value, { stream: true }));
+      }
+    }
+
+    if (args.signal?.aborted) {
+      await reader.cancel().catch(() => undefined);
+      return;
+    }
+
+    parser.push(decoder.decode());
+    parser.end();
+
+    if (!doneCalled && !args.signal?.aborted) {
+      doneCalled = true;
+      args.onDone();
+    }
+  } catch (err) {
+    if (args.signal?.aborted || isAbortError(err)) {
+      await reader.cancel().catch(() => undefined);
+      return;
+    }
+    args.onError("network");
+  } finally {
+    if (args.signal) {
+      args.signal.removeEventListener("abort", onAbort);
+    }
+    reader.releaseLock?.();
+  }
+}

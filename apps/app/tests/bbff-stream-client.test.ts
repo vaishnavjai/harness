@@ -1,0 +1,316 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  type BbffStreamErrorKind,
+  streamBbffChat,
+} from "../src/app/lib/bbff-stream-client";
+
+function createMockStream() {
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  let cancelled = false;
+  const stream = new ReadableStream<Uint8Array>({
+    start(c) {
+      controller = c;
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  const encoder = new TextEncoder();
+  return {
+    stream,
+    push(text: string) {
+      controller.enqueue(encoder.encode(text));
+    },
+    close() {
+      controller.close();
+    },
+    isCancelled: () => cancelled,
+  };
+}
+
+describe("bbff stream client", () => {
+  test("bearer header present and exact, and body shape matches", async () => {
+    let capturedUrl = "";
+    let capturedInit: RequestInit | undefined;
+    const mock = createMockStream();
+
+    const fetchImpl: typeof fetch = async (input, init) => {
+      capturedUrl = String(input);
+      capturedInit = init;
+      return new Response(mock.stream, { status: 200 });
+    };
+
+    const streamPromise = streamBbffChat({
+      endpoint: "https://api.example.com/v1/chat",
+      getToken: async () => "test-token-xyz-123",
+      message: "Hello world",
+      sessionId: "session-abc-456",
+      fetchImpl,
+      onItem: () => {},
+      onDone: () => {},
+      onError: () => {},
+    });
+
+    mock.push('{"type":"end"}\n');
+    mock.close();
+    await streamPromise;
+
+    expect(capturedUrl).toBe("https://api.example.com/v1/chat");
+    expect(capturedInit?.method).toBe("POST");
+    const headers = capturedInit?.headers as Record<string, string>;
+    expect(headers["Authorization"]).toBe("Bearer test-token-xyz-123");
+    expect(headers["Content-Type"]).toBe("application/json");
+
+    const parsedBody = JSON.parse(String(capturedInit?.body));
+    expect(parsedBody).toEqual({
+      message: "Hello world",
+      sessionId: "session-abc-456",
+    });
+  });
+
+  test("items arrive incrementally in order against chunk pushes", async () => {
+    const mock = createMockStream();
+    const order: string[] = [];
+
+    const fetchImpl: typeof fetch = async () => new Response(mock.stream, { status: 200 });
+
+    const streamPromise = streamBbffChat({
+      endpoint: "https://api.example.com/chat",
+      getToken: async () => "token-1",
+      message: "msg",
+      sessionId: "sess",
+      fetchImpl,
+      onItem: (content) => order.push(`item:${content}`),
+      onDone: () => order.push("done"),
+      onError: () => {},
+    });
+
+    order.push("push:1");
+    mock.push('{"type":"item","content":"chunk-1"}\n');
+    await new Promise((resolve) => setTimeout(resolve, 15));
+
+    order.push("push:2");
+    mock.push('{"type":"item","content":"chunk-2"}\n');
+    await new Promise((resolve) => setTimeout(resolve, 15));
+
+    order.push("push:end");
+    mock.push('{"type":"end"}\n');
+    mock.close();
+    await streamPromise;
+
+    expect(order).toEqual([
+      "push:1",
+      "item:chunk-1",
+      "push:2",
+      "item:chunk-2",
+      "push:end",
+      "done",
+    ]);
+  });
+
+  test("done called once when end line is processed", async () => {
+    const mock = createMockStream();
+    let doneCalls = 0;
+
+    const fetchImpl: typeof fetch = async () => new Response(mock.stream, { status: 200 });
+
+    const streamPromise = streamBbffChat({
+      endpoint: "https://api.example.com/chat",
+      getToken: async () => "token-1",
+      message: "msg",
+      sessionId: "sess",
+      fetchImpl,
+      onItem: () => {},
+      onDone: () => {
+        doneCalls++;
+      },
+      onError: () => {},
+    });
+
+    mock.push('{"type":"item","content":"test"}\n{"type":"end"}\n{"type":"done"}\n');
+    mock.close();
+    await streamPromise;
+
+    expect(doneCalls).toBe(1);
+  });
+
+  test("maps HTTP status codes to error kinds", async () => {
+    const cases: Array<{ status: number; expectedKind: BbffStreamErrorKind }> = [
+      { status: 401, expectedKind: "unauthorized" },
+      { status: 403, expectedKind: "unauthorized" },
+      { status: 413, expectedKind: "too_large" },
+      { status: 429, expectedKind: "rate_limited" },
+      { status: 500, expectedKind: "server" },
+      { status: 502, expectedKind: "server" },
+      { status: 404, expectedKind: "server" },
+    ];
+
+    for (const { status, expectedKind } of cases) {
+      let reportedKind: BbffStreamErrorKind | null = null;
+      let reportedStatus: number | undefined;
+
+      const fetchImpl: typeof fetch = async () =>
+        new Response("error body", { status });
+
+      await streamBbffChat({
+        endpoint: "https://api.example.com/chat",
+        getToken: async () => "tok",
+        message: "m",
+        sessionId: "s",
+        fetchImpl,
+        onItem: () => {},
+        onDone: () => {},
+        onError: (kind, code) => {
+          reportedKind = kind;
+          reportedStatus = code;
+        },
+      });
+
+      expect(reportedKind).toBe(expectedKind);
+      expect(reportedStatus).toBe(status);
+    }
+  });
+
+  test("reports server error when response body is missing", async () => {
+    let reportedKind: BbffStreamErrorKind | null = null;
+    let reportedStatus: number | undefined;
+
+    const fetchImpl: typeof fetch = async () => {
+      const res = new Response(null, { status: 200 });
+      Object.defineProperty(res, "body", { value: null });
+      return res;
+    };
+
+    await streamBbffChat({
+      endpoint: "https://api.example.com/chat",
+      getToken: async () => "tok",
+      message: "m",
+      sessionId: "s",
+      fetchImpl,
+      onItem: () => {},
+      onDone: () => {},
+      onError: (kind, code) => {
+        reportedKind = kind;
+        reportedStatus = code;
+      },
+    });
+
+    expect(reportedKind).toBe("server");
+    expect(reportedStatus).toBe(200);
+  });
+
+  test("reports unauthorized and skips fetch when token is null", async () => {
+    let fetchCalled = false;
+    let reportedKind: BbffStreamErrorKind | null = null;
+
+    const fetchImpl: typeof fetch = async () => {
+      fetchCalled = true;
+      return new Response("ok", { status: 200 });
+    };
+
+    await streamBbffChat({
+      endpoint: "https://api.example.com/chat",
+      getToken: async () => null,
+      message: "m",
+      sessionId: "s",
+      fetchImpl,
+      onItem: () => {},
+      onDone: () => {},
+      onError: (kind) => {
+        reportedKind = kind;
+      },
+    });
+
+    expect(reportedKind).toBe("unauthorized");
+    expect(fetchCalled).toBe(false);
+  });
+
+  test("reports network error on thrown fetch error", async () => {
+    let reportedKind: BbffStreamErrorKind | null = null;
+
+    const fetchImpl: typeof fetch = async () => {
+      throw new TypeError("Failed to fetch");
+    };
+
+    await streamBbffChat({
+      endpoint: "https://api.example.com/chat",
+      getToken: async () => "token",
+      message: "m",
+      sessionId: "s",
+      fetchImpl,
+      onItem: () => {},
+      onDone: () => {},
+      onError: (kind) => {
+        reportedKind = kind;
+      },
+    });
+
+    expect(reportedKind).toBe("network");
+  });
+
+  test("aborts mid-stream without calling onError or onDone, and cancels reader", async () => {
+    const mock = createMockStream();
+    const abortController = new AbortController();
+    const items: string[] = [];
+    let doneCalled = false;
+    let errorCalled = false;
+
+    const fetchImpl: typeof fetch = async () => new Response(mock.stream, { status: 200 });
+
+    const streamPromise = streamBbffChat({
+      endpoint: "https://api.example.com/chat",
+      getToken: async () => "token",
+      message: "m",
+      sessionId: "s",
+      signal: abortController.signal,
+      fetchImpl,
+      onItem: (c) => items.push(c),
+      onDone: () => {
+        doneCalled = true;
+      },
+      onError: () => {
+        errorCalled = true;
+      },
+    });
+
+    mock.push('{"type":"item","content":"first"}\n');
+    await new Promise((r) => setTimeout(r, 10));
+
+    abortController.abort();
+    await streamPromise;
+
+    expect(items).toEqual(["first"]);
+    expect(doneCalled).toBe(false);
+    expect(errorCalled).toBe(false);
+    expect(mock.isCancelled()).toBe(true);
+  });
+
+  test("stream that closes without an end line still calls onDone once", async () => {
+    const mock = createMockStream();
+    const items: string[] = [];
+    let doneCalls = 0;
+
+    const fetchImpl: typeof fetch = async () => new Response(mock.stream, { status: 200 });
+
+    const streamPromise = streamBbffChat({
+      endpoint: "https://api.example.com/chat",
+      getToken: async () => "token",
+      message: "m",
+      sessionId: "s",
+      fetchImpl,
+      onItem: (c) => items.push(c),
+      onDone: () => {
+        doneCalls++;
+      },
+      onError: () => {},
+    });
+
+    mock.push('{"type":"item","content":"only-item"}\n');
+    mock.close();
+    await streamPromise;
+
+    expect(items).toEqual(["only-item"]);
+    expect(doneCalls).toBe(1);
+  });
+});
