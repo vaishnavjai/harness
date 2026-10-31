@@ -1,0 +1,246 @@
+/** @jsxImportSource react */
+import { useCallback, useEffect, useRef, useState } from "react";
+import { MessageSquare, Plus, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Message,
+  MessageAvatar,
+  MessageContent,
+} from "@/components/ui/message";
+import { BbffChatComposer } from "./bbff-chat-composer";
+import { useBbffChat, type UseBbffChatOptions } from "./use-bbff-chat";
+
+export type BbffChatPageProps = {
+  chatId?: string;
+  chatOptions?: UseBbffChatOptions;
+  onNavigateChat?: (chatId: string | null) => void;
+};
+
+export function BbffChatPage({
+  chatId,
+  chatOptions,
+  onNavigateChat,
+}: BbffChatPageProps) {
+  const {
+    messages,
+    streaming,
+    error,
+    chats,
+    currentChatId,
+    authStatus,
+    authNotice,
+    sendMessage,
+    stopStreaming,
+    retryLast,
+    selectChat,
+    newChat,
+    deleteChat,
+  } = useBbffChat({
+    chatId,
+    ...chatOptions,
+    onChatCreated: (newId) => {
+      chatOptions?.onChatCreated?.(newId);
+      onNavigateChat?.(newId);
+    },
+  });
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const isAtBottomRef = useRef(true);
+
+  const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    const threshold = 50;
+    isAtBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= threshold;
+  };
+
+  useEffect(() => {
+    if (streaming && isAtBottomRef.current && scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [streaming, messages]);
+
+  // When user messages change, scroll to bottom
+  useEffect(() => {
+    if (messages.length > 0 && isAtBottomRef.current && scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [messages.length]);
+
+  const handleSelectChat = (id: string) => {
+    selectChat(id);
+    onNavigateChat?.(id);
+  };
+
+  const handleNewChat = () => {
+    newChat();
+    onNavigateChat?.(null);
+  };
+
+  const handleDeleteChat = (id: string) => {
+    if (typeof window !== "undefined" && window.confirm) {
+      const ok = window.confirm("Are you sure you want to delete this chat?");
+      if (!ok) return;
+    }
+    deleteChat(id);
+    if (currentChatId === id) {
+      onNavigateChat?.(null);
+    }
+  };
+
+  const lastUserMessage = [...messages].reverse().find((m) => m.role === "user");
+
+  return (
+    <div className="flex h-full w-full flex-col bg-background text-foreground" data-testid="bbff-chat-page">
+      {/* Header bar */}
+      <header className="flex h-14 shrink-0 items-center justify-between border-b border-border/50 px-4">
+        <div className="flex items-center gap-2">
+          <MessageSquare className="h-5 w-5 text-muted-foreground" />
+          <h1 className="text-base font-semibold">BBFF Chat</h1>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {chats.length > 0 && (
+            <div className="flex items-center gap-1.5">
+              <select
+                value={currentChatId ?? ""}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val) {
+                    handleSelectChat(val);
+                  } else {
+                    handleNewChat();
+                  }
+                }}
+                className="h-8 max-w-[200px] truncate rounded-lg border border-input bg-background px-2 text-xs text-foreground outline-none focus:ring-1 focus:ring-ring"
+                aria-label="Select past chat"
+              >
+                <option value="">Current / New</option>
+                {chats.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title}
+                  </option>
+                ))}
+              </select>
+
+              {currentChatId && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  onClick={() => handleDeleteChat(currentChatId)}
+                  title="Delete this chat"
+                  aria-label="Delete this chat"
+                >
+                  <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
+                </Button>
+              )}
+            </div>
+          )}
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleNewChat}
+            className="gap-1 rounded-xl text-xs"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>New chat</span>
+          </Button>
+        </div>
+      </header>
+
+      {/* Messages scrolling container */}
+      <div
+        ref={scrollRef}
+        onScroll={handleScroll}
+        className="flex-1 overflow-y-auto px-4 py-6"
+      >
+        <div className="mx-auto flex max-w-3xl flex-col gap-4">
+          {messages.length === 0 ? (
+            <div
+              className="flex min-h-[300px] flex-col items-center justify-center p-8 text-center"
+              data-testid="bbff-empty-state"
+            >
+              <div className="mb-4 rounded-full bg-muted/50 p-4">
+                <MessageSquare className="h-8 w-8 text-muted-foreground/60" />
+              </div>
+              <h2 className="text-lg font-medium text-foreground">BBFF Chat</h2>
+              <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+                {authNotice ?? "Start a conversation with the assistant."}
+              </p>
+            </div>
+          ) : (
+            messages.map((msg, idx) => {
+              const isAssistant = msg.role === "assistant";
+              const isLast = idx === messages.length - 1;
+
+              if (isAssistant) {
+                return (
+                  <Message key={msg.id} className="justify-start gap-3">
+                    <MessageAvatar
+                      src=""
+                      alt="Assistant"
+                      fallback="AI"
+                      className="bg-muted text-xs text-muted-foreground"
+                    />
+                    <MessageContent
+                      markdown
+                      isStreaming={streaming && isLast}
+                      className="max-w-[85%] rounded-2xl bg-muted/40 px-3.5 py-2.5 text-sm"
+                    >
+                      {msg.content}
+                    </MessageContent>
+                  </Message>
+                );
+              }
+
+              return (
+                <Message key={msg.id} className="justify-end">
+                  <MessageContent className="max-w-[80%] rounded-2xl bg-primary px-3.5 py-2.5 text-sm text-primary-foreground">
+                    {msg.content}
+                  </MessageContent>
+                </Message>
+              );
+            })
+          )}
+        </div>
+      </div>
+
+      {/* Error notification line */}
+      {error && (
+        <div className="px-4 pb-2">
+          <div
+            className="mx-auto flex max-w-3xl items-center justify-between rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-2 text-sm text-destructive"
+            data-testid="bbff-error-line"
+          >
+            <span>{error.text}</span>
+            {lastUserMessage && (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={retryLast}
+                className="ml-3 shrink-0"
+              >
+                Try again
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Bottom Composer */}
+      <div className="border-t border-border/50 bg-background/80 p-4">
+        <div className="mx-auto max-w-3xl">
+          <BbffChatComposer
+            onSend={sendMessage}
+            onStop={stopStreaming}
+            streaming={streaming}
+            disabled={authStatus !== "signed_in"}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}

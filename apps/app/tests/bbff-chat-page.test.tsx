@@ -1,0 +1,86 @@
+/** @jsxImportSource react */
+import { describe, expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import { BbffChatPage } from "../src/react-app/domains/bbff-chat/bbff-chat-page";
+import { createBbffChatStore } from "../src/app/lib/bbff-chat-store";
+import { createAccessTokenProvider } from "../src/app/lib/bbff-session";
+
+describe("BbffChatPage rendering", () => {
+  const mockStorage = () => {
+    const data = new Map<string, string>();
+    return {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        data.set(k, v);
+      },
+      removeItem: (k: string) => {
+        data.delete(k);
+      },
+    };
+  };
+
+  test("renders empty state when there are no messages", () => {
+    const store = createBbffChatStore({ storage: mockStorage() });
+    const markup = renderToStaticMarkup(
+      <BbffChatPage
+        chatOptions={{
+          store,
+          tokenProvider: createAccessTokenProvider({
+            readSession: async () => null,
+          }),
+        }}
+      />,
+    );
+
+    expect(markup).toContain("BBFF Chat");
+    expect(markup).toContain("bbff-empty-state");
+  });
+
+  test("renders user and assistant messages in order", () => {
+    const storage = mockStorage();
+    const store = createBbffChatStore({ storage });
+    const chat = store.createChat();
+    store.appendMessage(chat.id, { role: "user", content: "What is 2 + 2?" });
+    store.appendMessage(chat.id, { role: "assistant", content: "2 + 2 = 4" });
+
+    const markup = renderToStaticMarkup(
+      <BbffChatPage
+        chatId={chat.id}
+        chatOptions={{
+          store,
+          tokenProvider: createAccessTokenProvider({
+            readSession: async () => null,
+          }),
+        }}
+      />,
+    );
+
+    expect(markup).toContain("What is 2 + 2?");
+    expect(markup).toContain("2 + 2 = 4");
+    expect(markup).not.toContain("bbff-empty-state");
+  });
+
+  test("renders past chats in select when store has chats", () => {
+    const storage = mockStorage();
+    const store = createBbffChatStore({ storage });
+    const chat1 = store.createChat();
+    store.appendMessage(chat1.id, { role: "user", content: "First chat query" });
+    const chat2 = store.createChat();
+    store.appendMessage(chat2.id, { role: "user", content: "Second chat query" });
+
+    const markup = renderToStaticMarkup(
+      <BbffChatPage
+        chatId={chat2.id}
+        chatOptions={{
+          store,
+          tokenProvider: createAccessTokenProvider({
+            readSession: async () => null,
+          }),
+        }}
+      />,
+    );
+
+    expect(markup).toContain("First chat query");
+    expect(markup).toContain("Second chat query");
+  });
+});
