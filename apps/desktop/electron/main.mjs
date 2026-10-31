@@ -23,7 +23,7 @@ import { globalOpencodeConfigDir, harnessAuditLogPath, harnessConfigDir, harness
 
 import { configureFakeMediaForTests, installMediaPermissionHandlers } from "./media-permissions.mjs";
 import { registerMigrationIpc } from "./migration.mjs";
-import { loadBbffConfig } from "./bbff-config.mjs";
+import { bbffConfigPaths, loadBbffConfig } from "./bbff-config.mjs";
 import { createRuntimeManager, createSystemCaCertificateVerifyProc } from "./runtime.mjs";
 import { registerUpdaterIpc } from "./updater.mjs";
 import {
@@ -131,11 +131,12 @@ const baseDistribution = resolveDesktopDistribution({
 });
 const bbffConfig = await loadBbffConfig({
   readFile: (filePath) => readFile(filePath, "utf8"),
-  paths: [
-    ...(app.isPackaged && process.resourcesPath ? [path.join(process.resourcesPath, "bbff-config.json")] : []),
-    path.join(__dirname, "..", "bbff-config.local.json"),
-    path.join(__dirname, "..", "bbff-config.json"),
-  ],
+  paths: bbffConfigPaths({
+    isPackaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    electronDir: __dirname,
+    join: path.join,
+  }),
 });
 const DESKTOP_DISTRIBUTION = Object.freeze({
   ...baseDistribution,

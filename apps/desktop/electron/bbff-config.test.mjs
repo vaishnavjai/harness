@@ -1,6 +1,102 @@
 import assert from "node:assert/strict";
+import path from "node:path";
 import { describe, it } from "node:test";
-import { loadBbffConfig } from "./bbff-config.mjs";
+import { bbffConfigPaths, loadBbffConfig } from "./bbff-config.mjs";
+
+describe("bbffConfigPaths", () => {
+  it("returns 4 candidate paths in packaged order with local file first and resources before electron dir", () => {
+    const paths = bbffConfigPaths({
+      isPackaged: true,
+      resourcesPath: "/resources",
+      electronDir: "/app/electron",
+      join: path.posix.join,
+    });
+
+    assert.deepEqual(paths, [
+      "/resources/bbff-config.local.json",
+      "/resources/bbff-config.json",
+      "/app/bbff-config.local.json",
+      "/app/bbff-config.json",
+    ]);
+  });
+
+  it("returns 2 entries and no resources entries when not packaged", () => {
+    const paths = bbffConfigPaths({
+      isPackaged: false,
+      resourcesPath: "/resources",
+      electronDir: "/app/electron",
+      join: path.posix.join,
+    });
+
+    assert.deepEqual(paths, [
+      "/app/bbff-config.local.json",
+      "/app/bbff-config.json",
+    ]);
+  });
+
+  it("returns 2 entries when packaged but resourcesPath is missing", () => {
+    const paths = bbffConfigPaths({
+      isPackaged: true,
+      electronDir: "/app/electron",
+      join: path.posix.join,
+    });
+
+    assert.deepEqual(paths, [
+      "/app/bbff-config.local.json",
+      "/app/bbff-config.json",
+    ]);
+  });
+
+  it("treats an empty or non-string resourcesPath as absent", () => {
+    for (const invalidResourcesPath of ["", "   ", null, undefined, 123, {}, []]) {
+      const paths = bbffConfigPaths({
+        isPackaged: true,
+        resourcesPath: /** @type {any} */ (invalidResourcesPath),
+        electronDir: "/app/electron",
+        join: path.posix.join,
+      });
+
+      assert.deepEqual(paths, [
+        "/app/bbff-config.local.json",
+        "/app/bbff-config.json",
+      ]);
+    }
+  });
+
+  it("supports custom path joiner functions", () => {
+    const fakeJoin = (...parts) => parts.join("/");
+    const paths = bbffConfigPaths({
+      isPackaged: true,
+      resourcesPath: "/custom-resources",
+      electronDir: "/custom-electron",
+      join: fakeJoin,
+    });
+
+    assert.deepEqual(paths, [
+      "/custom-resources/bbff-config.local.json",
+      "/custom-resources/bbff-config.json",
+      "/custom-electron/../bbff-config.local.json",
+      "/custom-electron/../bbff-config.json",
+    ]);
+  });
+
+  it("never throws and never returns empty strings when arguments are missing or malformed", () => {
+    assert.deepEqual(bbffConfigPaths(), []);
+    assert.deepEqual(bbffConfigPaths(/** @type {any} */ (null)), []);
+    assert.deepEqual(bbffConfigPaths({}), []);
+    assert.deepEqual(
+      bbffConfigPaths({
+        isPackaged: true,
+        resourcesPath: "/resources",
+        electronDir: "/app/electron",
+        join: () => {
+          throw new Error("join threw");
+        },
+      }),
+      [],
+    );
+  });
+});
 
 describe("loadBbffConfig", () => {
   it("returns empty strings when file is missing (ENOENT)", async () => {

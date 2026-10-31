@@ -1,3 +1,59 @@
+import path from "node:path";
+
+/**
+ * @typedef {{
+ *   isPackaged?: boolean;
+ *   resourcesPath?: string | null;
+ *   electronDir?: string | null;
+ *   join?: (...paths: string[]) => string;
+ * }} BbffConfigPathsOptions
+ */
+
+/**
+ * Returns the candidate paths to search for bbff-config files in priority order.
+ * If packaged with a valid resourcesPath:
+ *   1. <resourcesPath>/bbff-config.local.json
+ *   2. <resourcesPath>/bbff-config.json
+ * Followed by development paths:
+ *   3. <electronDir>/../bbff-config.local.json
+ *   4. <electronDir>/../bbff-config.json
+ *
+ * Never throws and never returns empty strings.
+ * @param {BbffConfigPathsOptions} [options]
+ * @returns {string[]}
+ */
+export function bbffConfigPaths(options = {}) {
+  if (!options || typeof options !== "object") return [];
+  const { isPackaged, resourcesPath, electronDir, join = path.join } = options;
+  const joiner = typeof join === "function" ? join : path.join;
+
+  const safeJoin = (...args) => {
+    try {
+      const result = joiner(...args);
+      return typeof result === "string" ? result : "";
+    } catch {
+      return "";
+    }
+  };
+
+  const paths = [];
+  if (Boolean(isPackaged) && typeof resourcesPath === "string" && resourcesPath.trim().length > 0) {
+    const p1 = safeJoin(resourcesPath, "bbff-config.local.json");
+    if (p1) paths.push(p1);
+    const p2 = safeJoin(resourcesPath, "bbff-config.json");
+    if (p2) paths.push(p2);
+  }
+
+  if (typeof electronDir === "string" && electronDir.trim().length > 0) {
+    const p3 = safeJoin(electronDir, "..", "bbff-config.local.json");
+    if (p3) paths.push(p3);
+    const p4 = safeJoin(electronDir, "..", "bbff-config.json");
+    if (p4) paths.push(p4);
+  }
+
+  return paths.filter((p) => typeof p === "string" && p.length > 0);
+}
+
 /**
  * @typedef {{
  *   readFile?: (path: string, encoding?: string) => Promise<string | Buffer> | string | Buffer;

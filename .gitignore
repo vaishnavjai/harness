@@ -61,6 +61,8 @@ opencode.jsonc
 .env*.local
 bbff-config.local.json
 apps/desktop/bbff-config.local.json
+bbff-config.json
+apps/desktop/bbff-config.json
 .claude/*
 .security
 transcript-analysis

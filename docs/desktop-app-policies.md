@@ -139,5 +139,14 @@ Use these APIs in this order:
 
 ## Hosted Service Configuration (`bbff-config.json`)
 
-The desktop app reads optional hosted service settings from `bbff-config.json` (bundled in the app's resources directory) or `bbff-config.local.json` in development. It configures `{ "supabaseUrl": "https://...", "supabaseAnonKey": "..." }`, supplying the hosted service endpoint and public client key for gateway authentication and model routing.
+The file is `bbff-config.local.json` (git-ignored) or `bbff-config.json` (also git-ignored); it is copied next to the installed app's resources and read from there; `.local.json` wins when both exist; never commit it.
+
+Example content uses `https://example.test`:
+
+```json
+{
+  "supabaseUrl": "https://example.test",
+  "supabaseAnonKey": "example-anon-key"
+}
+```
 
