@@ -75,6 +75,7 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
 
   const abortControllerRef = useRef<AbortController | null>(null);
   const accumulatedTextRef = useRef<string>("");
+  const selfCreatedChatIdRef = useRef<string | null>(null);
   const activeChatIdRef = useRef<string | null>(currentChatId);
   activeChatIdRef.current = currentChatId;
 
@@ -140,6 +141,10 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
 
   // Sync state when currentChatId changes
   useEffect(() => {
+    if (currentChatId !== null && currentChatId === selfCreatedChatIdRef.current) {
+      selfCreatedChatIdRef.current = null;
+      return;
+    }
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
@@ -207,6 +212,7 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
       if (!targetChatId) {
         const newChat = store.createChat();
         targetChatId = newChat.id;
+        selfCreatedChatIdRef.current = targetChatId;
         setInternalChatId(targetChatId);
         activeChatIdRef.current = targetChatId;
         options?.onChatCreated?.(targetChatId);
