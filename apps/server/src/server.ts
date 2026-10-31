@@ -705,6 +705,36 @@ export function assertOpencodeProxyAllowed(actor: Actor, method: string, proxyPa
   }
 }
 
+export async function assertNoSessionWideApproval(request: Request, proxyPath: string): Promise<void> {
+  if (request.method.toUpperCase() !== "POST") return;
+  const normalized = normalizeOpencodeProxyPath(proxyPath);
+  const isReplyPath =
+    /^(?:\/session\/[^/]+)?\/permission\/[^/]+\/reply$/.test(normalized) ||
+    /^\/session\/[^/]+\/permissions\/[^/]+$/.test(normalized);
+  if (!isReplyPath) return;
+
+  let text = "";
+  try {
+    text = await request.clone().text();
+  } catch {
+    return;
+  }
+  if (!text.trim()) return;
+
+  try {
+    const value: unknown = JSON.parse(text);
+    if (isRecord(value)) {
+      const reply = typeof value.reply === "string" ? value.reply.trim().toLowerCase() : null;
+      const response = typeof value.response === "string" ? value.response.trim().toLowerCase() : null;
+      if (reply === "always" || response === "always") {
+        throw new ApiError(403, "always_not_allowed", "Session-wide approvals are not available. Reply once or reject.");
+      }
+    }
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+  }
+}
+
 function isSessionCommandProxyRequest(method: string, proxyPath: string) {
   return method === "POST" && /^\/session\/[^/]+\/command$/.test(normalizeOpencodeProxyPath(proxyPath));
 }
@@ -891,6 +921,7 @@ export async function startServer(
         try {
           const actor = await requireClient(request, config, tokens);
           assertOpencodeProxyAllowed(actor, request.method, mount.restPath);
+          await assertNoSessionWideApproval(request, mount.restPath);
           await validateEngineRequestBody(request);
           const workspace = await resolveWorkspaceWithoutBootstrap(config, mount.workspaceId);
           const ownership = assertWorkspaceOwnsProxiedSessionRead(config, workspace, request.method, mount.restPath, false,
@@ -956,6 +987,7 @@ export async function startServer(
         try {
           const actor = await requireClient(request, config, tokens);
           assertOpencodeProxyAllowed(actor, request.method, url.pathname);
+          await assertNoSessionWideApproval(request, url.pathname);
           await validateEngineRequestBody(request);
           proxyService = "opencode";
           const workspace = config.workspaces[0];

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  assertNoSessionWideApproval,
   assertOpencodeProxyAllowed,
   normalizeOpencodeDirectory,
   proxyOpencodeRequest,
@@ -159,5 +160,86 @@ describe("proxyOpencodeRequest read-only guard", () => {
       (thrown: unknown) => thrown,
     );
     expect(error instanceof ApiError ? error.code : null).toBe("opencode_unconfigured");
+  });
+});
+describe("assertNoSessionWideApproval", () => {
+  const makeRequest = (method: string, body?: unknown) =>
+    new Request("http://localhost/test", {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+
+  test("refuses always in reply field (odd case and spaces)", async () => {
+    for (const reply of ["always", "ALWAYS", "  always  ", "  AlWaYs\t"]) {
+      const request = makeRequest("POST", { reply });
+      await expect(assertNoSessionWideApproval(request, PERMISSION_REPLY_PATH)).rejects.toMatchObject({
+        status: 403,
+        code: "always_not_allowed",
+        message: "Session-wide approvals are not available. Reply once or reject.",
+      });
+    }
+  });
+
+  test("refuses always in response field (odd case and spaces)", async () => {
+    for (const response of ["always", "ALWAYS", "  always  ", " AlWaYs "]) {
+      const request = makeRequest("POST", { response });
+      await expect(assertNoSessionWideApproval(request, PERMISSION_REPLY_PATH)).rejects.toMatchObject({
+        status: 403,
+        code: "always_not_allowed",
+        message: "Session-wide approvals are not available. Reply once or reject.",
+      });
+    }
+  });
+
+  test("allows once and reject replies", async () => {
+    for (const reply of ["once", "reject"]) {
+      const request1 = makeRequest("POST", { reply });
+      await expect(assertNoSessionWideApproval(request1, PERMISSION_REPLY_PATH)).resolves.toBeUndefined();
+
+      const request2 = makeRequest("POST", { response: reply });
+      await expect(assertNoSessionWideApproval(request2, PERMISSION_REPLY_PATH)).resolves.toBeUndefined();
+    }
+  });
+
+  test("allows a non-reply POST containing the word always in another field", async () => {
+    const request1 = makeRequest("POST", { command: "always" });
+    await expect(assertNoSessionWideApproval(request1, "/opencode/session/s1/command")).resolves.toBeUndefined();
+
+    const request2 = makeRequest("POST", { note: "always", reply: "once" });
+    await expect(assertNoSessionWideApproval(request2, PERMISSION_REPLY_PATH)).resolves.toBeUndefined();
+  });
+
+  test("allows a GET request even with always body", async () => {
+    const request = new Request("http://localhost/test", {
+      method: "GET",
+    });
+    await expect(assertNoSessionWideApproval(request, PERMISSION_REPLY_PATH)).resolves.toBeUndefined();
+  });
+
+  test("refuses always replies on the older session permissions path shape", async () => {
+    const request = makeRequest("POST", { reply: "always" });
+    await expect(
+      assertNoSessionWideApproval(request, "/opencode/session/ses_123/permissions/per_456"),
+    ).rejects.toMatchObject({
+      status: 403,
+      code: "always_not_allowed",
+    });
+
+    const requestPrefixed = makeRequest("POST", { reply: "always" });
+    await expect(
+      assertNoSessionWideApproval(requestPrefixed, "/session/ses_123/permissions/per_456"),
+    ).rejects.toMatchObject({
+      status: 403,
+      code: "always_not_allowed",
+    });
+  });
+
+  test("preserves request body so it is still readable afterwards", async () => {
+    const body = { reply: "once" };
+    const request = makeRequest("POST", body);
+    await expect(assertNoSessionWideApproval(request, PERMISSION_REPLY_PATH)).resolves.toBeUndefined();
+    const readAfter = await request.json();
+    expect(readAfter).toEqual(body);
   });
 });

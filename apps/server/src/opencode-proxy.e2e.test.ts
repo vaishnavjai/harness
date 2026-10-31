@@ -24,7 +24,7 @@ afterEach(async () => {
     await stops.pop()?.();
   }
   while (roots.length) {
-    await rm(roots.pop()!, { recursive: true, force: true });
+    const r = roots.pop()!; try { await rm(r, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); } catch {}
   }
 });
 
@@ -205,6 +205,10 @@ function startMockOpencode(input?: MockReadOptions & { holdCommand?: Promise<voi
       if (url.pathname === "/session/ses_1/command" && request.method === "POST") {
         await input?.holdCommand;
         return Response.json({ ok: true });
+      }
+
+      if (/\/permission\/[^/]+\/reply$/.test(url.pathname)) {
+        return Response.json(true);
       }
 
       return Response.json({ code: "not_found", message: "Not found" }, { status: 404 });
@@ -680,7 +684,8 @@ describe("workspace OpenCode proxy", () => {
     const workspaceRoot = await createWorkspaceRoot();
     const recovery = { active: false, turn: 0 };
     const mock = startMockOpencode({ recovery });
-    const harness = await startHarnessServer({ workspaceRoot, opencodeBaseUrl: `http://127.0.0.1:${mock.server.port}`, readOnly: false, resumeInterruptedTasks: true });
+    const harness = await startHarnessServer({ workspaceRoot, opencodeBaseUrl: `http://127.0.0.1:${mock.server.port}`,
+      readOnly: false, resumeInterruptedTasks: true });
     const response = await fetch(`http://127.0.0.1:${harness.server.port}/workspace/ws_1/opencode/session/ses_1/prompt_async`, {
       method: "POST", headers: { ...auth(harness.token), "content-type": "application/json" }, body: JSON.stringify({ parts: [{ type: "text", text: "Finish the task" }] }),
     });
@@ -1036,5 +1041,36 @@ describe("workspace OpenCode proxy", () => {
       code: "opencode_unconfigured",
       message: "OpenCode base URL is missing for this workspace",
     });
+  });
+
+  test("refuses posted always permission reply with 403 and forwards once", async () => {
+    const workspaceRoot = await createWorkspaceRoot();
+    const mock = startMockOpencode();
+    const harness = await startHarnessServer({
+      workspaceRoot,
+      opencodeBaseUrl: `http://127.0.0.1:${mock.server.port}`,
+      readOnly: false,
+    });
+
+    const alwaysResponse = await fetch(`http://127.0.0.1:${harness.server.port}/workspace/ws_1/opencode/permission/per_123/reply`, {
+      method: "POST",
+      headers: { ...auth(harness.token), "Content-Type": "application/json" },
+      body: JSON.stringify({ reply: "always" }),
+    });
+    expect(alwaysResponse.status).toBe(403);
+    const alwaysBody = await alwaysResponse.json();
+    expect(alwaysBody).toMatchObject({
+      code: "always_not_allowed",
+      message: "Session-wide approvals are not available. Reply once or reject.",
+    });
+    expect(mock.requests.filter((r) => r.pathname.includes("/permission/per_123/reply"))).toHaveLength(0);
+
+    const onceResponse = await fetch(`http://127.0.0.1:${harness.server.port}/workspace/ws_1/opencode/permission/per_123/reply`, {
+      method: "POST",
+      headers: { ...auth(harness.token), "Content-Type": "application/json" },
+      body: JSON.stringify({ reply: "once" }),
+    });
+    expect(onceResponse.status).toBe(200);
+    expect(mock.requests.filter((r) => r.pathname.includes("/permission/per_123/reply"))).toHaveLength(1);
   });
 });
