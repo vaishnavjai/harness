@@ -12,7 +12,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { useLocation, useNavigate, useParams } from "react-router";
+import { BbffChatPage } from "../domains/bbff-chat/bbff-chat-page";
 import { toast } from "@/components/ui/sonner";
 import type { ProviderListResponse } from "@opencode-ai/sdk/v2/client";
 
@@ -384,6 +385,9 @@ function focusedWorkbenchPaneOwner() {
 export function SessionRoute() {
   const navigate = useNavigate();
   const location = useLocation();
+  const routeParams = useParams();
+  const bbffChatId = routeParams.chatId;
+  const bbffRouteActive = /^\/bbff(?:\/|$)/.test(location.pathname);
   const appsRouteActive = /^(?:\/apps|\/dashboard\/apps)(?:\/|$)/.test(location.pathname);
   const dashboardRouteRequested = /^\/dashboard(?:\/|$)/.test(location.pathname);
   const {
@@ -3579,7 +3583,7 @@ export function SessionRoute() {
           }}
         />
       }
-      primaryTitle={appsRouteActive ? "Dashboard" : dashboardRouteActive ? "Dashboard" : undefined}
+      primaryTitle={bbffRouteActive ? "BBFF Chat" : appsRouteActive ? "Dashboard" : dashboardRouteActive ? "Dashboard" : undefined}
       primarySlot={pendingConversation ? <PendingConversationView conversation={pendingConversation} composer={newTaskComposerContext} /> : appsRouteActive ? (
         <WorkspaceProvider
           client={opencodeClient}
@@ -3783,7 +3787,12 @@ export function SessionRoute() {
       }}
       notFoundMessage={gatedRouteNotFoundMessage}
       mainContentTakeover={
-        extensionsMainOpen ? (
+        bbffRouteActive ? (
+          <BbffChatPage
+            chatId={bbffChatId}
+            onNavigateChat={(id) => navigate(id ? `/bbff/${id}` : "/bbff")}
+          />
+        ) : extensionsMainOpen ? (
           <SettingsSurface
             standaloneExtensions
             libraryHeaderActionsTarget={libraryHeaderActionsTarget}
@@ -3791,7 +3800,7 @@ export function SessionRoute() {
           />
         ) : cloudWorkspaceMainContentTakeover
       }
-      mainContentTitle={extensionsMainOpen ? t("settings.tab_extensions") : cloudWorkspaceMainContentTakeover ? "Cloud workspace" : undefined}
+      mainContentTitle={bbffRouteActive ? "BBFF Chat" : extensionsMainOpen ? t("settings.tab_extensions") : cloudWorkspaceMainContentTakeover ? "Cloud workspace" : undefined}
       mainContentHeaderActionsRef={extensionsMainOpen ? setLibraryHeaderActionsTarget : undefined}
       extensionsActive={extensionsMainOpen}
       onAccessibleTargetsChange={setPaletteAccessibleTargets}

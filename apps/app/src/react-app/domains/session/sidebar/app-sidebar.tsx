@@ -30,6 +30,7 @@ import {
   SquarePen,
   Tag,
   X,
+  MessageSquare,
 } from "lucide-react";
 import { LazyMotion, MotionContext, Reorder, domMax, m, useDragControls } from "motion/react";
 
@@ -730,6 +731,8 @@ function isSessionActivityStatus(status: string | undefined): status is SessionA
 
 export function AppSidebar(props: AppSidebarProps) {
   const { open, isMobile } = useSidebar();
+  const location = useLocation();
+  const navigate = useNavigate();
   // Lives in the UI store (not component state) so the open/closed state of
   // each workspace group survives this sidebar unmounting, e.g. while the
   // user is in Settings.
@@ -894,6 +897,12 @@ export function AppSidebar(props: AppSidebarProps) {
               icon={LayoutGrid}
               label={t("settings.tab_extensions")}
               onSelect={props.onOpenExtensions}
+            />
+            <SidebarDestination
+              active={location.pathname.startsWith("/bbff")}
+              icon={MessageSquare}
+              label="BBFF Chat"
+              onSelect={() => navigate("/bbff")}
             />
             {props.mobileChatActions}
           </SidebarMenu>

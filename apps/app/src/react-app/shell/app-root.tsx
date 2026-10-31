@@ -526,6 +526,22 @@ export function AppRoot() {
                 }
               />
               <Route
+                path="/bbff/:chatId"
+                element={
+                  <DevProfiler id="BbffChatRoute">
+                    <SessionRoute />
+                  </DevProfiler>
+                }
+              />
+              <Route
+                path="/bbff"
+                element={
+                  <DevProfiler id="BbffChatRoute">
+                    <SessionRoute />
+                  </DevProfiler>
+                }
+              />
+              <Route
                 path="/workspace/:workspaceId/settings/*"
                 element={
                   <DevProfiler id="SettingsRoute">
