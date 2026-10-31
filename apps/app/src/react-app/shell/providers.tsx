@@ -8,6 +8,7 @@ import { hydrateHarnessServerSettingsFromEnv } from "@/app/lib/harness-server";
 import { isDesktopRuntime } from "@/app/utils";
 import { ConnectLinkProvider } from "@/react-app/domains/cloud/connect-link-provider";
 import { DenAuthProvider } from "@/react-app/domains/cloud/den-auth-provider";
+import { BbffAuthProvider } from "@/react-app/domains/cloud/bbff-auth-provider";
 import { GlobalQueueDrainerBridge } from "@/react-app/domains/session/sync/global-queue-drainer-bridge";
 import { BrandThemeProvider } from "@/react-app/domains/cloud/brand-theme";
 import { DesktopConfigProvider } from "@/react-app/domains/cloud/desktop-config-provider";
@@ -101,7 +102,9 @@ export function AppProviders({ children }: AppProvidersProps) {
       <ServerProvider defaultUrl={defaultUrl}>
         <ArchitectureMismatchGate>
           <DenAuthProvider>
-            <EnterpriseAwareAppProviders>{children}</EnterpriseAwareAppProviders>
+            <BbffAuthProvider>
+              <EnterpriseAwareAppProviders>{children}</EnterpriseAwareAppProviders>
+            </BbffAuthProvider>
           </DenAuthProvider>
         </ArchitectureMismatchGate>
       </ServerProvider>

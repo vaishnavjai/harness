@@ -19,6 +19,7 @@ import { isDesktopRuntime } from "../../app/lib/runtime-env";
 import { Button } from "../../components/ui/button";
 import { t } from "../../i18n";
 import { useDenAuth } from "../domains/cloud/den-auth-provider";
+import { useBbffAuth } from "../domains/cloud/bbff-auth-provider";
 import { useDesktopConfig } from "../domains/cloud/desktop-config-provider";
 import {
   clearCloudInventoryCache,
@@ -84,7 +85,8 @@ const subscribeToDenBootstrap = (onStoreChange: () => void) => {
  * show startup progress without mounting transcript/settings behind the gate.
  */
 function DenSigninGate({ children }: DenSigninGateProps) {
-  const denAuth = useDenAuth();
+  const { status } = useBbffAuth();
+  const isSignedIn = status === "signed_in";
   const location = useLocation();
   const navigate = useNavigate();
   const bootstrap = useSyncExternalStore(
@@ -103,12 +105,12 @@ function DenSigninGate({ children }: DenSigninGateProps) {
     // Wait for the first auth check so we don't bounce the user between
     // `/session` and `/signin` every navigation while we figure out if
     // their cached token is still valid.
-    if (denAuth.status === "checking") return;
+    if (status === "checking") return;
 
     if (requireSignin) {
-      if (!denAuth.isSignedIn && !onSignin) {
+      if (!isSignedIn && !onSignin) {
         navigate("/signin", { replace: true });
-      } else if (denAuth.isSignedIn && onSignin) {
+      } else if (isSignedIn && onSignin) {
         navigate(signedInRoute(), { replace: true });
       }
     } else if (onSignin) {
@@ -116,12 +118,12 @@ function DenSigninGate({ children }: DenSigninGateProps) {
     }
 
     // If on /onboarding but not signed in, bounce to signin or session
-    if (onOnboarding && !denAuth.isSignedIn) {
+    if (onOnboarding && !isSignedIn) {
       navigate(requireSignin ? "/signin" : "/session", { replace: true });
     }
   }, [
-    denAuth.isSignedIn,
-    denAuth.status,
+    isSignedIn,
+    status,
     location,
     navigate,
     onOnboarding,
@@ -129,38 +131,12 @@ function DenSigninGate({ children }: DenSigninGateProps) {
     requireSignin,
   ]);
 
-  if (requireSignin && denAuth.status === "checking") {
+  if (requireSignin && status === "checking") {
     if (isHarnessGatewayRuntime()) return <WebStartupScreen message="Checking sign-in…" />;
     return <StartupScreen message="Checking your sign-in" />;
   }
 
-  return (
-    <>
-      {denAuth.status === "unavailable" ? (
-        <div className="pointer-events-none fixed inset-x-0 top-3 z-[100] flex justify-center px-4">
-          <div
-            role="status"
-            aria-live="polite"
-            className="pointer-events-auto flex max-w-xl items-center gap-3 rounded-2xl bg-popover/95 px-4 py-3 text-popover-foreground shadow-md backdrop-blur-sm"
-          >
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium">{t("den.cloud_unavailable_title")}</p>
-              <p className="text-xs text-muted-foreground">{t("den.cloud_unavailable_body")}</p>
-            </div>
-            <Button
-              type="button"
-              size="xs"
-              variant="outline"
-              onClick={() => void denAuth.refresh()}
-            >
-              {t("den.refresh")}
-            </Button>
-          </div>
-        </div>
-      ) : null}
-      {children}
-    </>
-  );
+  return children;
 }
 
 /**

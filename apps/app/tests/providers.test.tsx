@@ -8,6 +8,7 @@ import { initializeDenBootstrapConfig, readDenSettings } from "../src/app/lib/de
 import { dispatchDenSettingsChanged } from "../src/app/lib/den-session-events";
 import { usePersistedBrowserLoginsStore } from "../src/react-app/domains/browser-logins/browser-logins-store";
 import { DenAuthProvider } from "../src/react-app/domains/cloud/den-auth-provider";
+import { BbffAuthProvider } from "../src/react-app/domains/cloud/bbff-auth-provider";
 import { useDesktopConfig } from "../src/react-app/domains/cloud/desktop-config-provider";
 import { useEnterpriseActivationRequired } from "../src/react-app/domains/cloud/enterprise-activation-gate";
 import { useRestrictionNotice } from "../src/react-app/domains/cloud/restriction-notice-provider";
@@ -122,7 +123,9 @@ function ProductionTree({ children }: { children: ReactNode }) {
     <BootStateProvider>
       <ServerProvider defaultUrl="http://127.0.0.1:4096">
         <DenAuthProvider>
-          <EnterpriseAwareAppProviders>{children}</EnterpriseAwareAppProviders>
+          <BbffAuthProvider>
+            <EnterpriseAwareAppProviders>{children}</EnterpriseAwareAppProviders>
+          </BbffAuthProvider>
         </DenAuthProvider>
       </ServerProvider>
     </BootStateProvider>
