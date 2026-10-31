@@ -5,6 +5,8 @@ export const PUBLIC_DESKTOP_DISTRIBUTION = Object.freeze({
   storageIdentifier: "com.vaishnavjai.harness",
   protocolScheme: "bbff",
   requireSignin: false,
+  supabaseUrl: "",
+  supabaseAnonKey: "",
   requireActivation: false,
 });
 

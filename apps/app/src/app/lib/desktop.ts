@@ -370,6 +370,8 @@ export const desktopBridge = new Proxy(electronBridge, {
     const fn = async (...args: unknown[]) => {
       const invokeDesktop = window.__HARNESS_ELECTRON__?.invokeDesktop;
       if (!invokeDesktop) {
+        if (prop === "authReadSession") return null;
+        if (prop === "authStoreSession" || prop === "authClearSession") return undefined;
         throw new Error(`Electron desktop helper is unavailable: ${prop}`);
       }
       // The Proxy is the one dynamic point in the bridge: `prop` is whatever
@@ -741,11 +743,46 @@ export function readDesktopDistributionInfo(): DesktopDistributionInfo {
     appIdentifier: "com.vaishnavjai.bbff",
     protocolScheme: "bbff",
     requireSignin: false,
+    supabaseUrl: "",
+    supabaseAnonKey: "",
     requireActivation: false,
   };
 }
 
 // ---------------------------------------------------------------------------
+export async function authStoreSession(session: {
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: number;
+  user?: { id: string; email: string };
+}): Promise<void> {
+  const invoke = typeof window !== "undefined" ? window.__HARNESS_ELECTRON__?.invokeDesktop : undefined;
+  if (!invoke) return;
+  await invoke("authStoreSession", session);
+}
+
+export async function authReadSession(): Promise<{
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: number;
+  user?: { id: string; email: string };
+} | null> {
+  const invoke = typeof window !== "undefined" ? window.__HARNESS_ELECTRON__?.invokeDesktop : undefined;
+  if (!invoke) return null;
+  return (await invoke("authReadSession")) as {
+    accessToken: string;
+    refreshToken: string;
+    expiresAt: number;
+    user?: { id: string; email: string };
+  } | null;
+}
+
+export async function authClearSession(): Promise<void> {
+  const invoke = typeof window !== "undefined" ? window.__HARNESS_ELECTRON__?.invokeDesktop : undefined;
+  if (!invoke) return;
+  await invoke("authClearSession");
+}
+
 // Re-export bridge methods as named functions (preserves existing import API)
 // ---------------------------------------------------------------------------
 

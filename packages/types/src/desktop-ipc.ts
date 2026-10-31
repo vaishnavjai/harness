@@ -170,6 +170,8 @@ export type DesktopDistributionInfo = {
   protocolScheme: string;
   requireSignin: boolean;
   requireActivation: boolean;
+  supabaseUrl?: string;
+  supabaseAnonKey?: string;
 };
 
 /** Org + first-skill identity shared by the handoff and prepared records. */

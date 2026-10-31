@@ -1,6 +1,17 @@
 {
   "hosts": [
     {
+      "host": "*.supabase.co",
+      "kind": "fetched",
+      "components": [
+        "renderer"
+      ],
+      "purpose": "Account sign-in and the model and chat endpoints.",
+      "requirement": "required-in-practice",
+      "blockedEffect": "Users cannot sign in or reach the hosted chat and model endpoints.",
+      "override": "VITE_SUPABASE_URL"
+    },
+    {
       "host": "accounts.google.com",
       "kind": "link-only",
       "components": [
