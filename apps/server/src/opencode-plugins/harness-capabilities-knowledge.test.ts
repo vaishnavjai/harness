@@ -27,7 +27,7 @@ describe("Harness capabilities knowledge plugin", () => {
     expect(knowledge).not.toContain("JWTs signed and validated with EdDSA");
     expect(knowledge).not.toContain("30-day inactivity window");
     expect(knowledge).not.toContain("codex mcp login harness");
-    expect(knowledge).toContain("Harness documentation tools answer product questions. Never use them as a substitute for performing an action against a connected service, marketplace capability, or remote skill.");
+    expect(knowledge).toContain("BBFF documentation tools answer product questions. Never use them as a substitute for performing an action against a connected service, marketplace capability, or remote skill.");
     expect(knowledge).toContain("Settings > Library");
     expect(knowledge).toContain("Settings > Debug");
     expect(knowledge).toContain("custom or local MCP server");
@@ -48,7 +48,7 @@ describe("Harness capabilities knowledge plugin", () => {
     // read through session.search/session.read without navigating the user.
     expect(knowledge).not.toContain("Memory Bank");
     expect(knowledge).toContain("## Other sessions");
-    expect(knowledge).toContain("use the session affordances described under Harness app context");
+    expect(knowledge).toContain("use the session affordances described under BBFF app context");
     expect(knowledge).not.toContain("session.search then session.read");
     expect(knowledge).not.toContain("open the matching session");
     // Owned elsewhere: Connect tool mechanics (base prompt), readiness and
@@ -74,7 +74,7 @@ describe("Harness capabilities knowledge plugin", () => {
     await plugin["experimental.chat.system.transform"]({}, output);
 
     expect(output.system).toHaveLength(1);
-    expect(output.system[0].startsWith("engine header\n\nYou are running inside Harness.")).toBe(true);
+    expect(output.system[0].startsWith("engine header\n\nYou are running inside BBFF.")).toBe(true);
   });
 
   test("retrieves the Connect-first member flow from bundled docs", async () => {

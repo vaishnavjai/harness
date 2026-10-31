@@ -151,9 +151,9 @@ describe("harness runtime config file", () => {
     const agent = parsed.agent as Record<string, { prompt?: string }>;
     const prompt = agent.harness?.prompt ?? "";
 
-    expect(prompt.startsWith("You are Harness.")).toBe(true);
+    expect(prompt.startsWith("You are BBFF.")).toBe(true);
     expect(prompt).toContain("## Memory\n");
-    expect(prompt).toContain("## Harness Artifacts");
+    expect(prompt).toContain("## BBFF Artifacts");
     expect(prompt).toContain("## Connected work");
     // Den removed the Memory Bank; the prompt must not teach capabilities that
     // the live catalog can no longer return.

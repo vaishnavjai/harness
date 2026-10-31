@@ -64,8 +64,8 @@ test("the composed Harness prompt is single, deduplicated, ordered, and current"
 
   expect(system).toHaveLength(1);
   const prompt = system[0];
-  expect(prompt.startsWith("You are Harness.")).toBe(true);
-  expect(prompt).toContain("\n\nYou are running inside Harness.");
+  expect(prompt.startsWith("You are BBFF.")).toBe(true);
+  expect(prompt).toContain("\n\nYou are running inside BBFF.");
   expect(prompt).toContain("\n\n## Harness app context");
   expect(prompt).toContain("\n\n## Built-in Browser (external websites)");
   expect(prompt).toContain(`\n\n${HARNESS_EXTENSION_DISCOVERY_INSTRUCTION}`);
@@ -96,7 +96,7 @@ test("the composed Harness prompt is single, deduplicated, ordered, and current"
   expect(prompt).not.toContain("Important docs to know");
   expect(prompt).not.toContain("from an actual capability call");
 
-  const knowledgeAt = prompt.indexOf("You are running inside Harness.");
+  const knowledgeAt = prompt.indexOf("You are running inside BBFF.");
   const appContextAt = prompt.indexOf("## Harness app context");
   const browserAt = prompt.indexOf("## Built-in Browser (external websites)");
   const steeringAt = prompt.indexOf(HARNESS_EXTENSION_DISCOVERY_INSTRUCTION);
@@ -137,7 +137,7 @@ test("all Harness prompt hooks retain one ordered system message", async () => {
 
   expect(output.system).toHaveLength(1);
   expect(output.system[0].startsWith("engine header\n\n")).toBe(true);
-  const capabilities = output.system[0].indexOf("You are running inside Harness.");
+  const capabilities = output.system[0].indexOf("You are running inside BBFF.");
   const appContext = output.system[0].indexOf("## Harness app context");
   const browser = output.system[0].indexOf("## Built-in Browser (external websites)");
   const routing = output.system[0].indexOf(HARNESS_ON_DEMAND_DISCOVERY_INSTRUCTION);
