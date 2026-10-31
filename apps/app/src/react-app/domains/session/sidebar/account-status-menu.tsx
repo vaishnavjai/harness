@@ -27,6 +27,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { t } from "@/i18n";
 import { usePlatform } from "../../../kernel/platform";
+import { useBbffAuth } from "../../cloud/bbff-auth-provider";
 import { isDenSessionRestoring, useDenAuth } from "../../cloud/den-auth-provider";
 import { useDesktopRestriction } from "../../cloud/desktop-config-provider";
 import { GatewayUsageMenuItem } from "../../cloud/gateway-usage-panel";
@@ -275,24 +276,11 @@ export function AccountStatusMenu(props: AccountStatusMenuProps) {
   }), [openSettings, props.showSettingsButton]);
   useControlAction(settingsControlAction);
 
-  const user = denAuth.user;
-  const signedIn = denAuth.isSignedIn && user !== null;
-  // A retained session still restores in the background; never flash "Sign
-  // in". This covers both the initial check and a retained session whose
-  // first check failed transiently (local server restart, control-plane
-  // blip) and is being retried.
-  const restoringSession = isDenSessionRestoring({
-    status: denAuth.status,
-    hasUser: user !== null,
-  });
-  const accountLabel = signedIn
-    ? user.name?.trim() || user.email
-    : restoringSession ? "BBFF Cloud" : "Sign in";
-  // The sidebar row shows the name only; the email stays inside the account
-  // menu so it is not permanently on screen (matches Claude Code and Codex).
-  const accountDetail = signedIn
-    ? "BBFF Cloud"
-    : restoringSession ? "Restoring your session" : "Sync with BBFF Cloud";
+  const bbffAuth = useBbffAuth();
+  const user = bbffAuth.user;
+  const signedIn = bbffAuth.status === "signed_in" && user !== null;
+  const accountLabel = signedIn && user ? user.email : "Sign in";
+  const accountDetail = signedIn ? "Signed in" : "Sign in to account";
 
   const runtimeStatus = props.showConnectionStatus
     ? resolveRuntimeStatus({
@@ -304,8 +292,7 @@ export function AccountStatusMenu(props: AccountStatusMenuProps) {
     })
     : null;
   const connectStatus = resolveHarnessConnectStatus(
-    denAuth.isSignedIn
-      || (denAuth.status === "checking" && Boolean(readDenSettings().authToken?.trim())),
+    signedIn,
     props.harnessConnectState,
   );
   const connectNeedsAttention = connectStatus?.state === "needs_attention";
@@ -377,7 +364,7 @@ export function AccountStatusMenu(props: AccountStatusMenuProps) {
           >
               {signedIn ? (
                 <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[10px] font-semibold text-primary">
-                  {accountInitials(user.name, user.email)}
+                  {accountInitials(null, user ? user.email : "")}
                 </span>
               ) : (
                 <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-dashed border-border text-muted-foreground">
@@ -402,14 +389,8 @@ export function AccountStatusMenu(props: AccountStatusMenuProps) {
       />
       <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Account menu"><MoreHorizontal size={14} /></Button>} />
       <DropdownMenuContent side="top" align="start" className="w-72">
-        {signedIn ? (
+        {signedIn && user ? (
           <div className="px-2 py-1.5 text-[11px] text-muted-foreground">{user.email}</div>
-        ) : null}
-        {signedIn ? (
-          <>
-            <GatewayUsageMenuItem key={`${denAuth.verifiedIdentity?.organizationId}:${user.id}`} />
-            <DropdownMenuSeparator />
-          </>
         ) : null}
 
         {showStatus ? (
@@ -479,25 +460,6 @@ export function AccountStatusMenu(props: AccountStatusMenuProps) {
             Run diagnostics
           </DropdownMenuItem>
         ) : null}
-        {promoVisible ? (
-          <DropdownMenuItem
-            onClick={() => {
-              hideHarnessModelsPromo();
-              if (!denAuth.isSignedIn) {
-                navigate("/settings/cloud-account");
-                markDesktopSignInInitiated();
-              }
-              platform.openLink(getHarnessModelsActionUrl(denAuth.isSignedIn));
-            }}
-          >
-            <Sparkles className="size-3.5 text-blue-11" />
-            <span className="flex min-w-0 flex-col">
-              <span>Harness Models</span>
-              <span className="text-[10.5px] text-muted-foreground">hosted frontier models</span>
-            </span>
-          </DropdownMenuItem>
-        ) : null}
-        {(connectNeedsAttention && !controlSettingsBlocked) || promoVisible ? <DropdownMenuSeparator /> : null}
 
         {props.showSettingsButton !== false ? (
           <DropdownMenuItem onClick={openSettings}>
@@ -518,82 +480,11 @@ export function AccountStatusMenu(props: AccountStatusMenuProps) {
           </DropdownMenuItem>
         ) : null}
         {signedIn ? (
-          <DropdownMenuItem onClick={logOut}>
+          <DropdownMenuItem onClick={() => void bbffAuth.signOut()}>
             <LogOut className="size-3.5" />
-            Log out
+            Sign out
           </DropdownMenuItem>
-        ) : restoringSession ? null : (
-          <div
-            className="flex flex-col gap-2 px-2 py-2"
-            onPointerDown={(event) => event.stopPropagation()}
-            onKeyDown={(event) => event.stopPropagation()}
-          >
-            <Button
-              type="button"
-              className="h-11 w-full justify-between px-3 text-sm"
-              onClick={openSignIn}
-              data-testid="account-cloud-signin-button"
-            >
-              <span className="inline-flex min-w-0 items-center gap-2">
-                <UserRound className="size-3.5" />
-                <span className="truncate">Sign in to BBFF Cloud</span>
-              </span>
-              <ArrowUpRight className="size-3.5" />
-            </Button>
-
-            <button
-              type="button"
-              className="flex h-8 w-full items-center justify-between rounded-xl px-2 text-left text-[11px] font-medium text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
-              onClick={() => setManualAuthOpen((open) => !open)}
-              aria-expanded={manualAuthOpen}
-              aria-controls="account-manual-auth-panel"
-            >
-              <span>
-                {manualAuthOpen ? t("den.hide_signin_code") : t("den.paste_signin_code")}
-              </span>
-              {manualAuthOpen ? (
-                <ChevronUp className="size-3.5" />
-              ) : (
-                <ChevronDown className="size-3.5" />
-              )}
-            </button>
-
-            {manualAuthOpen ? (
-              <div id="account-manual-auth-panel" className="flex flex-col gap-2">
-                <label htmlFor="account-paste-signin-code" className="text-[11px] text-muted-foreground">
-                  {t("den.signin_link_label")}
-                </label>
-                <Input
-                  id="account-paste-signin-code"
-                  value={pasteCode}
-                  onChange={(event) => {
-                    setPasteCode(event.currentTarget.value);
-                    if (pasteError) setPasteError(null);
-                  }}
-                  placeholder={t("den.signin_link_placeholder")}
-                  className="h-11 text-base lg:h-9 lg:text-sm"
-                  disabled={pasteBusy}
-                />
-                <Button
-                  type="button"
-                  size="sm"
-                  className="h-11 max-lg:h-11"
-                  disabled={pasteBusy || !pasteCode.trim()}
-                  onClick={() => void submitPastedCode()}
-                >
-                  {pasteBusy ? t("den.finishing") : t("den.finish_signin")}
-                </Button>
-                {pasteError ? (
-                  <p className="text-[11px] text-destructive">{pasteError}</p>
-                ) : (
-                  <p className="text-[11px] leading-snug text-muted-foreground">
-                    {t("den.signin_link_hint")}
-                  </p>
-                )}
-              </div>
-            ) : null}
-          </div>
-        )}
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
     </div>
