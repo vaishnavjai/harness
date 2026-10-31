@@ -1,6 +1,6 @@
 {
-  "name": "Harness",
-  "short_name": "Harness",
+  "name": "BBFF Desktop",
+  "short_name": "BBFF Desktop",
   "description": "Local-first agent workspace",
   "start_url": "/",
   "display": "standalone",

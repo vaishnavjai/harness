@@ -120,7 +120,7 @@ export function createMemoryService({
     const runtime = resolveHindsightRuntime(runtimeOptions);
     if (!runtime) {
       throw new Error(
-        "The memory engine runtime is not installed. Build Harness with `npm run package`, or run `node scripts/hindsight/prepare-runtime.mjs --dev` for development.",
+        "The memory engine runtime is not installed. Build BBFF Desktop with `npm run package`, or run `node scripts/hindsight/prepare-runtime.mjs --dev` for development.",
       );
     }
     const secrets = {

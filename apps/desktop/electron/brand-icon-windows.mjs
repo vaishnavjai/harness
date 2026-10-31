@@ -67,16 +67,16 @@ export function windowsBrandAppUserModelId(baseAppId, sourceUrl) {
 }
 
 export function windowsBrandShortcutFileName(appName) {
-  const safeName = String(appName ?? "Harness")
+  const safeName = String(appName ?? "BBFF Desktop")
     .replace(/[<>:"/\\|?*]/g, "-")
-    .trim() || "Harness";
+    .trim() || "BBFF Desktop";
   return `${safeName}.lnk`;
 }
 
 export function windowsInstalledShortcutFileName(appName) {
-  const safeName = String(appName ?? "Harness")
+  const safeName = String(appName ?? "BBFF Desktop")
     .replace(/[<>:"/\\|?*]/g, "-")
-    .trim() || "Harness";
+    .trim() || "BBFF Desktop";
   return `${safeName}.lnk`;
 }
 

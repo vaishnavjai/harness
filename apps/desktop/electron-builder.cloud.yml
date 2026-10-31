@@ -4,7 +4,7 @@ productName: BBFF Cloud
 extraMetadata:
   harnessDistribution: cloud
 protocols:
-  - name: Harness Cloud
+  - name: BBFF Cloud
     schemes:
       - harness
 publish:

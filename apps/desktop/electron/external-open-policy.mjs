@@ -36,7 +36,7 @@ export function checkExternalUrl(value) {
     return { ok: false, error: "That is not a valid link." };
   }
   if (!ALLOWED_EXTERNAL_PROTOCOLS.includes(parsed.protocol)) {
-    return { ok: false, error: `Links that start with "${parsed.protocol}" are not opened from Harness.` };
+    return { ok: false, error: `Links that start with "${parsed.protocol}" are not opened from BBFF Desktop.` };
   }
   if (parsed.protocol !== "mailto:") {
     if (!parsed.hostname) return { ok: false, error: "That link has no address to open." };

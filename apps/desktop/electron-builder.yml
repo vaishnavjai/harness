@@ -2,7 +2,7 @@ extends: ./electron-builder.base.yml
 appId: com.vaishnavjai.harness
 productName: BBFF Desktop
 protocols:
-  - name: Harness
+  - name: BBFF Desktop
     schemes:
       - harness
 artifactName: harness-${os}-${arch}-${version}.${ext}

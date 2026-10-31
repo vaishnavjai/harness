@@ -28,7 +28,7 @@ export function createTrustedIpc(ipcMain, getMainWindow) {
     /** Invoke channel: an untrusted sender gets a rejection. */
     handle(channel, listener) {
       ipcMain.handle(channel, (event, ...args) => {
-        if (!isTrusted(event)) throw new Error(`Blocked ${channel}: it can only be called from the Harness window.`);
+        if (!isTrusted(event)) throw new Error(`Blocked ${channel}: it can only be called from the BBFF Desktop window.`);
         return listener(event, ...args);
       });
     },

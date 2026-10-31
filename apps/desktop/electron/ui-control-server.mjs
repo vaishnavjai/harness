@@ -77,7 +77,7 @@ export function createUiControlServer({
     if (command === "snapshot") {
       return evaluateHarnessControl(`(async () => {
         const control = window.__harnessControl;
-        if (!control) return { ok: false, error: "Harness control surface is not available yet." };
+        if (!control) return { ok: false, error: "BBFF Desktop control surface is not available yet." };
         control.setEnabled?.(true);
         return { ok: true, ...control.snapshot() };
       })()`);
@@ -85,7 +85,7 @@ export function createUiControlServer({
     if (command === "actions") {
       return evaluateHarnessControl(`(async () => {
         const control = window.__harnessControl;
-        if (!control) return { ok: false, error: "Harness control surface is not available yet." };
+        if (!control) return { ok: false, error: "BBFF Desktop control surface is not available yet." };
         control.setEnabled?.(true);
         return { ok: true, actions: control.listActions() };
       })()`);
@@ -93,7 +93,7 @@ export function createUiControlServer({
     if (command === "context") {
       return evaluateHarnessControl(`(async () => {
         const control = window.__harnessControl;
-        if (!control) return { ok: false, error: "Harness control surface is not available yet." };
+        if (!control) return { ok: false, error: "BBFF Desktop control surface is not available yet." };
         return { ok: true, context: control.context() };
       })()`);
     }
@@ -101,7 +101,7 @@ export function createUiControlServer({
       return evaluateHarnessControl(`(async () => {
         const control = window.__harnessControl;
         const input = JSON.parse(${argsJsonLiteral});
-        if (!control) return { ok: false, error: "Harness control surface is not available yet." };
+        if (!control) return { ok: false, error: "BBFF Desktop control surface is not available yet." };
         if (!input || typeof input.id !== "string" || !input.id.trim()) {
           return { ok: false, error: "Missing Harness affordance id." };
         }
@@ -112,7 +112,7 @@ export function createUiControlServer({
       return evaluateHarnessControl(`(async () => {
         const control = window.__harnessControl;
         const input = JSON.parse(${argsJsonLiteral});
-        if (!control) return { ok: false, error: "Harness control surface is not available yet." };
+        if (!control) return { ok: false, error: "BBFF Desktop control surface is not available yet." };
         if (!input || typeof input.actionId !== "string" || !input.actionId.trim()) {
           return { ok: false, error: "Missing Harness actionId." };
         }
