@@ -44,6 +44,11 @@ extraResources:
       - "**/*.md"
       - "**/*.mdx"
       - "docs.json"
+  - from: .
+    to: .
+    filter:
+      - "bbff-config.json"
+      - "bbff-config.local.json"
 asar: true
 asarUnpack:
   - node_modules/.pnpm/@lydell+node-pty*/**

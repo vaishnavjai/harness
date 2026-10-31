@@ -136,3 +136,8 @@ Use these APIs in this order:
 2. `useDesktopRestriction(key)` for one-off component checks.
 3. `useDesktopConfig()` when you need loading/refresh/raw config.
 4. `useOrgRestrictions()` only for raw config reads.
+
+## Hosted Service Configuration (`bbff-config.json`)
+
+The desktop app reads optional hosted service settings from `bbff-config.json` (bundled in the app's resources directory) or `bbff-config.local.json` in development. It configures `{ "supabaseUrl": "https://...", "supabaseAnonKey": "..." }`, supplying the hosted service endpoint and public client key for gateway authentication and model routing.
+

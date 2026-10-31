@@ -59,6 +59,8 @@ vendor/opencode/
 opencode.jsonc
 .vercel
 .env*.local
+bbff-config.local.json
+apps/desktop/bbff-config.local.json
 .claude/*
 .security
 transcript-analysis

@@ -23,6 +23,7 @@ import { globalOpencodeConfigDir, harnessAuditLogPath, harnessConfigDir, harness
 
 import { configureFakeMediaForTests, installMediaPermissionHandlers } from "./media-permissions.mjs";
 import { registerMigrationIpc } from "./migration.mjs";
+import { loadBbffConfig } from "./bbff-config.mjs";
 import { createRuntimeManager, createSystemCaCertificateVerifyProc } from "./runtime.mjs";
 import { registerUpdaterIpc } from "./updater.mjs";
 import {
@@ -123,11 +124,27 @@ const {
 const pty = require(["node", "pty"].join("-"));
 const NATIVE_DEEP_LINK_EVENT = "harness:deep-link-native";
 const isDevMode = process.env.HARNESS_DEV_MODE === "1";
-const DESKTOP_DISTRIBUTION = resolveDesktopDistribution({
+const baseDistribution = resolveDesktopDistribution({
   isPackaged: app.isPackaged,
   packageFlavor: Reflect.get(desktopPackageMetadata, "harnessDistribution"),
   environmentFlavor: process.env.HARNESS_DESKTOP_DISTRIBUTION,
 });
+const bbffConfig = await loadBbffConfig({
+  readFile: (filePath) => readFile(filePath, "utf8"),
+  paths: [
+    ...(app.isPackaged && process.resourcesPath ? [path.join(process.resourcesPath, "bbff-config.json")] : []),
+    path.join(__dirname, "..", "bbff-config.local.json"),
+    path.join(__dirname, "..", "bbff-config.json"),
+  ],
+});
+const DESKTOP_DISTRIBUTION = Object.freeze({
+  ...baseDistribution,
+  ...(bbffConfig.supabaseUrl ? { supabaseUrl: bbffConfig.supabaseUrl } : {}),
+  ...(bbffConfig.supabaseAnonKey ? { supabaseAnonKey: bbffConfig.supabaseAnonKey } : {}),
+});
+if (bbffConfig.supabaseUrl) {
+  process.env.HARNESS_GATEWAY_BASE_URL = `${bbffConfig.supabaseUrl}/functions/v1/bbff-model`;
+}
 const TAURI_APP_IDENTIFIER = DESKTOP_DISTRIBUTION.appIdentifier;
 const DEV_APP_IDENTIFIER = `${DESKTOP_DISTRIBUTION.appIdentifier}.dev`;
 const TAURI_STORAGE_IDENTIFIER = DESKTOP_DISTRIBUTION.storageIdentifier;
