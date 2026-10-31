@@ -45,3 +45,4 @@ export const harnessProviderKeysPluginPath = () => harnessPluginPath("harness-pr
 export const harnessMemoryPluginPath = () => harnessPluginPath("harness-memory");
 export const harnessShellEnvPluginPath = () => harnessPluginPath("harness-shell-env");
 export const harnessGatewayQuotaPluginPath = () => harnessPluginPath("harness-gateway-quota");
+export const harnessGatewayAuthPluginPath = () => harnessPluginPath("harness-gateway-auth");
