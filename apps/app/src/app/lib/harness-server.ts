@@ -1607,6 +1607,25 @@ export function createHarnessServerClient(options: { baseUrl: string; token?: st
     deleteDenSession: async () => {
       await requestJson<unknown>(baseUrl, "/den-session", { hostToken, method: "DELETE", timeoutMs: timeouts.config });
     },
+    putGatewaySession: async (accessToken: string, signal?: AbortSignal) => {
+      await requestJson<unknown>(baseUrl, "/gateway-session", {
+        token,
+        hostToken,
+        method: "PUT",
+        body: { accessToken },
+        signal,
+        timeoutMs: timeouts.config,
+      });
+    },
+    deleteGatewaySession: async (signal?: AbortSignal) => {
+      await requestJson<unknown>(baseUrl, "/gateway-session", {
+        token,
+        hostToken,
+        method: "DELETE",
+        signal,
+        timeoutMs: timeouts.config,
+      });
+    },
     startGatewayProviderOAuth: (providerId: string, orgId: string, credentialSetId?: string, signal?: AbortSignal) =>
       requestJson<GatewayDesktopOauthStartResponse>(baseUrl, `/cloud-provider-sync/providers/${encodeURIComponent(providerId)}/oauth/start`, {
         hostToken, signal, method: "POST", body: { orgId, ...(credentialSetId !== undefined ? { credentialSetId } : {}) } satisfies GatewayDesktopOauthStartRequest, timeoutMs: timeouts.config,
@@ -2505,3 +2524,19 @@ export function createHarnessServerClient(options: { baseUrl: string; token?: st
 }
 
 export type HarnessServerClient = ReturnType<typeof createHarnessServerClient>;
+
+export async function putGatewaySession(
+  client: HarnessServerClient,
+  accessToken: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  return client.putGatewaySession(accessToken, signal);
+}
+
+export async function deleteGatewaySession(
+  client: HarnessServerClient,
+  signal?: AbortSignal,
+): Promise<void> {
+  return client.deleteGatewaySession(signal);
+}
+

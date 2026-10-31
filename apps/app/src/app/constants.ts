@@ -19,8 +19,8 @@ export { LANGUAGE_PREF_KEY } from "../i18n";
 export const HIDE_TITLEBAR_PREF_KEY = "harness.hideTitlebar";
 
 export const DEFAULT_MODEL: ModelRef = {
-  providerID: "opencode",
-  modelID: "big-pickle",
+  providerID: "bbff",
+  modelID: "google/gemini-3.8-flash",
 };
 
 export const SUGGESTED_PLUGINS: SuggestedPlugin[] = [];

@@ -280,6 +280,9 @@ import {
   refreshProviderListQueries,
   useProviderListQuery,
 } from "@/react-app/infra/provider-list-query";
+import { useBbffAuth } from "@/react-app/domains/cloud/bbff-auth-provider";
+import { getSharedAccessTokenProvider } from "@/app/lib/bbff-session";
+import { startGatewayTokenSync } from "@/app/lib/bbff-gateway-sync";
 
 /**
  * Serialize an SDK error value into a string that parseSessionError can parse.
@@ -416,6 +419,7 @@ export function SessionRoute() {
   const reloadCoordinator = useReloadCoordinator();
   const checkDesktopRestriction = useCheckDesktopRestriction();
   const restrictionNotice = useRestrictionNotice();
+  const { status: bbffAuthStatus } = useBbffAuth();
   const [activeOrganizationRole, setActiveOrganizationRole] = useState<DenOrgRole | null>(null);
   const [harnessServerHostInfoState, setHarnessServerHostInfoState] = useState<HarnessServerInfo | null>(null);
   const [harnessServerSettingsVersion, setHarnessServerSettingsVersion] = useState(0);
@@ -481,6 +485,15 @@ export function SessionRoute() {
     onServerSettingsChanged: () => setHarnessServerSettingsVersion((value) => value + 1),
     onHostInfo: setHarnessServerHostInfoState,
   });
+
+  useEffect(() => {
+    if (bbffAuthStatus !== "signed_in" || !client) return;
+    return startGatewayTokenSync({
+      provider: getSharedAccessTokenProvider(),
+      putSession: (accessToken) => client.putGatewaySession(accessToken),
+      deleteSession: () => client.deleteGatewaySession(),
+    });
+  }, [bbffAuthStatus, client]);
   const routeNavigationRef = useRef({ locationKey: location.key, generation: 0 });
   if (routeNavigationRef.current.locationKey !== location.key) {
     routeNavigationRef.current = {
