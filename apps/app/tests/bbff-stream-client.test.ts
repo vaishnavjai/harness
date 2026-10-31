@@ -22,6 +22,9 @@ function createMockStream() {
     push(text: string) {
       controller.enqueue(encoder.encode(text));
     },
+    error(err: unknown) {
+      controller.error(err);
+    },
     close() {
       controller.close();
     },
@@ -312,5 +315,167 @@ describe("bbff stream client", () => {
 
     expect(items).toEqual(["only-item"]);
     expect(doneCalls).toBe(1);
+  });
+
+  test("fetch rejecting with net::ERR_CONNECTION_ABORTED calls onError network and never onDone", async () => {
+    let errorCalls = 0;
+    let reportedKind: BbffStreamErrorKind | null = null;
+    let doneCalled = false;
+
+    const fetchImpl: typeof fetch = async () => {
+      throw new Error("net::ERR_CONNECTION_ABORTED");
+    };
+
+    await streamBbffChat({
+      endpoint: "https://api.example.com/chat",
+      getToken: async () => "token",
+      message: "m",
+      sessionId: "s",
+      fetchImpl,
+      onItem: () => {},
+      onDone: () => {
+        doneCalled = true;
+      },
+      onError: (kind) => {
+        errorCalls++;
+        reportedKind = kind;
+      },
+    });
+
+    expect(errorCalls).toBe(1);
+    expect(reportedKind).toBe("network");
+    expect(doneCalled).toBe(false);
+  });
+
+  test("fetch rejecting with AbortError when signal is aborted stays quiet", async () => {
+    const abortController = new AbortController();
+    let doneCalled = false;
+    let errorCalled = false;
+
+    const fetchImpl: typeof fetch = async () => {
+      abortController.abort();
+      const err = new Error("The operation was aborted");
+      err.name = "AbortError";
+      throw err;
+    };
+
+    await streamBbffChat({
+      endpoint: "https://api.example.com/chat",
+      getToken: async () => "token",
+      message: "m",
+      sessionId: "s",
+      signal: abortController.signal,
+      fetchImpl,
+      onItem: () => {},
+      onDone: () => {
+        doneCalled = true;
+      },
+      onError: () => {
+        errorCalled = true;
+      },
+    });
+
+    expect(doneCalled).toBe(false);
+    expect(errorCalled).toBe(false);
+  });
+
+  test("reader throwing socket closed mid-stream calls onError network once and never onDone", async () => {
+    const mock = createMockStream();
+    const fetchImpl: typeof fetch = async () => new Response(mock.stream, { status: 200 });
+
+    let errorCalls = 0;
+    let reportedKind: BbffStreamErrorKind | null = null;
+    let doneCalled = false;
+    const items: string[] = [];
+
+    const streamPromise = streamBbffChat({
+      endpoint: "https://api.example.com/chat",
+      getToken: async () => "token",
+      message: "m",
+      sessionId: "s",
+      fetchImpl,
+      onItem: (c) => items.push(c),
+      onDone: () => {
+        doneCalled = true;
+      },
+      onError: (kind) => {
+        errorCalls++;
+        reportedKind = kind;
+      },
+    });
+
+    mock.push('{"type":"item","content":"before-error"}\n');
+    await new Promise((r) => setTimeout(r, 10));
+
+    mock.error(new Error("socket closed"));
+    await streamPromise;
+
+    expect(items).toEqual(["before-error"]);
+    expect(errorCalls).toBe(1);
+    expect(reportedKind).toBe("network");
+    expect(doneCalled).toBe(false);
+  });
+
+  test("stream delivering end line and then erroring calls onDone once and never onError", async () => {
+    const mock = createMockStream();
+    const fetchImpl: typeof fetch = async () => new Response(mock.stream, { status: 200 });
+
+    let doneCalls = 0;
+    let errorCalls = 0;
+
+    const streamPromise = streamBbffChat({
+      endpoint: "https://api.example.com/chat",
+      getToken: async () => "token",
+      message: "m",
+      sessionId: "s",
+      fetchImpl,
+      onItem: () => {},
+      onDone: () => {
+        doneCalls++;
+      },
+      onError: () => {
+        errorCalls++;
+      },
+    });
+
+    mock.push('{"type":"end"}\n');
+    await new Promise((r) => setTimeout(r, 10));
+
+    mock.error(new Error("socket closed after end"));
+    await streamPromise;
+
+    expect(doneCalls).toBe(1);
+    expect(errorCalls).toBe(0);
+  });
+
+  test("getToken that rejects calls onError network and never calls fetch", async () => {
+    let fetchCalled = false;
+    let reportedKind: BbffStreamErrorKind | null = null;
+    let errorCalls = 0;
+
+    const fetchImpl: typeof fetch = async () => {
+      fetchCalled = true;
+      return new Response("ok", { status: 200 });
+    };
+
+    await streamBbffChat({
+      endpoint: "https://api.example.com/chat",
+      getToken: async () => {
+        throw new Error("token refresh failed");
+      },
+      message: "m",
+      sessionId: "s",
+      fetchImpl,
+      onItem: () => {},
+      onDone: () => {},
+      onError: (kind) => {
+        errorCalls++;
+        reportedKind = kind;
+      },
+    });
+
+    expect(errorCalls).toBe(1);
+    expect(reportedKind).toBe("network");
+    expect(fetchCalled).toBe(false);
   });
 });

@@ -21,7 +21,7 @@ export type StreamBbffChatArgs = {
 
 function isAbortError(err: unknown): boolean {
   if (err instanceof Error) {
-    if (err.name === "AbortError" || err.message.toLowerCase().includes("abort")) {
+    if (err.name === "AbortError") {
       return true;
     }
   }
@@ -36,7 +36,14 @@ export async function streamBbffChat(args: StreamBbffChatArgs): Promise<void> {
     return;
   }
 
-  const token = await args.getToken();
+  let token: string | null;
+  try {
+    token = await args.getToken();
+  } catch {
+    args.onError("network");
+    return;
+  }
+
   if (token === null) {
     args.onError("unauthorized");
     return;
@@ -152,6 +159,9 @@ export async function streamBbffChat(args: StreamBbffChatArgs): Promise<void> {
   } catch (err) {
     if (args.signal?.aborted || isAbortError(err)) {
       await reader.cancel().catch(() => undefined);
+      return;
+    }
+    if (doneCalled) {
       return;
     }
     args.onError("network");
