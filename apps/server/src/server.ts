@@ -69,6 +69,7 @@ import {
   readProviderKeyValues,
   setProviderKey,
 } from "./provider-key-vault.js";
+import { gatewaySession, isValidGatewayAccessToken } from "./gateway-session.js";
 import { ReloadEventStore } from "./events.js";
 import { computeReloadFingerprint } from "./reload-fingerprint.js";
 import { startReloadWatchers } from "./reload-watcher.js";
@@ -511,6 +512,8 @@ export function createServerLogger(
         config.opencodePassword ?? "",
         ...config.workspaces.map((workspace) => workspace.opencodePassword ?? ""),
       ];
+      const sessionToken = gatewaySession.get();
+      if (sessionToken) secrets.push(sessionToken);
       fileSink.write(JSON.stringify(redactServerLogFileRecord(record, secrets)));
     }
     writeLogLine(config.logFormat === "json" ? JSON.stringify(record) : message);
@@ -1532,7 +1535,14 @@ function protectProxiedSecrets(config: ServerConfig, method: string, proxyPath: 
   return redactProviderSecrets(response, {
     method,
     normalizedPath: normalizeOpencodeProxyPath(proxyPath),
-    loadSecrets: async () => [...(await readProviderKeyValues(config)), ...(await loadEnvironmentSecrets(config))],
+    loadSecrets: async () => {
+      const sessionToken = gatewaySession.get();
+      return [
+        ...(await readProviderKeyValues(config)),
+        ...(await loadEnvironmentSecrets(config)),
+        ...(sessionToken ? [sessionToken] : []),
+      ];
+    },
     loadFallbackSecrets: () => loadEnvironmentSecrets(config),
   });
 }
@@ -2844,6 +2854,23 @@ function createRoutes(
     return response;
   });
 
+  // The signed-in person's gateway session token, kept in memory only.
+  // The engine reads it per request using the same engine secret.
+  addRoute(routes, "GET", "/engine/gateway-token", "none", async (ctx) => {
+    if (!isEngineProviderKeysSecret(ctx.request.headers.get(ENGINE_PROVIDER_KEYS_HEADER))) {
+      throw new ApiError(401, "unauthorized", "Engine secret required");
+    }
+    const accessToken = gatewaySession.get();
+    if (!accessToken) {
+      const response = jsonResponse({ code: "not_found", message: "No gateway session token set" }, 404);
+      response.headers.set("Cache-Control", "no-store");
+      return response;
+    }
+    const response = jsonResponse({ accessToken });
+    response.headers.set("Cache-Control", "no-store");
+    return response;
+  });
+
   // The agent's long-term memory. The engine's memory tools reach the host's
   // local memory engine through these routes with the same per-launch secret,
   // so agent shell commands (which never hold it) cannot read or write memories.
@@ -2920,6 +2947,22 @@ function createRoutes(
     await setProviderKey(config, providerId, null);
     recordGlobalAudit({ kind: "provider.key.removed", actor: "user", subject: providerId });
     return jsonResponse({ ok: true, providerId });
+  });
+
+  addRoute(routes, "PUT", "/gateway-session", "client", async (ctx) => {
+    const body = await readJsonBody(ctx.request);
+    if (!isRecord(body) || !isValidGatewayAccessToken(body.accessToken)) {
+      throw new ApiError(400, "invalid_payload", "accessToken must be a non-empty string of at most 8192 characters");
+    }
+    gatewaySession.set(body.accessToken);
+    recordGlobalAudit({ kind: "gateway.session.set", actor: "user", detail: { storage: "in-memory" } });
+    return new Response(null, { status: 204 });
+  });
+
+  addRoute(routes, "DELETE", "/gateway-session", "client", async () => {
+    gatewaySession.clear();
+    recordGlobalAudit({ kind: "gateway.session.removed", actor: "user" });
+    return new Response(null, { status: 204 });
   });
 
   addRoute(routes, "GET", "/runtime-config/providers", "host-token", async () => {
