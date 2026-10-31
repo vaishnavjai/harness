@@ -1,0 +1,106 @@
+export type ToolRisk = "read" | "draft" | "send" | "buy" | "delete";
+
+export type SessionRule = {
+  permission: string;
+  pattern: string;
+  action: "allow" | "ask" | "deny";
+};
+
+/** Reviewed list of read-only MCP tools or external tools goes here. */
+export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set<string>();
+
+const BUILTIN_READ_TOOLS: ReadonlySet<string> = new Set([
+  "read",
+  "glob",
+  "grep",
+  "list",
+  "todowrite",
+  "question",
+  "skill",
+  "webfetch",
+  "websearch",
+  "codesearch",
+  "task",
+]);
+
+const BUILTIN_DRAFT_TOOLS: ReadonlySet<string> = new Set([
+  "edit",
+  "write",
+  "apply_patch",
+  "multiedit",
+  "bash",
+]);
+
+export function riskForTool(permissionKey: string): ToolRisk {
+  if (READ_ONLY_TOOLS.has(permissionKey)) {
+    return "read";
+  }
+  if (BUILTIN_READ_TOOLS.has(permissionKey)) {
+    return "read";
+  }
+  if (BUILTIN_DRAFT_TOOLS.has(permissionKey)) {
+    return "draft";
+  }
+  return "send";
+}
+
+export const RISKY_BASH_VERBS = [
+  "curl",
+  "wget",
+  "Invoke-WebRequest",
+  "iwr",
+  "Invoke-RestMethod",
+  "irm",
+  "ssh",
+  "scp",
+  "sftp",
+  "ftp",
+  "nc",
+  "ncat",
+  "telnet",
+  "gh",
+  "rm",
+  "rmdir",
+  "del",
+  "erase",
+  "rd",
+  "Remove-Item",
+  "shred",
+  "format",
+  "mkfs",
+  "dd",
+  "git push",
+  "git clean",
+  "git reset --hard",
+  "git branch -D",
+  "npm publish",
+  "pnpm publish",
+  "yarn publish",
+  "bun publish",
+  "twine upload",
+  "docker push",
+  "kubectl delete",
+  "sendmail",
+  "mail",
+] as const;
+
+export function buildRiskRules(): SessionRule[] {
+  const rules: SessionRule[] = [
+    { permission: "*_*", pattern: "*", action: "ask" },
+    { permission: "apply_patch", pattern: "*", action: "allow" },
+  ];
+
+  for (const tool of READ_ONLY_TOOLS) {
+    rules.push({ permission: tool, pattern: "*", action: "allow" });
+  }
+
+  for (const verb of RISKY_BASH_VERBS) {
+    rules.push({
+      permission: "bash",
+      pattern: `*${verb}*`,
+      action: "ask",
+    });
+  }
+
+  return rules;
+}
