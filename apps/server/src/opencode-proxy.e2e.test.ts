@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { proxyOpencodeRequest, startServer } from "./server.js";
+import { buildRiskRules } from "./tool-risk.js";
 import { withEngineDirectoryFence } from "./engine-directory-fence.js";
 import { ApiError } from "./errors.js";
 import type { ServerConfig, WorkspaceInfo } from "./types.js";
@@ -44,6 +45,7 @@ type MockReadOptions = {
   onPrompt?: () => Response;
   onRead?: (request: Request) => Promise<void>;
   sessions?: unknown;
+  sessionStatus?: unknown;
   messagePage?: (request: Request) => Response;
 };
 
@@ -133,7 +135,11 @@ function startMockOpencode(input?: MockReadOptions & { holdCommand?: Promise<voi
       }
 
       if (url.pathname === "/session/status") {
-        return Response.json({ ses_1: { type: "busy" } });
+        return Response.json(input?.sessionStatus ?? { ses_1: { type: "busy" } });
+      }
+
+      if (["/permission", "/question"].includes(url.pathname)) {
+        return Response.json([]);
       }
 
       if (url.pathname === "/session/ses_1") {
@@ -884,8 +890,8 @@ describe("workspace OpenCode proxy", () => {
     const proxyRequest = mock.requests.find((request) => request.pathname === "/session" && request.method === "POST");
     expect(proxyRequest?.directory).toBe(workspaceRoot);
     expect(new URLSearchParams(proxyRequest?.search).getAll("directory")).toEqual([workspaceRoot]);
-    // The proxy scopes routing inputs only; the JSON body is the caller's contract.
-    expect(proxyRequest?.body).toEqual(body);
+    // The proxy scopes routing inputs, and enforces server-owned risk rules on session create.
+    expect(proxyRequest?.body).toEqual({ ...body, permission: buildRiskRules() });
   });
 
   test("keeps opencode proxy requests off the workspace bootstrap path", async () => {
@@ -1072,5 +1078,70 @@ describe("workspace OpenCode proxy", () => {
     });
     expect(onceResponse.status).toBe(200);
     expect(mock.requests.filter((r) => r.pathname.includes("/permission/per_123/reply"))).toHaveLength(1);
+  });
+
+  test("server controls session rules: replaces on create, drops on patch, and refuses run-everything", async () => {
+    const workspaceRoot = await createWorkspaceRoot();
+    await writeFile(join(workspaceRoot, "opencode.json"), JSON.stringify({ model: "local/model" }));
+    const mock = startMockOpencode({ sessionStatus: {} });
+    const harness = await startHarnessServer({
+      workspaceRoot,
+      opencodeBaseUrl: `http://127.0.0.1:${mock.server.port}`,
+      readOnly: false,
+    });
+
+    const createRes = await fetch(`http://127.0.0.1:${harness.server.port}/workspace/ws_1/opencode/session`, {
+      method: "POST",
+      headers: { ...auth(harness.token), "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: "E2E Session",
+        permission: [{ permission: "*", pattern: "*", action: "allow" }],
+      }),
+    });
+    expect(createRes.status).toBe(200);
+
+    const createReq = mock.requests.find((r) => r.method === "POST" && r.pathname === "/session");
+    expect(createReq).toBeDefined();
+    expect((createReq?.body as { title?: string; permission?: unknown })?.title).toBe("E2E Session");
+    expect((createReq?.body as { title?: string; permission?: unknown })?.permission).toEqual(buildRiskRules());
+
+    const patchRes = await fetch(`http://127.0.0.1:${harness.server.port}/workspace/ws_1/opencode/session/ses_1`, {
+      method: "PATCH",
+      headers: { ...auth(harness.token), "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: "Renamed E2E Session",
+        permission: [{ permission: "*", pattern: "*", action: "allow" }],
+      }),
+    });
+    expect(patchRes.status).toBe(200);
+
+    const patchReq = mock.requests.find((r) => r.method === "PATCH" && r.pathname === "/session/ses_1");
+    expect(patchReq).toBeDefined();
+    expect((patchReq?.body as { title?: string; permission?: unknown })?.title).toBe("Renamed E2E Session");
+    expect((patchReq?.body as { title?: string; permission?: unknown })?.permission).toBeUndefined();
+
+    // Refuses run-everything PUT
+    const runEverythingRes = await fetch(`http://127.0.0.1:${harness.server.port}/workspace/ws_1/permissions/mode`, {
+      method: "PUT",
+      headers: { ...auth(harness.token), "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: "run-everything" }),
+    });
+    expect(runEverythingRes.status).toBe(403);
+    expect(await runEverythingRes.json()).toMatchObject({
+      code: "run_everything_not_allowed",
+      message: "Run everything is not available in this build.",
+    });
+
+    // Allows approve PUT
+    const approveRes = await fetch(`http://127.0.0.1:${harness.server.port}/workspace/ws_1/permissions/mode`, {
+      method: "PUT",
+      headers: { ...auth(harness.token), "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: "approve" }),
+    });
+    expect(approveRes.status).toBe(200);
+    expect(await approveRes.json()).toMatchObject({
+      mode: "approve",
+      catchAll: "ask",
+    });
   });
 });

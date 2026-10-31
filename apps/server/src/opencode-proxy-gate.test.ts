@@ -3,10 +3,13 @@ import { describe, expect, test } from "bun:test";
 import {
   assertNoSessionWideApproval,
   assertOpencodeProxyAllowed,
+  enforceServerSessionRules,
   normalizeOpencodeDirectory,
   proxyOpencodeRequest,
   scopeWorkspaceOpencodeRequest,
 } from "./server.js";
+import { buildRiskRules } from "./tool-risk.js";
+import { buildHarnessRuntimeConfigObjectFromSnapshot } from "./harness-runtime-config.js";
 import { ApiError } from "./errors.js";
 import type { Actor, ServerConfig, TokenScope, WorkspaceInfo } from "./types.js";
 
@@ -241,5 +244,84 @@ describe("assertNoSessionWideApproval", () => {
     await expect(assertNoSessionWideApproval(request, PERMISSION_REPLY_PATH)).resolves.toBeUndefined();
     const readAfter = await request.json();
     expect(readAfter).toEqual(body);
+  });
+});
+
+describe("enforceServerSessionRules and runtime config", () => {
+  const makeRequest = (method: string, body?: unknown) =>
+    new Request("http://localhost/test", {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+
+  test("replaces client-sent permission on session create with server risk rules", async () => {
+    const originalBody = {
+      title: "custom-title",
+      permission: [{ permission: "*", pattern: "*", action: "allow" }],
+    };
+    const req = makeRequest("POST", originalBody);
+    const rewritten = await enforceServerSessionRules(req, "/opencode/session");
+    const json = (await rewritten.json()) as { title?: string; permission?: unknown };
+
+    expect(json.title).toBe("custom-title");
+    expect(json.permission).toEqual(buildRiskRules());
+  });
+
+  test("adds risk rules on session create with empty body", async () => {
+    const req = new Request("http://localhost/test", { method: "POST" });
+    const rewritten = await enforceServerSessionRules(req, "/session");
+    const json = (await rewritten.json()) as { permission?: unknown };
+
+    expect(json.permission).toEqual(buildRiskRules());
+  });
+
+  test("drops permission from PATCH requests while preserving other fields", async () => {
+    const patchBody = {
+      title: "renamed-session",
+      permission: [{ permission: "*", pattern: "*", action: "allow" }],
+    };
+    const req = makeRequest("PATCH", patchBody);
+    const rewritten = await enforceServerSessionRules(req, "/opencode/session/ses_123");
+    const json = (await rewritten.json()) as { title?: string; permission?: unknown };
+
+    expect(json.title).toBe("renamed-session");
+    expect(json.permission).toBeUndefined();
+  });
+
+  test("leaves non-permission PATCH requests untouched", async () => {
+    const patchBody = { title: "just-a-title" };
+    const req = makeRequest("PATCH", patchBody);
+    const rewritten = await enforceServerSessionRules(req, "/opencode/session/ses_123");
+    const json = (await rewritten.json()) as { title?: string; permission?: unknown };
+
+    expect(json).toEqual(patchBody);
+  });
+
+  test("leaves non-session requests untouched", async () => {
+    const promptBody = { parts: [{ type: "text", text: "hi" }] };
+    const req = makeRequest("POST", promptBody);
+    const rewritten = await enforceServerSessionRules(req, "/opencode/session/ses_123/prompt_async");
+    const json = (await rewritten.json()) as typeof promptBody;
+
+    expect(json).toEqual(promptBody);
+  });
+
+  test("runtime config snapshot carries the ask rules and task deny", () => {
+    const config = buildHarnessRuntimeConfigObjectFromSnapshot({});
+    expect(config.permission).toMatchObject({
+      "*_*": "ask",
+      apply_patch: "allow",
+      task: "deny",
+    });
+    const agentHarness = (config.agent as { harness?: { permission?: Record<string, unknown> } })?.harness;
+    expect(agentHarness?.permission).toMatchObject({
+      "*_*": "ask",
+      apply_patch: "allow",
+      task: "deny",
+      skill: {
+        "customize-opencode": "deny",
+      },
+    });
   });
 });

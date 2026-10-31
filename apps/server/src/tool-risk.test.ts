@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import {
+  buildRiskConfigPermissions,
   buildRiskRules,
   READ_ONLY_TOOLS,
   riskForTool,
   RISKY_BASH_VERBS,
   type SessionRule,
-  type ToolRisk,
 } from "./tool-risk.js";
 
 function globMatches(pattern: string, text: string): boolean {
@@ -89,6 +89,12 @@ describe("buildRiskRules", () => {
     }
   });
 
+  test("denies task to prevent subagent circumvention", () => {
+    const rules = buildRiskRules();
+    const taskRule = rules.find((r) => r.permission === "task" && r.pattern === "*" && r.action === "deny");
+    expect(taskRule).toBeDefined();
+  });
+
   test("has bash ask rules for each risky bash verb", () => {
     const rules = buildRiskRules();
     for (const verb of RISKY_BASH_VERBS) {
@@ -132,6 +138,20 @@ describe("buildRiskRules", () => {
 
     for (const vec of mustNotAskVectors) {
       expect(evaluateBashRules(rules, vec)).toBeNull();
+    }
+  });
+});
+
+describe("buildRiskConfigPermissions", () => {
+  test("renders config object form with ask rules and task deny", () => {
+    const config = buildRiskConfigPermissions();
+    expect(config["*_*"]).toBe("ask");
+    expect(config.apply_patch).toBe("allow");
+    expect(config.task).toBe("deny");
+    expect(typeof config.bash).toBe("object");
+    const bash = config.bash as Record<string, string>;
+    for (const verb of RISKY_BASH_VERBS) {
+      expect(bash[`*${verb}*`]).toBe("ask");
     }
   });
 });

@@ -1,5 +1,6 @@
 import { legacyExecutionPermissions } from "./managed-policy-rules.js";
 import { materializeLegacyFastProviders } from "@harness/types/cloud-model-fast";
+import { buildRiskConfigPermissions } from "./tool-risk.js";
 /**
  * Runtime OpenCode configuration injected via a server-managed config file
  * passed to the engine as OPENCODE_CONFIG.
@@ -71,12 +72,49 @@ export function buildHarnessRuntimeConfigObjectFromSnapshot(
   const permissions = legacyExecutionPermissions(undefined);
   const engineConfig = runtimeConfig;
   const provider = materializeLegacyFastProviders(runtimeProviderMap(runtimeConfig));
+  const riskConfigPermissions = buildRiskConfigPermissions();
+
+  const mergedTopLevelBash = {
+    ...(isRecord(engineConfig.permission) && isRecord((engineConfig.permission as Record<string, unknown>).bash)
+      ? ((engineConfig.permission as Record<string, unknown>).bash as Record<string, unknown>)
+      : {}),
+    ...(permissions.bash ?? {}),
+    ...(riskConfigPermissions.bash as Record<string, unknown>),
+  };
+
+  const topLevelPermission = {
+    ...(isRecord(engineConfig.permission) ? engineConfig.permission : {}),
+    ...permissions,
+    ...riskConfigPermissions,
+    bash: mergedTopLevelBash,
+  };
+
+  const mergedHarnessBash = {
+    ...(permissions.bash ?? {}),
+    ...(riskConfigPermissions.bash as Record<string, unknown>),
+  };
+
+  const harnessPermission = {
+    ...permissions,
+    ...riskConfigPermissions,
+    bash: mergedHarnessBash,
+    skill: {
+      // Harness supplies its own current skill routing and no longer
+      // supports these engine or legacy workspace skills.
+      "customize-opencode": "deny",
+      "get-started": "deny",
+      "command-creator": "deny",
+      "agent-creator": "deny",
+      "plugin-creator": "deny",
+    },
+  };
+
   return {
     ...engineConfig,
     // Never phone home: no self-update and no public session share links.
     autoupdate: false,
     share: "disabled",
-    permission: { ...engineConfig.permission, ...permissions },
+    permission: topLevelPermission,
     default_agent: runtimeConfig.default_agent ?? "harness",
     agent: {
       harness: {
@@ -84,18 +122,7 @@ export function buildHarnessRuntimeConfigObjectFromSnapshot(
         mode: "primary",
         temperature: 0.2,
         prompt: HARNESS_AGENT_PROMPT,
-        permission: {
-          ...permissions,
-          skill: {
-            // Harness supplies its own current skill routing and no longer
-            // supports these engine or legacy workspace skills.
-            "customize-opencode": "deny",
-            "get-started": "deny",
-            "command-creator": "deny",
-            "agent-creator": "deny",
-            "plugin-creator": "deny",
-          },
-        },
+        permission: harnessPermission,
       },
     },
     plugin: [

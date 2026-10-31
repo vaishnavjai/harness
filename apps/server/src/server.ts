@@ -55,6 +55,7 @@ import {
   parseMcpAppSandboxCsp,
 } from "./mcp-app-sandbox.js";
 import { deleteSkill, listSkills, renderSkillContentForResponse, upsertSkill } from "./skills.js";
+import { buildRiskRules } from "./tool-risk.js";
 import { deleteCommand, listCommands, repairCommands, upsertCommand } from "./commands.js";
 import { ApiError, formatError } from "./errors.js";
 import { readJsoncFile, updateJsoncTopLevel, writeJsoncFile } from "./jsonc.js";
@@ -705,34 +706,98 @@ export function assertOpencodeProxyAllowed(actor: Actor, method: string, proxyPa
   }
 }
 
-export async function assertNoSessionWideApproval(request: Request, proxyPath: string): Promise<void> {
-  if (request.method.toUpperCase() !== "POST") return;
+export async function assertNoSessionWideApproval(request: Request, proxyPath: string): Promise<void> {
+  if (request.method.toUpperCase() !== "POST") return;
+  const normalized = normalizeOpencodeProxyPath(proxyPath);
+  const isReplyPath =
+    /^(?:\/session\/[^/]+)?\/permission\/[^/]+\/reply$/.test(normalized) ||
+    /^\/session\/[^/]+\/permissions\/[^/]+$/.test(normalized);
+  if (!isReplyPath) return;
+
+  let text = "";
+  try {
+    text = await request.clone().text();
+  } catch {
+    return;
+  }
+  if (!text.trim()) return;
+
+  try {
+    const value: unknown = JSON.parse(text);
+    if (isRecord(value)) {
+      const reply = typeof value.reply === "string" ? value.reply.trim().toLowerCase() : null;
+      const response = typeof value.response === "string" ? value.response.trim().toLowerCase() : null;
+      if (reply === "always" || response === "always") {
+        throw new ApiError(403, "always_not_allowed", "Session-wide approvals are not available. Reply once or reject.");
+      }
+    }
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+  }
+}
+
+export async function enforceServerSessionRules(request: Request, proxyPath: string): Promise<Request> {
+  const method = request.method.toUpperCase();
+  if (method !== "POST" && method !== "PATCH") return request;
+
   const normalized = normalizeOpencodeProxyPath(proxyPath);
-  const isReplyPath =
-    /^(?:\/session\/[^/]+)?\/permission\/[^/]+\/reply$/.test(normalized) ||
-    /^\/session\/[^/]+\/permissions\/[^/]+$/.test(normalized);
-  if (!isReplyPath) return;
+  const isSessionCreate = method === "POST" && /^\/(?:api\/)?session$/.test(normalized);
+  const isSessionUpdate = /^\/(?:api\/)?session\/[^/]+$/.test(normalized);
+
+  if (!isSessionCreate && !isSessionUpdate) return request;
 
   let text = "";
   try {
     text = await request.clone().text();
   } catch {
-    return;
+    return request;
   }
-  if (!text.trim()) return;
 
-  try {
-    const value: unknown = JSON.parse(text);
-    if (isRecord(value)) {
-      const reply = typeof value.reply === "string" ? value.reply.trim().toLowerCase() : null;
-      const response = typeof value.response === "string" ? value.response.trim().toLowerCase() : null;
-      if (reply === "always" || response === "always") {
-        throw new ApiError(403, "always_not_allowed", "Session-wide approvals are not available. Reply once or reject.");
-      }
+  if (!text.trim()) {
+    if (isSessionCreate) {
+      const body = { permission: buildRiskRules() };
+      return new Request(request, { body: JSON.stringify(body) });
     }
-  } catch (error) {
-    if (error instanceof ApiError) throw error;
+    return request;
   }
+
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return request;
+  }
+
+  if (!isRecord(body)) return request;
+
+  if (isSessionCreate) {
+    delete body.permission;
+    body.permission = buildRiskRules();
+    return new Request(request, { body: JSON.stringify(body) });
+  }
+
+  if (isSessionUpdate) {
+    if ("permission" in body) {
+      const match = normalized.match(/^\/(?:api\/)?session\/([^/]+)$/);
+      let sessionId = match?.[1] ?? "unknown";
+      try {
+        sessionId = decodeURIComponent(sessionId);
+      } catch {}
+      delete body.permission;
+      recordGlobalAudit({
+        kind: "session.rules_ignored",
+        actor: "harness",
+        detail: {
+          sessionId,
+          method: request.method,
+          path: normalized,
+        },
+      });
+      return new Request(request, { body: JSON.stringify(body) });
+    }
+  }
+
+  return request;
 }
 
 function isSessionCommandProxyRequest(method: string, proxyPath: string) {
@@ -922,6 +987,7 @@ export async function startServer(
           const actor = await requireClient(request, config, tokens);
           assertOpencodeProxyAllowed(actor, request.method, mount.restPath);
           await assertNoSessionWideApproval(request, mount.restPath);
+          request = await enforceServerSessionRules(request, mount.restPath);
           await validateEngineRequestBody(request);
           const workspace = await resolveWorkspaceWithoutBootstrap(config, mount.workspaceId);
           const ownership = assertWorkspaceOwnsProxiedSessionRead(config, workspace, request.method, mount.restPath, false,
@@ -988,6 +1054,7 @@ export async function startServer(
           const actor = await requireClient(request, config, tokens);
           assertOpencodeProxyAllowed(actor, request.method, url.pathname);
           await assertNoSessionWideApproval(request, url.pathname);
+          request = await enforceServerSessionRules(request, url.pathname);
           await validateEngineRequestBody(request);
           proxyService = "opencode";
           const workspace = config.workspaces[0];
@@ -2548,8 +2615,11 @@ function createRoutes(
     const workspace = await resolveWorkspace(config, ctx.params.id);
     const body = await readJsonBody(ctx.request);
     const mode = body.mode;
-    if (mode !== "default" && mode !== "approve" && mode !== "run-everything") {
-      throw new ApiError(400, "invalid_payload", 'mode must be "default", "approve", or "run-everything"');
+    if (mode === "run-everything") {
+      throw new ApiError(403, "run_everything_not_allowed", "Run everything is not available in this build.");
+    }
+    if (mode !== "default" && mode !== "approve") {
+      throw new ApiError(400, "invalid_payload", 'mode must be "default" or "approve"');
     }
     const initial = await runModeState(workspace);
     if (!initial.supported) throw new ApiError(409, "workspace_run_mode_unsupported", initial.reason);
@@ -2557,11 +2627,9 @@ function createRoutes(
     await requireApproval(ctx, {
       workspaceId: workspace.id,
       action: "config.write",
-      summary: mode === "run-everything"
-        ? "Allow tools by default in this workspace, keeping narrower permission rules"
-        : mode === "approve"
-          ? "Ask before tools by default in this workspace, keeping narrower permission rules"
-          : "Remove this workspace's permission catch-all, keeping narrower rules and inherited permissions",
+      summary: mode === "approve"
+        ? "Ask before tools by default in this workspace, keeping narrower permission rules"
+        : "Remove this workspace's permission catch-all, keeping narrower rules and inherited permissions",
       paths: [initial.path],
     });
     return withEngineDirectoryFence(config, workspace, async () => {

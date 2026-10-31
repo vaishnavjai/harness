@@ -94,6 +94,8 @@ export function buildRiskRules(): SessionRule[] {
     rules.push({ permission: tool, pattern: "*", action: "allow" });
   }
 
+  rules.push({ permission: "task", pattern: "*", action: "deny" });
+
   for (const verb of RISKY_BASH_VERBS) {
     rules.push({
       permission: "bash",
@@ -103,4 +105,24 @@ export function buildRiskRules(): SessionRule[] {
   }
 
   return rules;
+}
+
+export function buildRiskConfigPermissions(): Record<string, unknown> {
+  const bash: Record<string, "ask"> = {};
+  for (const verb of RISKY_BASH_VERBS) {
+    bash[`*${verb}*`] = "ask";
+  }
+
+  const result: Record<string, unknown> = {
+    "*_*": "ask",
+    apply_patch: "allow",
+    task: "deny",
+  };
+
+  for (const tool of READ_ONLY_TOOLS) {
+    result[tool] = "allow";
+  }
+
+  result.bash = bash;
+  return result;
 }

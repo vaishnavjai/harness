@@ -28,7 +28,7 @@ async function workspaceRoot(content?: string) {
 
 afterEach(async () => {
   while (stops.length) await stops.pop()?.();
-  while (roots.length) await rm(roots.pop()!, { recursive: true, force: true });
+  while (roots.length) { const r = roots.pop()!; try { await rm(r, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); } catch {} }
   for (const [key, value] of Object.entries(savedEnv)) {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
@@ -156,13 +156,20 @@ describe("workspace run mode API", () => {
     const { root, origin, base, put, engineState } = await startModeServer();
     expect((await fetch(base)).status).toBe(401);
     expect(await (await fetch(base, { headers })).json()).toEqual({ mode: "default", catchAll: null, supported: true, path: opencodeConfigPath(root), refreshPending: false });
-    const changed = await put("run-everything");
+    const rejected = await put("run-everything");
+    expect(rejected.status).toBe(403);
+    expect(await rejected.json()).toMatchObject({
+      code: "run_everything_not_allowed",
+      message: "Run everything is not available in this build.",
+    });
+
+    const changed = await put("approve");
     expect(changed.status).toBe(200);
-    expect(await changed.json()).toMatchObject({ mode: "run-everything", catchAll: "allow", supported: true, changed: true, refresh: "reloaded" });
-    expect(parse(await readFile(opencodeConfigPath(root), "utf8"))).toEqual({ permission: { "*": "allow", edit: "deny" }, model: "local/model" });
+    expect(await changed.json()).toMatchObject({ mode: "approve", catchAll: "ask", supported: true, changed: true, refresh: "reloaded" });
+    expect(parse(await readFile(opencodeConfigPath(root), "utf8"))).toEqual({ permission: { "*": "ask", edit: "deny" }, model: "local/model" });
     expect(engineState.disposals).toBe(1);
     expect(engineState.probes.every((directory) => directory === root)).toBe(true);
-    expect(await (await put("run-everything")).json()).toMatchObject({ changed: false, refresh: "skipped" });
+    expect(await (await put("approve")).json()).toMatchObject({ changed: false, refresh: "skipped" });
     expect(engineState.disposals).toBe(1);
     expect(await (await put("default")).json()).toMatchObject({ mode: "default", catchAll: null, changed: true, refresh: "reloaded" });
     expect((await put("unknown")).status).toBe(400);
@@ -182,7 +189,7 @@ describe("workspace run mode API", () => {
     const before = await readFile(opencodeConfigPath(root), "utf8");
     for (const statuses of [{ current: { type: "idle" }, other: { type: "busy" } }, { child: { type: "retry", attempt: 1 } }]) {
       engineState.statuses = statuses;
-      expect(await (await put("run-everything")).json()).toMatchObject({ code: "workspace_run_mode_busy" });
+      expect(await (await put("approve")).json()).toMatchObject({ code: "workspace_run_mode_busy" });
     }
     engineState.statuses = {};
     engineState.permissions = [{ id: "permission_1", sessionID: "other" }];
