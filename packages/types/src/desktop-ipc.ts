@@ -62,6 +62,16 @@ export type DesktopNotificationResult =
   | { ok: true }
   | { ok: false; reason: string };
 
+export type DesktopAuthSession = {
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: number;
+  user?: {
+    id: string;
+    email: string;
+  };
+};
+
 export type HarnessServerInfo = {
   running: boolean;
   /**
@@ -533,6 +543,11 @@ export type DesktopCommandMap = {
   memoryProbeEndpoint: { args: []; result: HarnessMemoryProbe };
   auditLogRead: { args: [input?: { limit?: number }]; result: { path: string; records: HarnessAuditRecord[] } };
   auditLogVerify: { args: []; result: HarnessAuditVerification };
+  // Auth session persistence (encrypted in desktop secret store)
+  authStoreSession: { args: [session: DesktopAuthSession]; result: void };
+  authReadSession: { args: []; result: DesktopAuthSession | null };
+  authClearSession: { args: []; result: void };
+
   getUiControlBridgeInfo: { args: []; result: UiControlBridgeInfo | null };
   getHarnessUiMcpCommand: { args: []; result: string[] };
   getComputerUseMcpCommand: { args: []; result: string[] };

@@ -95,6 +95,7 @@ import { createDesktopAudit } from "./desktop-audit.mjs";
 import { createEgressRecorder, describeDestination, installAppWindowNetworkBoundary } from "./network-boundary.mjs";
 import { createMemoryService } from "./memory-service.mjs";
 import { createSecretStore } from "./secret-store.mjs";
+import { clearAuthSession, readAuthSession, storeAuthSession } from "./auth-session.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const APP_ROOT = path.resolve(__dirname, "../../..");
@@ -1980,6 +1981,15 @@ const desktopCommandHandlers = {
   },
   "memorySetApiKey": async (event, ...args) => {
       return memoryService.setApiKey(args[0]);
+  },
+  "authStoreSession": async (event, ...args) => {
+      return storeAuthSession(harnessSecretStore, args[0]);
+  },
+  "authReadSession": async (event, ...args) => {
+      return readAuthSession(harnessSecretStore);
+  },
+  "authClearSession": async (event, ...args) => {
+      return clearAuthSession(harnessSecretStore);
   },
   "memoryStart": async (event, ...args) => {
       return memoryService.start();

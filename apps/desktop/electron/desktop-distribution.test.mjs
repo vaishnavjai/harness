@@ -128,6 +128,9 @@ describe("enterprisePreactivationCommandAllowed", () => {
     assert.equal(enterprisePreactivationCommandAllowed("getDesktopBootstrapConfig"), true);
     assert.equal(enterprisePreactivationCommandAllowed("setDesktopBootstrapConfig"), true);
     assert.equal(enterprisePreactivationCommandAllowed("appBuildInfo"), true);
+    assert.equal(enterprisePreactivationCommandAllowed("authStoreSession"), true);
+    assert.equal(enterprisePreactivationCommandAllowed("authReadSession"), true);
+    assert.equal(enterprisePreactivationCommandAllowed("authClearSession"), true);
     assert.equal(enterprisePreactivationCommandAllowed("engineInfo"), false);
     assert.equal(enterprisePreactivationCommandAllowed("runtimeBootstrap"), false);
     assert.equal(enterprisePreactivationCommandAllowed("terminalCreate"), false);

@@ -10,6 +10,7 @@ export type {
   BrandIconApplyResult,
   BrandIconState,
   CacheResetResult,
+  DesktopAuthSession,
   DesktopBootstrapConfig,
   DesktopDistributionInfo,
   DesktopCommandArgs,
