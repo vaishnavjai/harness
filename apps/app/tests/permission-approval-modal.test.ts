@@ -1,13 +1,38 @@
-import { describe, expect, test } from "bun:test";
-import { DomUtils, parseDocument } from "htmlparser2";
-import React from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import React, { act, type ReactNode } from "react";
 import type { PendingPermission } from "../src/app/types";
 
 import {
   PermissionApprovalPanel,
   permissionDetailRows,
 } from "../src/react-app/domains/session/chat/permission-approval-modal";
+
+const ownedDom = typeof window === "undefined";
+if (ownedDom) GlobalRegistrator.register({ url: "http://localhost/" });
+const { createRoot } = await import("react-dom/client");
+const actEnvironment = Reflect.get(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+const cleanups: (() => Promise<void>)[] = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0)) await cleanup();
+});
+afterAll(async () => {
+  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", actEnvironment);
+  if (ownedDom) await GlobalRegistrator.unregister();
+});
+
+async function mount(node: ReactNode) {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(node));
+  cleanups.push(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+  });
+  return host;
+}
 
 function pendingPermission(overrides: Partial<PendingPermission> = {}): PendingPermission {
   return {
@@ -24,12 +49,6 @@ function pendingPermission(overrides: Partial<PendingPermission> = {}): PendingP
     protocol: "legacy",
     ...overrides,
   };
-}
-
-function buttonText(markup: string): string[] {
-  const document = parseDocument(markup);
-  return DomUtils.findAll((element) => element.name === "button", document.children)
-    .map((button) => DomUtils.textContent(button).replace(/\s+/g, " ").trim());
 }
 
 describe("permission approval modal helpers", () => {
@@ -75,31 +94,55 @@ describe("permission approval modal helpers", () => {
     ]);
   });
 
-  test("keeps keyboard order on the safer one-shot approval before session approval", () => {
-    const html = renderToStaticMarkup(
+  test("renders exactly two buttons (Deny, Allow once), replies once/reject on click, Escape rejects, and has no allow for session", async () => {
+    const respondPermission = mock((_id: string, _reply: "once" | "reject") => {});
+    const host = await mount(
       React.createElement(PermissionApprovalPanel, {
         permission: pendingPermission(),
-        respondPermission: () => {},
+        respondPermission,
       }),
     );
 
-    expect(buttonText(html)).toEqual(["Deny", "Allow once", "Allow for session"]);
+    const buttons = [...host.querySelectorAll<HTMLButtonElement>("button")];
+    const buttonTexts = buttons.map((button) => button.textContent?.replace(/\s+/g, " ").trim());
+    expect(buttonTexts).toEqual(["Deny", "Allow once"]);
+    expect(host.textContent).not.toContain("Allow for session");
+
+    // Click Allow once
+    await act(async () => {
+      buttons[1]?.click();
+    });
+    expect(respondPermission).toHaveBeenCalledWith("permission-1", "once");
+
+    // Click Deny
+    await act(async () => {
+      buttons[0]?.click();
+    });
+    expect(respondPermission).toHaveBeenCalledWith("permission-1", "reject");
+
+    // Escape replies reject
+    const panel = host.querySelector<HTMLElement>("[tabindex]");
+    expect(panel).not.toBeNull();
+    await act(async () => {
+      panel?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(respondPermission).toHaveBeenCalledWith("permission-1", "reject");
   });
 
-  test("uses readable labels for generic permission titles", () => {
-    const html = renderToStaticMarkup(
+  test("uses readable labels for generic permission titles", async () => {
+    const host = await mount(
       React.createElement(PermissionApprovalPanel, {
         permission: pendingPermission({ permission: "todowrite" }),
         respondPermission: () => {},
       }),
     );
 
-    expect(html).toContain("Approve Todo write?");
-    expect(html).not.toContain("Approve todowrite?");
+    expect(host.textContent).toContain("Approve Todo write?");
+    expect(host.textContent).not.toContain("Approve todowrite?");
   });
 
-  test("identifies a permission requested by a child session", () => {
-    const html = renderToStaticMarkup(
+  test("identifies a permission requested by a child session", async () => {
+    const host = await mount(
       React.createElement(PermissionApprovalPanel, {
         permission: pendingPermission({ sessionID: "session-child" }),
         sourceTitle: "Investigate the deployment failure",
@@ -107,7 +150,7 @@ describe("permission approval modal helpers", () => {
       }),
     );
 
-    expect(html).toContain('data-permission-source="child-session"');
-    expect(html).toContain("Requested by Investigate the deployment failure");
+    expect(host.querySelector('[data-permission-source="child-session"]')).not.toBeNull();
+    expect(host.textContent).toContain("Requested by Investigate the deployment failure");
   });
 });
