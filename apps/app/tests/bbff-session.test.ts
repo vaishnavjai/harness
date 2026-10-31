@@ -375,4 +375,108 @@ describe("createAccessTokenProvider", () => {
     expect(typeof p1.getToken).toBe("function");
     expect(typeof p1.getSession).toBe("function");
   });
+
+  test("sign-out during a refresh in flight does not undo sign-out", async () => {
+    let storeCalls = 0;
+    let storedSession: SupabaseSession | null = makeSampleSession(baseNowSec + 60, "expiring");
+    const received: (SupabaseSession | null)[] = [];
+    let refreshStarted = false;
+    let resolveRefresh!: (session: SupabaseSession) => void;
+    const refreshPromise = new Promise<SupabaseSession>((resolve) => {
+      resolveRefresh = resolve;
+    });
+
+    const provider = createAccessTokenProvider({
+      readSession: async () => storedSession,
+      storeSession: async (s) => {
+        storeCalls++;
+        storedSession = s;
+      },
+      clearSession: async () => {
+        storedSession = null;
+      },
+      refresh: () => {
+        refreshStarted = true;
+        return refreshPromise;
+      },
+      now: () => baseNowMs,
+      config: TEST_CONFIG,
+    });
+
+    provider.subscribe((s) => received.push(s));
+
+    // Starts the refresh because storedSession is near expiry
+    const tokenPromise = provider.getToken();
+
+    while (!refreshStarted) {
+      await new Promise((r) => setTimeout(r, 1));
+    }
+
+    // Call signOut while refresh is in flight
+    await provider.signOut();
+
+    // Now resolve the refresh with a new session
+    const refreshedSession = makeSampleSession(baseNowSec + 3600, "refreshed");
+    resolveRefresh(refreshedSession);
+
+    const token = await tokenPromise;
+    expect(token).toBeNull();
+    expect(storeCalls).toBe(0);
+
+    // No subscriber received a non-null session after the sign-out
+    expect(received).toEqual([null]);
+
+    // A later getToken() returns null
+    const laterToken = await provider.getToken();
+    expect(laterToken).toBeNull();
+  });
+
+  test("setSession during a refresh that then fails with session_expired does not clear new session", async () => {
+    let clearCalls = 0;
+    let storedSession: SupabaseSession | null = makeSampleSession(baseNowSec + 60, "expiring");
+    let refreshStarted = false;
+    let rejectRefresh!: (err: unknown) => void;
+    const refreshPromise = new Promise<SupabaseSession>((_, reject) => {
+      rejectRefresh = reject;
+    });
+
+    const provider = createAccessTokenProvider({
+      readSession: async () => storedSession,
+      storeSession: async (s) => {
+        storedSession = s;
+      },
+      clearSession: async () => {
+        clearCalls++;
+        storedSession = null;
+      },
+      refresh: () => {
+        refreshStarted = true;
+        return refreshPromise;
+      },
+      now: () => baseNowMs,
+      config: TEST_CONFIG,
+    });
+
+    // Start refresh
+    const getSessionPromise = provider.getSession();
+
+    while (!refreshStarted) {
+      await new Promise((r) => setTimeout(r, 1));
+    }
+
+    // setSession occurs while refresh is in flight
+    const newSession = makeSampleSession(baseNowSec + 7200, "new-session");
+    await provider.setSession(newSession);
+
+    // Refresh settles with session_expired
+    rejectRefresh(new SupabaseAuthError("session_expired", 401));
+
+    await getSessionPromise;
+
+    // clearSession must NOT be called by the stale failure and the new session stays
+    expect(clearCalls).toBe(0);
+    expect(storedSession).toEqual(newSession);
+    expect(await provider.getSession()).toEqual(newSession);
+    expect(await provider.getToken()).toBe("access-token-new-session");
+  });
 });

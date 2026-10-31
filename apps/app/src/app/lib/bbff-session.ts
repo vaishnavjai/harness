@@ -76,6 +76,7 @@ export function createAccessTokenProvider(deps?: AccessTokenProviderDeps): Acces
 
   const subscribers = new Set<(session: SupabaseSession | null) => void>();
   let inFlightRefresh: Promise<SupabaseSession | null> | null = null;
+  let sessionGeneration = 0;
 
   function notifySubscribers(session: SupabaseSession | null): void {
     for (const cb of Array.from(subscribers)) {
@@ -93,6 +94,7 @@ export function createAccessTokenProvider(deps?: AccessTokenProviderDeps): Acces
   }
 
   async function performRefresh(currentSession: SupabaseSession): Promise<SupabaseSession | null> {
+    const generation = sessionGeneration;
     const nowSeconds = getNowSeconds();
     try {
       const refreshed = await refresh({
@@ -100,10 +102,17 @@ export function createAccessTokenProvider(deps?: AccessTokenProviderDeps): Acces
         ...(deps?.config ? { config: deps.config } : {}),
         now,
       });
+      if (generation !== sessionGeneration) {
+        return null;
+      }
       await storeSession(refreshed);
       notifySubscribers(refreshed);
       return refreshed;
     } catch (err) {
+      if (generation !== sessionGeneration) {
+        return null;
+      }
+
       const isSessionExpired =
         (err instanceof SupabaseAuthError && err.kind === "session_expired") ||
         (Boolean(err) && typeof err === "object" && (err as { kind?: string }).kind === "session_expired");
@@ -161,11 +170,13 @@ export function createAccessTokenProvider(deps?: AccessTokenProviderDeps): Acces
   }
 
   async function setSession(session: SupabaseSession): Promise<void> {
+    sessionGeneration++;
     await storeSession(session);
     notifySubscribers(session);
   }
 
   async function signOut(): Promise<void> {
+    sessionGeneration++;
     await clearSession();
     notifySubscribers(null);
   }
