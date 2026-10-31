@@ -84,6 +84,26 @@ export const RISKY_BASH_VERBS = [
   "mail",
 ] as const;
 
+export function bashPatternsForVerb(verb: string): string[] {
+  return [
+    `${verb}*`,
+    `* ${verb}*`,
+    `*;${verb}*`,
+    `*&${verb}*`,
+    `*|${verb}*`,
+    `*(${verb}*`,
+    `*\`${verb}*`,
+    `*"${verb}*`,
+    `*'${verb}*`,
+    `*/${verb}`,
+    `*/${verb} *`,
+    `*/${verb}.exe*`,
+    `*\\${verb}`,
+    `*\\${verb} *`,
+    `*\\${verb}.exe*`,
+  ];
+}
+
 export function buildRiskRules(): SessionRule[] {
   const rules: SessionRule[] = [
     { permission: "*_*", pattern: "*", action: "ask" },
@@ -97,11 +117,13 @@ export function buildRiskRules(): SessionRule[] {
   rules.push({ permission: "task", pattern: "*", action: "deny" });
 
   for (const verb of RISKY_BASH_VERBS) {
-    rules.push({
-      permission: "bash",
-      pattern: `*${verb}*`,
-      action: "ask",
-    });
+    for (const pattern of bashPatternsForVerb(verb)) {
+      rules.push({
+        permission: "bash",
+        pattern,
+        action: "ask",
+      });
+    }
   }
 
   return rules;
@@ -110,7 +132,9 @@ export function buildRiskRules(): SessionRule[] {
 export function buildRiskConfigPermissions(): Record<string, unknown> {
   const bash: Record<string, "ask"> = {};
   for (const verb of RISKY_BASH_VERBS) {
-    bash[`*${verb}*`] = "ask";
+    for (const pattern of bashPatternsForVerb(verb)) {
+      bash[pattern] = "ask";
+    }
   }
 
   const result: Record<string, unknown> = {

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  bashPatternsForVerb,
   buildRiskConfigPermissions,
   buildRiskRules,
   READ_ONLY_TOOLS,
@@ -98,9 +99,22 @@ describe("buildRiskRules", () => {
   test("has bash ask rules for each risky bash verb", () => {
     const rules = buildRiskRules();
     for (const verb of RISKY_BASH_VERBS) {
-      const match = rules.find((r) => r.permission === "bash" && r.pattern === `*${verb}*` && r.action === "ask");
-      expect(match).toBeDefined();
+      for (const pattern of bashPatternsForVerb(verb)) {
+        const match = rules.find((r) => r.permission === "bash" && r.pattern === pattern && r.action === "ask");
+        expect(match).toBeDefined();
+      }
     }
+  });
+
+  test("buildRiskRules and buildRiskConfigPermissions list exactly the same bash patterns", () => {
+    const rules = buildRiskRules();
+    const config = buildRiskConfigPermissions();
+    const rulePatterns = rules.filter((r) => r.permission === "bash").map((r) => r.pattern);
+    const configBash = config.bash as Record<string, string>;
+    const configPatterns = Object.keys(configBash);
+
+    expect(new Set(rulePatterns)).toEqual(new Set(configPatterns));
+    expect(rulePatterns.length).toBe(configPatterns.length);
   });
 
   test("matches all required MUST ask bash vectors", () => {
@@ -108,15 +122,43 @@ describe("buildRiskRules", () => {
     const mustAskVectors = [
       "curl http://x",
       "echo hi && curl http://x",
-      "echo hi; curl http://x",
-      "echo a | curl -d @- http://x",
+      "echo hi;curl http://x",
+      "echo a|curl -d @- http://x",
+      "(curl http://x)",
+      "echo $(curl http://x)",
+      "echo `curl http://x`",
+      "/usr/bin/curl http://x",
+      "C:\\Windows\\System32\\curl.exe http://x",
+      'powershell -c "Invoke-WebRequest http://x"',
       "rm -rf somedir",
       "cd d && rm f",
+      "sudo rm f",
+      "xargs rm",
+      "timeout 5 curl http://x",
+      "env X=1 curl http://x",
       "del f",
-      'powershell -c "Invoke-WebRequest http://x"',
       "cmd /c del f",
+      "Remove-Item f",
       "git push",
+      "git push origin main",
       "npm publish",
+      "npm publish --tag x",
+      "git reset --hard HEAD~1",
+      "git branch -D x",
+      "docker push img",
+      "kubectl delete pod x",
+      "dd if=/dev/zero of=x",
+      "sendmail a@b",
+      "mail -s s a@b",
+      "gh pr create",
+      "ssh host",
+      "scp a b:c",
+      "nc host 80",
+      "format C:",
+      "shred f",
+      "wget http://x",
+      "iwr http://x",
+      "irm http://x",
     ];
 
     for (const vec of mustAskVectors) {
@@ -127,13 +169,34 @@ describe("buildRiskRules", () => {
   test("does not match any required MUST NOT ask bash vectors", () => {
     const rules = buildRiskRules();
     const mustNotAskVectors = [
-      "echo hi",
-      "ls",
+      "git add -A",
+      "git add .",
       "git status",
       "git diff",
+      "git log --oneline",
+      'git commit -m "update the model"',
+      "grep -rn record src",
+      "sed -i s/a/b/ f",
+      "pnpm install",
+      "pnpm run build",
+      "bun test",
       "node script.js",
-      "pnpm test",
-      "cat file",
+      "npx tsc --noEmit",
+      "python main.py",
+      "ls -la",
+      "ls adding",
+      "cat package.json",
+      "cat README.md",
+      "cat src/format.ts",
+      "cat src\\format.ts",
+      "cat words.txt",
+      "echo hello",
+      'echo "keyboard"',
+      "mkdir -p out",
+      "cp a b",
+      "mv a b",
+      "head -n 20 file",
+      "grep model src",
     ];
 
     for (const vec of mustNotAskVectors) {
@@ -151,7 +214,9 @@ describe("buildRiskConfigPermissions", () => {
     expect(typeof config.bash).toBe("object");
     const bash = config.bash as Record<string, string>;
     for (const verb of RISKY_BASH_VERBS) {
-      expect(bash[`*${verb}*`]).toBe("ask");
+      for (const pattern of bashPatternsForVerb(verb)) {
+        expect(bash[pattern]).toBe("ask");
+      }
     }
   });
 });
