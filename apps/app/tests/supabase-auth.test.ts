@@ -183,6 +183,88 @@ describe("signInWithPassword", () => {
     expect(fetchCalls).toBe(0);
   });
 
+  test("non-https auth URL throws not_configured without calling fetch", async () => {
+    let fetchCalls = 0;
+    const fakeFetch: typeof fetch = async () => {
+      fetchCalls += 1;
+      return new Response("{}", { status: 200 });
+    };
+
+    let caught: unknown;
+    try {
+      await signInWithPassword({
+        config: { supabaseUrl: "http://auth.example.test", supabaseAnonKey: "k" },
+        fetchImpl: fakeFetch,
+        email,
+        password,
+      });
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(caught).toBeInstanceOf(SupabaseAuthError);
+    expect((caught as SupabaseAuthError).kind).toBe("not_configured");
+    expect(fetchCalls).toBe(0);
+  });
+
+  test("loopback http auth URL calls fetch and succeeds", async () => {
+    let fetchCalls = 0;
+    let calledUrl = "";
+    const fakeFetch: typeof fetch = async (url) => {
+      fetchCalls += 1;
+      calledUrl = String(url);
+      return new Response(
+        JSON.stringify({
+          access_token: "fake-access-token",
+          refresh_token: "fake-refresh-token",
+          expires_at: 1900000000,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    };
+
+    const session = await signInWithPassword({
+      config: { supabaseUrl: "http://127.0.0.1:54321", supabaseAnonKey: "k" },
+      fetchImpl: fakeFetch,
+      email,
+      password,
+    });
+
+    expect(fetchCalls).toBe(1);
+    expect(calledUrl).toBe("http://127.0.0.1:54321/auth/v1/token?grant_type=password");
+    expect(session.accessToken).toBe("fake-access-token");
+    expect(session.refreshToken).toBe("fake-refresh-token");
+  });
+
+  test("https auth URL with trailing slash calls fetch and succeeds", async () => {
+    let fetchCalls = 0;
+    let calledUrl = "";
+    const fakeFetch: typeof fetch = async (url) => {
+      fetchCalls += 1;
+      calledUrl = String(url);
+      return new Response(
+        JSON.stringify({
+          access_token: "fake-access-token",
+          refresh_token: "fake-refresh-token",
+          expires_at: 1900000000,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    };
+
+    const session = await signInWithPassword({
+      config: { supabaseUrl: "https://auth.example.test/", supabaseAnonKey: "k" },
+      fetchImpl: fakeFetch,
+      email,
+      password,
+    });
+
+    expect(fetchCalls).toBe(1);
+    expect(calledUrl).toBe("https://auth.example.test/auth/v1/token?grant_type=password");
+    expect(session.accessToken).toBe("fake-access-token");
+    expect(session.refreshToken).toBe("fake-refresh-token");
+  });
+
   test("network failure throws network error", async () => {
     const fakeFetch: typeof fetch = async () => {
       throw new Error("DNS resolution failed");
@@ -338,6 +420,85 @@ describe("refreshSession", () => {
     expect(caught).toBeInstanceOf(SupabaseAuthError);
     expect((caught as SupabaseAuthError).kind).toBe("not_configured");
     expect(fetchCalls).toBe(0);
+  });
+
+  test("non-https auth URL throws not_configured without calling fetch", async () => {
+    let fetchCalls = 0;
+    const fakeFetch: typeof fetch = async () => {
+      fetchCalls += 1;
+      return new Response("{}", { status: 200 });
+    };
+
+    let caught: unknown;
+    try {
+      await refreshSession({
+        config: { supabaseUrl: "http://auth.example.test", supabaseAnonKey: "k" },
+        fetchImpl: fakeFetch,
+        refreshToken,
+      });
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(caught).toBeInstanceOf(SupabaseAuthError);
+    expect((caught as SupabaseAuthError).kind).toBe("not_configured");
+    expect(fetchCalls).toBe(0);
+  });
+
+  test("loopback http auth URL calls fetch and succeeds", async () => {
+    let fetchCalls = 0;
+    let calledUrl = "";
+    const fakeFetch: typeof fetch = async (url) => {
+      fetchCalls += 1;
+      calledUrl = String(url);
+      return new Response(
+        JSON.stringify({
+          access_token: "new-access-token",
+          refresh_token: "new-refresh-token",
+          expires_at: 1900000000,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    };
+
+    const session = await refreshSession({
+      config: { supabaseUrl: "http://127.0.0.1:54321", supabaseAnonKey: "k" },
+      fetchImpl: fakeFetch,
+      refreshToken,
+    });
+
+    expect(fetchCalls).toBe(1);
+    expect(calledUrl).toBe("http://127.0.0.1:54321/auth/v1/token?grant_type=refresh_token");
+    expect(session.accessToken).toBe("new-access-token");
+    expect(session.refreshToken).toBe("new-refresh-token");
+  });
+
+  test("https auth URL with trailing slash calls fetch and succeeds", async () => {
+    let fetchCalls = 0;
+    let calledUrl = "";
+    const fakeFetch: typeof fetch = async (url) => {
+      fetchCalls += 1;
+      calledUrl = String(url);
+      return new Response(
+        JSON.stringify({
+          access_token: "new-access-token",
+          refresh_token: "new-refresh-token",
+          expires_at: 1900000000,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    };
+
+    const session = await refreshSession({
+      config: { supabaseUrl: "https://auth.example.test/", supabaseAnonKey: "k" },
+      fetchImpl: fakeFetch,
+      refreshToken,
+    });
+
+    expect(fetchCalls).toBe(1);
+    expect(calledUrl).toBe("https://auth.example.test/auth/v1/token?grant_type=refresh_token");
+    expect(session.accessToken).toBe("new-access-token");
+    expect(session.refreshToken).toBe("new-refresh-token");
   });
 
   test("network failure throws network error", async () => {

@@ -1,4 +1,4 @@
-import { readSupabaseConfig } from "./supabase-config";
+import { isSupabaseConfigured, readSupabaseConfig } from "./supabase-config";
 
 export type SupabaseSession = {
   accessToken: string;
@@ -95,7 +95,7 @@ export async function signInWithPassword(
   const supabaseUrl = config?.supabaseUrl?.trim().replace(/\/+$/, "") ?? "";
   const supabaseAnonKey = config?.supabaseAnonKey?.trim() ?? "";
 
-  if (!supabaseUrl || !supabaseAnonKey) {
+  if (!isSupabaseConfigured({ supabaseUrl, supabaseAnonKey })) {
     throw new SupabaseAuthError("not_configured");
   }
 
@@ -147,7 +147,7 @@ export async function refreshSession(
   const supabaseUrl = config?.supabaseUrl?.trim().replace(/\/+$/, "") ?? "";
   const supabaseAnonKey = config?.supabaseAnonKey?.trim() ?? "";
 
-  if (!supabaseUrl || !supabaseAnonKey) {
+  if (!isSupabaseConfigured({ supabaseUrl, supabaseAnonKey })) {
     throw new SupabaseAuthError("not_configured");
   }
 
