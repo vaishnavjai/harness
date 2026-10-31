@@ -42,9 +42,9 @@ describe("connector composer token", () => {
 
 describe("takePendingDeepLinks", () => {
   test("removes only the links a consumer owns and leaves the rest queued", () => {
-    const target = { __HARNESS__: { deepLinks: ["harness://chat?prompt=hi", "harness://connect?token=abc"] } } as unknown as Window;
-    expect(takePendingDeepLinks(target, (url) => url.startsWith("harness://chat"))).toEqual(["harness://chat?prompt=hi"]);
-    expect(target.__HARNESS__?.deepLinks).toEqual(["harness://connect?token=abc"]);
-    expect(takePendingDeepLinks(target, (url) => url.startsWith("harness://chat"))).toEqual([]);
+    const target = { __HARNESS__: { deepLinks: ["bbff://chat?prompt=hi", "bbff://connect?token=abc"] } } as unknown as Window;
+    expect(takePendingDeepLinks(target, (url) => url.startsWith("bbff://chat"))).toEqual(["bbff://chat?prompt=hi"]);
+    expect(target.__HARNESS__?.deepLinks).toEqual(["bbff://connect?token=abc"]);
+    expect(takePendingDeepLinks(target, (url) => url.startsWith("bbff://chat"))).toEqual([]);
   });
 });

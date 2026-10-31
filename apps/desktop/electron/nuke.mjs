@@ -38,7 +38,7 @@ const USERDATA_WORKSPACE_FILENAMES = [
   "harness-server-state.json",
 ];
 const LEGACY_ORCHESTRATOR_DIR_NAME = ["harness", "orchestrator"].join("-");
-const SHIP_IT_CACHE_DOMAIN = "com.vaishnavjai.harness.ShipIt";
+const SHIP_IT_CACHE_DOMAIN = "com.vaishnavjai.bbff.ShipIt";
 const NUKE_WORKER_FILENAME = "nuke-worker.mjs";
 const NUKE_WORKER_DEADLINE_MS = 60_000;
 const NUKE_WORKER_PARENT_WAIT_MS = 30_000;

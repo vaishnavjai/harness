@@ -11,7 +11,7 @@ const iconPath = resolve(desktopRoot, "resources", "icons", "icon.icns");
 const productName = "ComputerUse";
 const helperExecutableName = "ComputerUse";
 const helperAppName = "Harness Computer Use.app";
-const bundleIdentifier = "com.vaishnavjai.harness.computer-use";
+const bundleIdentifier = "com.vaishnavjai.bbff.computer-use";
 
 const readArg = (name) => {
   const raw = process.argv.slice(2);

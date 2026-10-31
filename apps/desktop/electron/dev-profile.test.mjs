@@ -14,8 +14,8 @@ import {
   resolveUserDataPath,
 } from "./dev-profile.mjs";
 
-const PROD_APP_IDENTIFIER = "com.vaishnavjai.harness";
-const DEV_APP_IDENTIFIER = "com.vaishnavjai.harness.dev";
+const PROD_APP_IDENTIFIER = "com.vaishnavjai.bbff";
+const DEV_APP_IDENTIFIER = "com.vaishnavjai.bbff.dev";
 const APP_DATA_PATH = path.join("tmp", "appData");
 
 function resolveProfile({
@@ -111,7 +111,7 @@ test("packaged-mode user data path uses storageIdentifier even if appIdentifier 
     });
 
     assert.equal(userDataPath, path.join(APP_DATA_PATH, "com.vaishnavjai.harness"));
-    assert.notEqual(altered.appIdentifier, "com.vaishnavjai.harness");
+    assert.notEqual(altered.appIdentifier, "com.vaishnavjai.bbff");
 
     const directDistPath = resolveUserDataPath({
       appDataPath: APP_DATA_PATH,
@@ -149,7 +149,7 @@ test("dev mode applies dev suffixes to storage identifier for on-disk paths", ()
 });
 
 test("app-identifier override mapped to storageIdentifierOverride isolates user data path", () => {
-  const appIdentifierOverride = "com.vaishnavjai.harness.dev.custom-profile";
+  const appIdentifierOverride = "com.vaishnavjai.bbff.dev.custom-profile";
   const devStorageIdentifier = `${PUBLIC_DESKTOP_DISTRIBUTION.storageIdentifier}.dev`;
 
   // Mapped as in main.mjs: storage override falls back to appIdentifier when storage identifier is unset/empty

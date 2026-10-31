@@ -21,8 +21,8 @@ const originalWindow = globalThis.window;
 const publicDistribution = {
   flavor: "public" as const,
   appName: "Harness",
-  appIdentifier: "com.vaishnavjai.harness",
-  protocolScheme: "harness",
+  appIdentifier: "com.vaishnavjai.bbff",
+  protocolScheme: "bbff",
   requireSignin: false,
   requireActivation: false,
 };
@@ -30,8 +30,8 @@ const publicDistribution = {
 const enterpriseDistribution = {
   flavor: "enterprise" as const,
   appName: "Harness Enterprise",
-  appIdentifier: "com.vaishnavjai.harness",
-  protocolScheme: "harness",
+  appIdentifier: "com.vaishnavjai.bbff",
+  protocolScheme: "bbff",
   requireSignin: true,
   requireActivation: true,
 };

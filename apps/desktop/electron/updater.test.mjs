@@ -119,7 +119,7 @@ async function registerFakeUpdaterIpc({ version, platform = "linux", manualNativ
 describe("staleUpdaterStatePaths", () => {
   it("targets the ShipIt cache on macOS", { skip: process.platform !== "darwin" }, () => {
     assert.deepEqual(staleUpdaterStatePaths(fakeApp), [
-      "/Users/test/Library/Caches/com.vaishnavjai.harness.ShipIt",
+      "/Users/test/Library/Caches/com.vaishnavjai.bbff.ShipIt",
     ]);
   });
 

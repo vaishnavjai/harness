@@ -1,5 +1,5 @@
 extends: electron-builder.yml
-appId: com.vaishnavjai.harness.demo.consumer
+appId: com.vaishnavjai.bbff.demo.consumer
 productName: Harness Demo B
 protocols: []
 directories:

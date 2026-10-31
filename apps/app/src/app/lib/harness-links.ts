@@ -20,7 +20,7 @@ export type ConnectDeepLink = {
   key: string;
 };
 
-/** `harness://chat?prompt=…&connector=…` — open a new chat with a seeded composer. */
+/** `bbff://chat?prompt=…&connector=…` — open a new chat with a seeded composer. */
 export type ChatDeepLink = {
   prompt: string;
   /** Connector the prompt is about (rendered as a chip ahead of the prompt). */
@@ -34,8 +34,8 @@ const CHAT_DEEP_LINK_CONNECTOR_MAX_LENGTH = 80;
 
 function isSupportedDeepLinkProtocol(protocol: string): boolean {
   const normalized = protocol.toLowerCase();
-  return normalized === "harness:"
-    || normalized === "harness-dev:"
+  return normalized === "bbff:"
+    || normalized === "bbff-dev:"
     || normalized === "https:"
     || normalized === "http:";
 }
@@ -167,7 +167,7 @@ export function parseConnectDeepLink(rawUrl: string): ConnectDeepLink | null {
   // Unlike sibling parsers, organization connect credentials only ride the
   // dedicated desktop scheme, never ordinary web URLs.
   const protocol = url.protocol.toLowerCase();
-  if (protocol !== "harness:" && protocol !== "harness-dev:") {
+  if (protocol !== "bbff:" && protocol !== "bbff-dev:") {
     return null;
   }
 
@@ -202,7 +202,7 @@ export function parseChatDeepLink(rawUrl: string): ChatDeepLink | null {
   // Chat seeding is a desktop handoff from Den; ordinary web URLs never
   // pre-fill the composer.
   const protocol = url.protocol.toLowerCase();
-  if (protocol !== "harness:" && protocol !== "harness-dev:") {
+  if (protocol !== "bbff:" && protocol !== "bbff-dev:") {
     return null;
   }
 
@@ -234,7 +234,7 @@ function normalizeDebugDeepLinkInput(rawValue: string): string {
   const trimmed = rawValue.trim();
   if (!trimmed) return "";
 
-  const directMatch = trimmed.match(/(?:harness-dev|harness|https?):\/\/[^\s"'<>]+/i);
+  const directMatch = trimmed.match(/(?:bbff-dev|bbff|https?):\/\/[^\s"'<>]+/i);
   if (directMatch) return directMatch[0];
 
   return trimmed;

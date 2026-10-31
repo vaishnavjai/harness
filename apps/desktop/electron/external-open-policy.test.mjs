@@ -17,7 +17,7 @@ describe("checkExternalUrl", () => {
     for (const url of [
       "file:///C:/Windows/System32/calc.exe", "file://attacker/share/payload.exe", "javascript:alert(1)", "data:text/html,<script>1</script>",
       "ms-msdt:/id PCWDiagnostic", "search-ms:query=x&crumb=location:\\\\attacker\\share", "smb://attacker/share", "vscode://x", "steam://run/1",
-      "tel:123", "ftp://example.com/x", "harness://chat?prompt=x", "\\\\attacker\\share\\payload.exe", "C:\\Windows\\System32\\cmd.exe", "calc.exe",
+      "tel:123", "ftp://example.com/x", "bbff://chat?prompt=x", "\\\\attacker\\share\\payload.exe", "C:\\Windows\\System32\\cmd.exe", "calc.exe",
     ]) {
       assert.equal(checkExternalUrl(url).ok, false, url);
     }

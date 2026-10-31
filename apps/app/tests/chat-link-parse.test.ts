@@ -6,30 +6,30 @@ const PROMPT = "Explain this repo's authentication using code and docs: componen
 describe("parseChatDeepLink", () => {
   test("parses connector and prompt from production and dev desktop links", () => {
     const params = new URLSearchParams({ connector: "GitHub", prompt: PROMPT });
-    const parsed = parseChatDeepLink(`harness://chat?${params}`);
+    const parsed = parseChatDeepLink(`bbff://chat?${params}`);
     expect(parsed).toEqual({ prompt: PROMPT, connector: "GitHub", key: `chat:GitHub:${PROMPT}` });
-    expect(parseChatDeepLink(`harness-dev://chat?${params}`)?.connector).toBe("GitHub");
-    expect(parseChatDeepLink(`harness:///chat?${params}`)?.prompt).toBe(PROMPT);
+    expect(parseChatDeepLink(`bbff-dev://chat?${params}`)?.connector).toBe("GitHub");
+    expect(parseChatDeepLink(`bbff:///chat?${params}`)?.prompt).toBe(PROMPT);
   });
 
   test("accepts a prompt without a connector and a connector without a prompt", () => {
-    expect(parseChatDeepLink("harness://chat?prompt=Summarize%20my%20week")).toEqual({
+    expect(parseChatDeepLink("bbff://chat?prompt=Summarize%20my%20week")).toEqual({
       prompt: "Summarize my week",
       connector: null,
       key: "chat::Summarize my week",
     });
-    expect(parseChatDeepLink("harness://chat?connector=Notion")?.connector).toBe("Notion");
+    expect(parseChatDeepLink("bbff://chat?connector=Notion")?.connector).toBe("Notion");
   });
 
   test("strips token delimiters from the connector so it cannot break out of its chip", () => {
-    expect(parseChatDeepLink("harness://chat?connector=%5BGit%5DHub%0A&prompt=x")?.connector).toBe("GitHub");
+    expect(parseChatDeepLink("bbff://chat?connector=%5BGit%5DHub%0A&prompt=x")?.connector).toBe("GitHub");
   });
 
   test("does not activate from web URLs, unrelated routes, or empty links", () => {
     expect(parseChatDeepLink(`https://app.harness.invalid/chat?prompt=${encodeURIComponent(PROMPT)}`)).toBeNull();
-    expect(parseChatDeepLink("harness://connect?token=abc")).toBeNull();
-    expect(parseChatDeepLink("harness://chat")).toBeNull();
-    expect(parseChatDeepLink("harness://chat?prompt=%20%20")).toBeNull();
+    expect(parseChatDeepLink("bbff://connect?token=abc")).toBeNull();
+    expect(parseChatDeepLink("bbff://chat")).toBeNull();
+    expect(parseChatDeepLink("bbff://chat?prompt=%20%20")).toBeNull();
     expect(parseChatDeepLink("not a url")).toBeNull();
   });
 });

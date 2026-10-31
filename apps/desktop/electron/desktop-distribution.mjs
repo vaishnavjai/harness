@@ -1,9 +1,9 @@
 export const PUBLIC_DESKTOP_DISTRIBUTION = Object.freeze({
   flavor: "public",
   appName: "BBFF Desktop",
-  appIdentifier: "com.vaishnavjai.harness",
+  appIdentifier: "com.vaishnavjai.bbff",
   storageIdentifier: "com.vaishnavjai.harness",
-  protocolScheme: "harness",
+  protocolScheme: "bbff",
   requireSignin: false,
   requireActivation: false,
 });
@@ -11,9 +11,9 @@ export const PUBLIC_DESKTOP_DISTRIBUTION = Object.freeze({
 export const CLOUD_DESKTOP_DISTRIBUTION = Object.freeze({
   flavor: "cloud",
   appName: "BBFF Cloud",
-  appIdentifier: "com.vaishnavjai.harness",
+  appIdentifier: "com.vaishnavjai.bbff",
   storageIdentifier: "com.vaishnavjai.harness",
-  protocolScheme: "harness",
+  protocolScheme: "bbff",
   requireSignin: true,
   requireActivation: false,
 });
@@ -21,9 +21,9 @@ export const CLOUD_DESKTOP_DISTRIBUTION = Object.freeze({
 export const ENTERPRISE_DESKTOP_DISTRIBUTION = Object.freeze({
   flavor: "enterprise",
   appName: "Harness Enterprise",
-  appIdentifier: "com.vaishnavjai.harness",
+  appIdentifier: "com.vaishnavjai.bbff",
   storageIdentifier: "com.vaishnavjai.harness",
-  protocolScheme: "harness",
+  protocolScheme: "bbff",
   requireSignin: true,
   requireActivation: true,
 });

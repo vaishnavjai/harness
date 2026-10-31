@@ -22,9 +22,9 @@ describe("resolveDesktopDistribution", () => {
       {
         flavor: "cloud",
         appName: "BBFF Cloud",
-        appIdentifier: "com.vaishnavjai.harness",
+        appIdentifier: "com.vaishnavjai.bbff",
         storageIdentifier: "com.vaishnavjai.harness",
-        protocolScheme: "harness",
+        protocolScheme: "bbff",
         requireSignin: true,
         requireActivation: false,
       },
@@ -41,9 +41,9 @@ describe("resolveDesktopDistribution", () => {
     assert.deepEqual(distribution, {
       flavor: "enterprise",
       appName: "Harness Enterprise",
-      appIdentifier: "com.vaishnavjai.harness",
+      appIdentifier: "com.vaishnavjai.bbff",
       storageIdentifier: "com.vaishnavjai.harness",
-      protocolScheme: "harness",
+      protocolScheme: "bbff",
       requireSignin: true,
       requireActivation: true,
     });

@@ -1477,7 +1477,7 @@ test("link menus reject untrusted senders, subframes, unsafe URLs and invalid po
   const { emit, invoke, mainContents, views, policies, menus } = createPanel();
   emit("harness:browser:linkContextMenu", { sender: {}, senderFrame: mainContents.mainFrame }, LINK);
   emit("harness:browser:linkContextMenu", { sender: mainContents, senderFrame: {} }, LINK);
-  for (const url of ["javascript:alert(1)", "file:///tmp/link.html", "data:text/html,link", "harness://settings", "https://user:password@example.com", "https://example.com/\npath", "https://example.com/\u007f", `https://example.com/${"a".repeat(32_768)}`]) {
+  for (const url of ["javascript:alert(1)", "file:///tmp/link.html", "data:text/html,link", "bbff://settings", "https://user:password@example.com", "https://example.com/\npath", "https://example.com/\u007f", `https://example.com/${"a".repeat(32_768)}`]) {
     invoke("harness:browser:linkContextMenu", { ...LINK, url });
   }
   for (const point of [null, {}, { x: "20", y: 30 }, { x: NaN, y: 30 }, { x: 20, y: Infinity }]) {

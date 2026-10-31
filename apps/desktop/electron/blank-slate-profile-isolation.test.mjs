@@ -32,6 +32,7 @@ test("any desktop build can launch with an isolated blank-slate profile", async 
     assert.equal(first.enabled, true);
     assert.equal(first.appName, "Harness Enterprise - Test profile");
     assert.notEqual(first.rootPath, second.rootPath);
+    assert.ok(!first.userDataPath.includes("com.vaishnavjai.bbff"));
     assert.ok(!first.userDataPath.includes("com.vaishnavjai.harness"));
 
     for (const key of BLANK_SLATE_PATH_ENV_KEYS) {

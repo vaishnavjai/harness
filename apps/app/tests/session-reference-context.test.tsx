@@ -48,7 +48,7 @@ describe("session reference parsing and metadata index", () => {
     for (const raw of [
       "", "ses_", "session-a", " ses_alpha", "ses_alpha\n", "ses_alpha\u0000", "ses_alpha?x=1",
       "https://example.test/session/ses_alpha", "http://localhost/session/ses_alpha",
-      "harness://session/ses_alpha", "javascript:ses_alpha", "//example.test/session/ses_alpha",
+      "bbff://session/ses_alpha", "javascript:ses_alpha", "//example.test/session/ses_alpha",
       "session/ses_alpha", "/session", "/session/", "/session/ses_alpha/", "/session/ses_alpha/messages",
       "/workspace/workspace-a/session", "/workspace//session/ses_alpha", "/workspaces/a/session/ses_alpha",
       "/workspace/../session/ses_alpha", "/workspace/%2e%2e/session/ses_alpha", "/workspace/a%2fb/session/ses_alpha",

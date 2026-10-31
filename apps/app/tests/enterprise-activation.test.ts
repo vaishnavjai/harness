@@ -36,8 +36,8 @@ const ditherBackdropSource = readFileSync(
 const publicDistribution = {
   flavor: "public" as const,
   appName: "Harness",
-  appIdentifier: "com.vaishnavjai.harness",
-  protocolScheme: "harness",
+  appIdentifier: "com.vaishnavjai.bbff",
+  protocolScheme: "bbff",
   requireSignin: false,
   requireActivation: false,
 };
@@ -45,8 +45,8 @@ const publicDistribution = {
 const enterpriseDistribution = {
   flavor: "enterprise" as const,
   appName: "Harness Enterprise",
-  appIdentifier: "com.vaishnavjai.harness",
-  protocolScheme: "harness",
+  appIdentifier: "com.vaishnavjai.bbff",
+  protocolScheme: "bbff",
   requireSignin: true,
   requireActivation: true,
 };
@@ -80,7 +80,7 @@ describe("enterprise desktop activation", () => {
 
   test("uses the standard Den auth deep-link shape", () => {
     expect(parseDenAuthDeepLink(
-      "harness://den-auth?grant=one-time-grant&denBaseUrl=https%3A%2F%2Fapp.harness.invalid",
+      "bbff://den-auth?grant=one-time-grant&denBaseUrl=https%3A%2F%2Fapp.harness.invalid",
     )).toEqual({
       grant: "one-time-grant",
       denBaseUrl: "https://app.harness.invalid",

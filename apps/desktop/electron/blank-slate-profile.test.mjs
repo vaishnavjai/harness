@@ -67,6 +67,7 @@ test("blank-slate launches receive unique temporary roots and a visible name", a
     assert.ok(first.rootPath.startsWith(tmpdir()));
     assert.notEqual(first.rootPath, second.rootPath);
     assert.ok(first.userDataPath.startsWith(first.rootPath));
+    assert.ok(!first.rootPath.includes("com.vaishnavjai.bbff"));
     assert.ok(!first.rootPath.includes("com.vaishnavjai.harness"));
   } finally {
     await Promise.all([

@@ -84,7 +84,7 @@ test("updates both the live window icon and Windows taskbar identity", async () 
 
   await applyWindowsTaskbarIcon(window, {
     image,
-    appId: "com.vaishnavjai.harness",
+    appId: "com.vaishnavjai.bbff",
     appIconPath: "C:\\Users\\Admin\\brand-icon.ico",
     relaunchCommand: "C:\\Program Files\\Harness\\Harness.exe",
     relaunchDisplayName: "Harness",
@@ -99,7 +99,7 @@ test("updates both the live window icon and Windows taskbar identity", async () 
       relaunchCommand: "C:\\Program Files\\Harness\\Harness.exe",
       relaunchDisplayName: "Harness",
     }],
-    ["setAppDetails", { appId: "com.vaishnavjai.harness" }],
+    ["setAppDetails", { appId: "com.vaishnavjai.bbff" }],
     ["setIcon", image],
     ["waitForRefresh"],
     ["setSkipTaskbar", false],
@@ -107,12 +107,12 @@ test("updates both the live window icon and Windows taskbar identity", async () 
 });
 
 test("uses a stable per-brand AppUserModelID to avoid the installed shortcut icon", () => {
-  const base = "com.vaishnavjai.harness";
+  const base = "com.vaishnavjai.bbff";
   const first = windowsBrandAppUserModelId(base, "https://den.internal/assets/acme.png");
   const repeated = windowsBrandAppUserModelId(base, "https://den.internal/assets/acme.png");
   const second = windowsBrandAppUserModelId(base, "https://den.internal/assets/other.png");
 
-  assert.match(first, /^com\.vaishnavjai\.harness\.brand\.[a-f0-9]{16}$/);
+  assert.match(first, /^com\.vaishnavjai\.bbff\.brand\.[a-f0-9]{16}$/);
   assert.equal(first, repeated);
   assert.notEqual(first, second);
   assert.equal(windowsBrandAppUserModelId(base, null), base);
@@ -128,7 +128,7 @@ test("does not refresh the taskbar button before the boot window is shown", asyn
     setSkipTaskbar: () => calls.push("skip"),
   }, {
     image: { id: "company-icon" },
-    appId: "com.vaishnavjai.harness.brand.1234",
+    appId: "com.vaishnavjai.bbff.brand.1234",
     appIconPath: "C:\\brand.ico",
     relaunchCommand: "C:\\Harness.exe",
     relaunchDisplayName: "Harness",
@@ -146,7 +146,7 @@ test("restores a visible taskbar button when refresh staging fails", async () =>
     setSkipTaskbar: (value) => calls.push(["skip", value]),
   }, {
     image: { id: "company-icon" },
-    appId: "com.vaishnavjai.harness.brand.1234",
+    appId: "com.vaishnavjai.bbff.brand.1234",
     appIconPath: "C:\\brand.ico",
     relaunchCommand: "C:\\Harness.exe",
     relaunchDisplayName: "Harness",
@@ -163,7 +163,7 @@ test("builds a per-user Start Menu shortcut with the branded Windows identity", 
   assert.equal(windowsInstalledShortcutFileName("Harness"), "Harness.lnk");
   assert.deepEqual(windowsBrandShortcutDetails({
     target: "C:\\Program Files\\Harness\\Harness.exe",
-    appId: "com.vaishnavjai.harness.brand.1234",
+    appId: "com.vaishnavjai.bbff.brand.1234",
     appIconPath: "C:\\Users\\Admin\\brand-icon.ico",
     appName: "Harness",
   }), {
@@ -172,7 +172,7 @@ test("builds a per-user Start Menu shortcut with the branded Windows identity", 
     description: "Harness organization desktop",
     icon: "C:\\Users\\Admin\\brand-icon.ico",
     iconIndex: 0,
-    appUserModelId: "com.vaishnavjai.harness.brand.1234",
+    appUserModelId: "com.vaishnavjai.bbff.brand.1234",
   });
 });
 
@@ -187,7 +187,7 @@ test("anchors a packaged shortcut target to the active Windows user profile", ()
 
 test("creates a branded shortcut after callers remove stale Windows metadata", () => {
   const calls = [];
-  const details = { appUserModelId: "com.vaishnavjai.harness.brand.1234" };
+  const details = { appUserModelId: "com.vaishnavjai.bbff.brand.1234" };
   const shellApi = {
     writeShortcutLink: (...args) => {
       calls.push(args);

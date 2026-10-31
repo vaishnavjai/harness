@@ -28,19 +28,19 @@ describe("Electron distribution configs", () => {
   it("keeps the public artifact and protocol unchanged", async () => {
     const config = await readConfig("electron-builder.yml");
     assert.equal(config.extends, "./electron-builder.base.yml");
-    assert.equal(config.appId, "com.vaishnavjai.harness");
+    assert.equal(config.appId, "com.vaishnavjai.bbff");
     assert.equal(config.productName, "BBFF Desktop");
-    assert.equal(config.protocols[0].schemes[0], "harness");
+    assert.equal(config.protocols[0].schemes[0], "bbff");
     assert.equal(config.artifactName, "harness-${os}-${arch}-${version}.${ext}");
   });
 
   it("defines an enterprise flavor with the standard app identity and release provider", async () => {
     const config = await readConfig("electron-builder.enterprise.yml");
     assert.equal(config.extends, "./electron-builder.base.yml");
-    assert.equal(config.appId, "com.vaishnavjai.harness");
+    assert.equal(config.appId, "com.vaishnavjai.bbff");
     assert.equal(config.productName, "Harness Enterprise");
     assert.equal(config.extraMetadata.harnessDistribution, "enterprise");
-    assert.equal(config.protocols[0].schemes[0], "harness");
+    assert.equal(config.protocols[0].schemes[0], "bbff");
     assert.equal(config.publish[0].provider, "github");
     assert.equal(config.publish[0].owner, "vaishnavjai");
     assert.equal(config.publish[0].repo, "harness");
@@ -54,10 +54,10 @@ describe("Electron distribution configs", () => {
   it("defines a Cloud flavor with its own artifacts and updater channel", async () => {
     const config = await readConfig("electron-builder.cloud.yml");
     assert.equal(config.extends, "./electron-builder.base.yml");
-    assert.equal(config.appId, "com.vaishnavjai.harness");
+    assert.equal(config.appId, "com.vaishnavjai.bbff");
     assert.equal(config.productName, "BBFF Cloud");
     assert.equal(config.extraMetadata.harnessDistribution, "cloud");
-    assert.equal(config.protocols[0].schemes[0], "harness");
+    assert.equal(config.protocols[0].schemes[0], "bbff");
     assert.equal(config.publish[0].channel, "cloud");
     assert.equal(
       config.artifactName,

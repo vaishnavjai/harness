@@ -81,7 +81,7 @@ describe("conversation task references", () => {
     expect(root.querySelectorAll(selector)).toHaveLength(0);
     expect(root.querySelector('a[href="https://example.test/session/ses_demo123"]')?.textContent).toBe("ses_demo123");
     expect(root.querySelector('a[data-harness-link-href="notes.md"]')).not.toBeNull();
-    for (const value of ["//evil.test/session/ses_demo123", "harness://session/ses_demo123", "https://localhost/session/ses_demo123", "/session/ses_demo123%2fother", "/workspace/ws_demo/session/ses_demo123?next=evil"]) {
+    for (const value of ["//evil.test/session/ses_demo123", "bbff://session/ses_demo123", "https://localhost/session/ses_demo123", "/session/ses_demo123%2fother", "/workspace/ws_demo/session/ses_demo123?next=evil"]) {
       expect(dom(render(`[task](${value})`)).querySelector(selector)).toBeNull();
     }
   });

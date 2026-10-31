@@ -144,9 +144,9 @@ function normalizeClaims(payload) {
 }
 
 /**
- * Extracts the signed token from a connect deep link. Accepts the harness
- * and harness-dev schemes and both authority forms (harness://connect and
- * harness:///connect).
+ * Extracts the signed token from a connect deep link. Accepts the bbff
+ * and bbff-dev schemes and both authority forms (bbff://connect and
+ * bbff:///connect).
  *
  * @param {string} rawUrl
  * @returns {string | null}
@@ -159,7 +159,7 @@ export function extractConnectLinkToken(rawUrl) {
   } catch {
     return null;
   }
-  if (parsed.protocol !== "harness:" && parsed.protocol !== "harness-dev:") return null;
+  if (parsed.protocol !== "bbff:" && parsed.protocol !== "bbff-dev:") return null;
   const route = (parsed.hostname || parsed.pathname.replace(/^\/+|\/+$/g, "")).toLowerCase();
   if (route !== CONNECT_LINK_ROUTE) return null;
   if (parsed.searchParams.has("code") || parsed.searchParams.has("apiBaseUrl")) return null;
@@ -179,7 +179,7 @@ export function extractConnectExchange(rawUrl) {
   } catch {
     return null;
   }
-  if (parsed.protocol !== "harness:" && parsed.protocol !== "harness-dev:") return null;
+  if (parsed.protocol !== "bbff:" && parsed.protocol !== "bbff-dev:") return null;
   const route = (parsed.hostname || parsed.pathname.replace(/^\/+|\/+$/g, "")).toLowerCase();
   if (route !== CONNECT_LINK_ROUTE || parsed.searchParams.has("token")) return null;
   const code = parsed.searchParams.get("code")?.trim() ?? "";

@@ -1,12 +1,12 @@
 extends: ./electron-builder.base.yml
-appId: com.vaishnavjai.harness
+appId: com.vaishnavjai.bbff
 productName: BBFF Cloud
 extraMetadata:
   harnessDistribution: cloud
 protocols:
   - name: BBFF Cloud
     schemes:
-      - harness
+      - bbff
 publish:
   - provider: github
     owner: vaishnavjai

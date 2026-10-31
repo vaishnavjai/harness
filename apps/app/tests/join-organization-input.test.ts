@@ -31,7 +31,7 @@ describe("join organization input classification", () => {
     expect(parseInviteLinkInput("https://den.acme.test/join-org")).toBeNull();
     expect(parseInviteLinkInput("https://den.acme.test/join-org?invite=")).toBeNull();
     expect(parseInviteLinkInput("https://den.acme.test/install?token=abc")).toBeNull();
-    expect(parseInviteLinkInput("harness://den-auth?grant=abcdefghijkl")).toBeNull();
+    expect(parseInviteLinkInput("bbff://den-auth?grant=abcdefghijkl")).toBeNull();
     expect(parseInviteLinkInput("not a url")).toBeNull();
   });
 
@@ -44,7 +44,7 @@ describe("join organization input classification", () => {
       url: "http://localhost:3005",
       host: "localhost:3005",
     });
-    expect(parseServerUrlInput("harness://den-auth?grant=abcdefghijkl")).toBeNull();
+    expect(parseServerUrlInput("bbff://den-auth?grant=abcdefghijkl")).toBeNull();
     expect(parseServerUrlInput("den.acme.test")).toBeNull();
     expect(parseServerUrlInput("raw-sign-in-grant-value")).toBeNull();
   });

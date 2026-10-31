@@ -815,9 +815,9 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink, che
       // data: loads are internal plumbing (CDP target-marker pages), not
       // user-visible navigations — don't surface the panel for them.
       if (target === "about:blank" || target.startsWith("data:")) return;
-      // Intercept harness:// deep links (e.g. den-auth handoff grants) so
+      // Intercept bbff:// deep links (e.g. den-auth handoff grants) so
       // in-app browser auth works without the system protocol handler.
-      if (target.startsWith("harness://") || target.startsWith("harness-dev://")) {
+      if (target.startsWith("bbff://") || target.startsWith("bbff-dev://")) {
         if (typeof onDeepLink === "function") {
           onDeepLink([target]);
         }

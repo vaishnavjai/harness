@@ -27,7 +27,7 @@ test("UI control failures are logged locally without exposing exception details"
   const server = createUiControlServer({
     app: { getPath: () => userData },
     appName: "Harness",
-    appIdentifier: "com.vaishnavjai.harness",
+    appIdentifier: "com.vaishnavjai.bbff",
     getWindow: async () => { throw failure; },
     browserTask: async () => { throw new Error("private website content"); },
     listWebMcpTools: () => ({ ok: false, error: "The built-in browser is not ready." }),

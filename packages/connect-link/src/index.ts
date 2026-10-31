@@ -90,11 +90,11 @@ export function findInsecureConnectLinkUrl(claims: ConnectLinkClaims): string | 
   return findRefusedConnectLinkUrl(claims)
 }
 
-export function buildConnectDeepLink(token: string, scheme = "harness"): string {
+export function buildConnectDeepLink(token: string, scheme = "bbff"): string {
   return `${scheme}://${CONNECT_LINK_ROUTE}?token=${encodeURIComponent(token)}`
 }
 
-export function buildConnectExchangeDeepLink(code: string, apiBaseUrl: string, scheme = "harness"): string {
+export function buildConnectExchangeDeepLink(code: string, apiBaseUrl: string, scheme = "bbff"): string {
   const url = new URL(`${scheme}://${CONNECT_LINK_ROUTE}`)
   url.searchParams.set("code", code)
   url.searchParams.set("apiBaseUrl", apiBaseUrl)

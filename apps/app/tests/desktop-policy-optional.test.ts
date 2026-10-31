@@ -29,7 +29,7 @@ test("runtime projection removes desktop restrictions but preserves Cloud entitl
 test("policy readiness never delays activated desktop egress; activation remains required", () => {
   const distribution: DesktopDistributionInfo = {
     flavor: "enterprise", requireActivation: true, requireSignin: true,
-    appName: "Harness Enterprise", appIdentifier: "com.example.harness", protocolScheme: "harness",
+    appName: "Harness Enterprise", appIdentifier: "com.example.harness", protocolScheme: "bbff",
   };
   expect(outboundEgressAllowed(distribution, { requireActivation: true }, { desktopConfigLoading: true })).toBe(false);
   expect(outboundEgressAllowed(distribution, { requireActivation: true, enterpriseActivation: {

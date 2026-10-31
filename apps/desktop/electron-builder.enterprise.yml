@@ -1,12 +1,12 @@
 extends: ./electron-builder.base.yml
-appId: com.vaishnavjai.harness
+appId: com.vaishnavjai.bbff
 productName: Harness Enterprise
 extraMetadata:
   harnessDistribution: enterprise
 protocols:
   - name: Harness Enterprise
     schemes:
-      - harness
+      - bbff
 publish:
   - provider: github
     owner: vaishnavjai

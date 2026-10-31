@@ -24,8 +24,8 @@ import { useReloadCoordinator } from "../src/react-app/shell/reload-coordinator"
 const ENTERPRISE_DISTRIBUTION = {
   flavor: "enterprise",
   appName: "Harness Enterprise",
-  appIdentifier: "com.vaishnavjai.harness",
-  protocolScheme: "harness",
+  appIdentifier: "com.vaishnavjai.bbff",
+  protocolScheme: "bbff",
   requireSignin: true,
   requireActivation: true,
 } as const;

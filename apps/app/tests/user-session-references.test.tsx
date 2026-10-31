@@ -148,7 +148,7 @@ test("unknown IDs, strict unknown routes, and unsupported forms stay literal", a
     "/session/ses_alpha?mode=read", "/session/ses_alpha?", "/session/ses_alpha#message", "/session/ses_alpha\\other",
     "/workspaces/workspace-a/session/ses_alpha", "/workspace/../session/ses_alpha", "/workspace/%ZZ/session/ses_alpha",
     "/workspace/workspace-a%2fother/session/ses_alpha", "/session/ses_alpha%0a", "/session/ses_alpha%2f",
-    "//example.test/session/ses_alpha", "ftp://example.test/session/ses_alpha", "harness://session/ses_alpha", "javascript:ses_alpha",
+    "//example.test/session/ses_alpha", "ftp://example.test/session/ses_alpha", "bbff://session/ses_alpha", "javascript:ses_alpha",
   ].join(" ")
   const opened: OpenTarget[] = []
   await view.render(raw, { onOpenTarget: (target) => opened.push(target) })

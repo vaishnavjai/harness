@@ -264,7 +264,7 @@ test("buildNukeManifest never reaches production state from a non-dev isolated p
     "/Users/alice/.local/share/opencode",
     "/Users/alice/Library/Application Support/opencode",
     legacyOrchestratorPath("/Users/alice"),
-    "/Users/alice/Library/Caches/com.vaishnavjai.harness.ShipIt",
+    "/Users/alice/Library/Caches/com.vaishnavjai.bbff.ShipIt",
   ]) {
     assert.ok(!manifest.deletePaths.includes(productionPath), `must not delete ${productionPath}`);
   }

@@ -738,8 +738,8 @@ export function readDesktopDistributionInfo(): DesktopDistributionInfo {
   return distribution ?? {
     flavor: "public",
     appName: "BBFF Desktop",
-    appIdentifier: "com.vaishnavjai.harness",
-    protocolScheme: "harness",
+    appIdentifier: "com.vaishnavjai.bbff",
+    protocolScheme: "bbff",
     requireSignin: false,
     requireActivation: false,
   };
