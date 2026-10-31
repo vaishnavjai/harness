@@ -1,7 +1,7 @@
 import { ComputerUseControls } from "../domains/session/surface/computer-use-controls";
 /** @jsxImportSource react */
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 
 import {
@@ -12,7 +12,6 @@ import {
 import { exchangeHandoffAndSignIn } from "../../app/lib/den-handoff";
 import {
   denSettingsChangedEvent,
-  denSessionUpdatedEvent,
 } from "../../app/lib/den-session-events";
 import { evalRelaunchDesktopApp, readDesktopDistributionInfo } from "../../app/lib/desktop";
 import { outboundEgressAllowed } from "../../app/lib/enterprise-activation";
@@ -50,7 +49,6 @@ import { DesktopUpdaterProvider } from "../domains/settings/state/desktop-update
 import { SettingsRoute } from "./settings-route";
 import { ShellConfigProvider } from "./shell-config";
 import { WelcomeRoute } from "./welcome-route";
-import { readOrgSelectionPending } from "../../app/lib/den-sign-in-intent";
 import { signedInRoute } from "./den-signin-routing";
 import { StartupScreen } from "./startup-screen";
 import { WebStartupScreen } from "./workspace-startup-status";
@@ -89,8 +87,6 @@ function DenSigninGate({ children }: DenSigninGateProps) {
   const denAuth = useDenAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const locationRef = useRef(location);
-  locationRef.current = location;
   const bootstrap = useSyncExternalStore(
     subscribeToDenBootstrap,
     readDenBootstrapSnapshot,
@@ -102,13 +98,6 @@ function DenSigninGate({ children }: DenSigninGateProps) {
   const path = location.pathname.toLowerCase();
   const onSignin = path === "/signin" || path.startsWith("/signin/");
   const onOnboarding = path === "/onboarding" || path.startsWith("/onboarding/");
-  const hasPreparedBootstrap = Boolean(bootstrap.prepared);
-  const redirectingPreparedWorkspace =
-    denAuth.status !== "checking" &&
-    !requireSignin &&
-    !denAuth.isSignedIn &&
-    hasPreparedBootstrap &&
-    !onOnboarding;
 
   useEffect(() => {
     // Wait for the first auth check so we don't bounce the user between
@@ -120,36 +109,19 @@ function DenSigninGate({ children }: DenSigninGateProps) {
       if (!denAuth.isSignedIn && !onSignin) {
         navigate("/signin", { replace: true });
       } else if (denAuth.isSignedIn && onSignin) {
-        navigate(
-          signedInRoute(readDenSettings().activeOrgId, {
-            orgSelectionPending: readOrgSelectionPending().pending,
-          }),
-          { replace: true },
-        );
+        navigate(signedInRoute(), { replace: true });
       }
     } else if (onSignin) {
       navigate("/session", { replace: true });
-    } else if (!denAuth.isSignedIn && hasPreparedBootstrap && !onOnboarding) {
-      navigate("/onboarding", { replace: true });
-    } else if (
-      denAuth.isSignedIn &&
-      !onOnboarding &&
-      readOrgSelectionPending().pending
-    ) {
-      // A desktop-initiated sign-in is still waiting for the user's explicit
-      // organization choice (including after an app relaunch mid-flow); the
-      // onboarding step owns resolving it.
-      navigate("/onboarding", { replace: true });
     }
 
     // If on /onboarding but not signed in, bounce to signin or session
-    if (onOnboarding && !denAuth.isSignedIn && !hasPreparedBootstrap) {
+    if (onOnboarding && !denAuth.isSignedIn) {
       navigate(requireSignin ? "/signin" : "/session", { replace: true });
     }
   }, [
     denAuth.isSignedIn,
     denAuth.status,
-    hasPreparedBootstrap,
     location,
     navigate,
     onOnboarding,
@@ -157,49 +129,10 @@ function DenSigninGate({ children }: DenSigninGateProps) {
     requireSignin,
   ]);
 
-  // After a fresh sign-in, returning members go straight to chat. Give org
-  // restoration a brief chance to settle before treating the user as new.
-  useEffect(() => {
-    const handler = (event: WindowEventMap[typeof denSessionUpdatedEvent]) => {
-      if (event.detail?.status !== "success") return;
-      const signInLocation = locationRef.current;
-      let attempts = 0;
-      const check = () => {
-        const currentLocation = locationRef.current;
-        if (
-          currentLocation.pathname !== signInLocation.pathname
-          || currentLocation.search !== signInLocation.search
-          || currentLocation.hash !== signInLocation.hash
-        ) return;
-        attempts++;
-        const settings = readDenSettings();
-        if (settings.authToken?.trim() && readOrgSelectionPending().pending) {
-          // Desktop-initiated sign-in: the org chooser decides — do not race
-          // it to /session while the choice is deliberately open.
-          navigate("/onboarding", { replace: true });
-        } else if (settings.authToken?.trim() && settings.activeOrgId?.trim()) {
-          navigate("/session", { replace: true });
-        } else if (attempts < 10) {
-          // Session persistence should already be done, but retry briefly in
-          // case another consumer is still applying the handoff result.
-          setTimeout(check, 500);
-        } else if (settings.authToken?.trim()) {
-          navigate(signedInRoute(settings.activeOrgId), { replace: true });
-        }
-      };
-      // First check after a short delay for the auth to settle
-      setTimeout(check, 500);
-    };
-    window.addEventListener(denSessionUpdatedEvent, handler);
-    return () => window.removeEventListener(denSessionUpdatedEvent, handler);
-  }, [navigate]);
-
   if (requireSignin && denAuth.status === "checking") {
     if (isHarnessGatewayRuntime()) return <WebStartupScreen message="Checking sign-in…" />;
     return <StartupScreen message="Checking your sign-in" />;
   }
-
-  if (redirectingPreparedWorkspace) return <Navigate to="/onboarding" replace />;
 
   return (
     <>

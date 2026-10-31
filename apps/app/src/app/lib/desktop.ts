@@ -742,7 +742,7 @@ export function readDesktopDistributionInfo(): DesktopDistributionInfo {
     appName: "BBFF Desktop",
     appIdentifier: "com.vaishnavjai.bbff",
     protocolScheme: "bbff",
-    requireSignin: false,
+    requireSignin: true,
     supabaseUrl: "",
     supabaseAnonKey: "",
     requireActivation: false,
