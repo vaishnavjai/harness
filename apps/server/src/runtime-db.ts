@@ -45,12 +45,23 @@ export function runtimeStorageDir(config: ServerConfig): string {
   return dirname(runtimeDbPath(config));
 }
 
+function dropLegacyThreadApprovals(sqlite: { run?: (sql: string) => unknown; exec?: (sql: string) => unknown }) {
+  try {
+    const dropTableSql = "DROP TABLE IF EXISTS thread_approvals";
+    if (typeof sqlite.exec === "function") sqlite.exec(dropTableSql);
+    else if (typeof sqlite.run === "function") sqlite.run(dropTableSql);
+  } catch (error) {
+    console.warn("[runtime-db] could not drop legacy table:", error);
+  }
+}
+
 export async function openRuntimeSqliteDatabase(path: string): Promise<RuntimeSqliteDatabase> {
   await ensureDir(dirname(path));
   if (typeof process.versions.bun === "string") {
     const { Database } = await import("bun:sqlite");
     const { drizzle } = await import("drizzle-orm/bun-sqlite");
     const sqlite = new Database(path, { create: true });
+    dropLegacyThreadApprovals(sqlite);
     return {
       kind: "bun",
       sqlite,
@@ -61,6 +72,7 @@ export async function openRuntimeSqliteDatabase(path: string): Promise<RuntimeSq
 
   const { DatabaseSync } = await importNodeSqlite();
   const sqlite = new DatabaseSync(path);
+  dropLegacyThreadApprovals(sqlite);
   return {
     kind: "node",
     sqlite,

@@ -28,6 +28,10 @@ async function resolveReadableAuditPath(workspaceRoot: string, workspaceId: stri
 let globalAudit: AuditLogger | null = null;
 
 /** The chained, machine-wide audit log (~/.config/harness/audit.log). */
+export function resetGlobalAuditForTesting(): void {
+  globalAudit = null;
+}
+
 function globalAuditLog(): AuditLogger {
   globalAudit ??= createAuditLogger({
     filePath: harnessAuditLogPath(),

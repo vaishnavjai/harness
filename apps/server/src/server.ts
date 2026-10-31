@@ -161,7 +161,7 @@ import {
 } from "./harness-workspace-config-store.js";
 import { buildHarnessRuntimeConfigObject, harnessRuntimeConfigFilePath, writeHarnessRuntimeConfigFile } from "./harness-runtime-config.js";
 import { findManagedEngineWorkspace, managedEngineRootWorkspace } from "./workspaces.js";
-import { startThreadApprovalReplayer, type ThreadApprovalReplayer } from "./thread-approvals.js";
+import { startPermissionAuditRecorder, type PermissionAuditRecorder } from "./permission-audit.js";
 import { CloudProviderSync, parseCloudProviderDenSession } from "./cloud-provider-sync.js";
 import pkg from "../package.json" with { type: "json" };
 import constants from "../../../constants.json" with { type: "json" };
@@ -5340,14 +5340,13 @@ export function createEnginePoolForConfig(input: {
 }): EnginePool {
   const { config } = input;
   const logger = createServerLogger(config);
-  // Thread approvals live in Harness because the engine forgets an "always"
-  // reply whenever this pool rebuilds an instance or rolls over.
-  let threadApprovals: ThreadApprovalReplayer | null = null;
+  // Permission audit recorder logs permission lifecycle events to the audit log.
+  let permissionAuditRecorder: PermissionAuditRecorder | null = null;
   const pool = new EnginePool({
     config,
     template: input.template,
     hooks: {
-      onDisposed: () => threadApprovals?.stop(),
+      onDisposed: () => permissionAuditRecorder?.stop(),
       reloadInPlace: (poolConfig, workspace, options) =>
         reloadOpencodeEngineInPlace(poolConfig, workspace, undefined, options),
       engineBusy: (poolConfig, workspace) => engineHasActiveSessions(poolConfig, workspace),
@@ -5391,7 +5390,7 @@ export function createEnginePoolForConfig(input: {
     trustedIdentity: input.trustedIdentity,
   });
   setEnginePoolForConfig(config, pool);
-  threadApprovals = startThreadApprovalReplayer({
+  permissionAuditRecorder = startPermissionAuditRecorder({
     config,
     primary: () => pool.connections().find((entry) => entry.role === "primary") ?? null,
     // The engine reports an instance by its canonical path (macOS resolves
