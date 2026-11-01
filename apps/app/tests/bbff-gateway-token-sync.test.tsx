@@ -87,11 +87,17 @@ function TestAppShell({
   authStatus,
   tokenProvider,
   syncPlacement = "app",
+  pollMs,
+  timeoutMs,
+  resolveClient,
 }: {
-  client: FakeClient;
+  client?: GatewaySyncClient | null;
   authStatus: BbffAuthStatus;
   tokenProvider: FakeProvider;
   syncPlacement?: "app" | "session-route";
+  pollMs?: number;
+  timeoutMs?: number;
+  resolveClient?: () => Promise<GatewaySyncClient | null>;
 }) {
   return (
     <>
@@ -101,6 +107,9 @@ function TestAppShell({
           client={client}
           authStatus={authStatus}
           tokenProvider={tokenProvider}
+          pollMs={pollMs}
+          timeoutMs={timeoutMs}
+          resolveClient={resolveClient}
         />
       )}
       <Routes>
@@ -113,6 +122,9 @@ function TestAppShell({
                   client={client}
                   authStatus={authStatus}
                   tokenProvider={tokenProvider}
+                  pollMs={pollMs}
+                  timeoutMs={timeoutMs}
+                  resolveClient={resolveClient}
                 />
               )}
               Session Screen
@@ -127,11 +139,14 @@ function TestAppShell({
 }
 
 async function mountApp(props: {
-  client: FakeClient;
+  client?: GatewaySyncClient | null;
   authStatus: BbffAuthStatus;
   tokenProvider: FakeProvider;
   syncPlacement?: "app" | "session-route";
   initialPath?: string;
+  pollMs?: number;
+  timeoutMs?: number;
+  resolveClient?: () => Promise<GatewaySyncClient | null>;
 }) {
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -318,5 +333,145 @@ describe("BbffGatewayTokenSync", () => {
       "token-initial-1",
       "token-roundtrip",
     ]);
+  });
+
+  test("(e) the fake resolveClient returns null for the first 3 polls then a client: with tiny pollMs/timeoutMs, a signed-in mount ends with the initial token pushed exactly once", async () => {
+    const fakeClient = new FakeClient();
+    let polls = 0;
+    const resolveClient = async () => {
+      polls++;
+      if (polls <= 3) {
+        return null;
+      }
+      return fakeClient;
+    };
+
+    await mountApp({
+      authStatus: "signed_in",
+      tokenProvider: provider,
+      resolveClient,
+      pollMs: 10,
+      timeoutMs: 500,
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    await flushPromises();
+
+    expect(fakeClient.pushedTokens).toEqual(["token-initial-1"]);
+  });
+
+  test("(f) two quick token emits while the client is still not ready: after the client appears the pushed tokens end with the NEWEST token (order preserved)", async () => {
+    const fakeClient = new FakeClient();
+    let ready = false;
+    const resolveClient = async () => {
+      if (!ready) {
+        return null;
+      }
+      return fakeClient;
+    };
+
+    await mountApp({
+      authStatus: "signed_in",
+      tokenProvider: provider,
+      resolveClient,
+      pollMs: 10,
+      timeoutMs: 500,
+    });
+
+    // Two quick token emits while client is not ready
+    provider.emit({ accessToken: "token-quick-1" });
+    provider.emit({ accessToken: "token-quick-2" });
+
+    // Client is not ready yet
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(fakeClient.pushedTokens).toEqual([]);
+
+    // Client appears
+    ready = true;
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    await flushPromises();
+
+    // After the client appears, the pushed tokens end with the NEWEST token (order preserved)
+    expect(fakeClient.pushedTokens.length).toBeGreaterThanOrEqual(1);
+    expect(fakeClient.pushedTokens[fakeClient.pushedTokens.length - 1]).toBe("token-quick-2");
+    expect(fakeClient.pushedTokens).toEqual([
+      "token-initial-1",
+      "token-quick-1",
+      "token-quick-2",
+    ]);
+  });
+
+  test("(g) the client never appears: after the timeout the push is dropped without throwing, and a later emit (client now available) pushes the new token", async () => {
+    const fakeClient = new FakeClient();
+    let ready = false;
+    const resolveClient = async () => {
+      if (!ready) {
+        return null;
+      }
+      return fakeClient;
+    };
+
+    await mountApp({
+      authStatus: "signed_in",
+      tokenProvider: provider,
+      resolveClient,
+      pollMs: 10,
+      timeoutMs: 40,
+    });
+
+    // Wait for timeout (40ms timeout + margins)
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    await flushPromises();
+
+    // Initial push timed out and was dropped without throwing
+    expect(fakeClient.pushedTokens).toEqual([]);
+
+    // Client now becomes available and a new token is emitted
+    ready = true;
+    provider.emit({ accessToken: "token-after-timeout" });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await flushPromises();
+
+    // The new token is pushed via fresh wait
+    expect(fakeClient.pushedTokens).toEqual(["token-after-timeout"]);
+  });
+
+  test("(h) unmount while waiting: nothing is pushed afterwards", async () => {
+    const fakeClient = new FakeClient();
+    let ready = false;
+    const resolveClient = async () => {
+      if (!ready) {
+        return null;
+      }
+      return fakeClient;
+    };
+
+    await mountApp({
+      authStatus: "signed_in",
+      tokenProvider: provider,
+      resolveClient,
+      pollMs: 10,
+      timeoutMs: 500,
+    });
+
+    // Initial push is waiting for client
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(fakeClient.pushedTokens).toEqual([]);
+
+    // Unmount while waiting
+    if (root) {
+      await act(async () => {
+        root?.unmount();
+      });
+      root = null;
+    }
+
+    // Now client becomes ready
+    ready = true;
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    await flushPromises();
+
+    // Nothing was pushed afterwards
+    expect(fakeClient.pushedTokens).toEqual([]);
   });
 });

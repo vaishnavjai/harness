@@ -23,6 +23,9 @@ export type UseBbffGatewayTokenSyncOptions = {
   client?: GatewaySyncClient | null;
   authStatus?: BbffAuthStatus;
   tokenProvider?: GatewayTokenSyncProvider;
+  pollMs?: number;
+  timeoutMs?: number;
+  resolveClient?: () => Promise<GatewaySyncClient | null>;
 };
 
 async function resolveDefaultClient(): Promise<GatewaySyncClient | null> {
@@ -46,6 +49,9 @@ export function useBbffGatewayTokenSync(options?: UseBbffGatewayTokenSyncOptions
   const effectiveAuthStatus = options?.authStatus ?? authContext?.status ?? "not_signed_in";
   const overrideClient = options?.client;
   const tokenProvider = options?.tokenProvider;
+  const pollMs = options?.pollMs ?? 1000;
+  const timeoutMs = options?.timeoutMs ?? 30000;
+  const resolveClientFn = options?.resolveClient ?? resolveDefaultClient;
   const sessionClearedRef = useRef(false);
 
   useEffect(() => {
@@ -56,6 +62,27 @@ export function useBbffGatewayTokenSync(options?: UseBbffGatewayTokenSyncOptions
     sessionClearedRef.current = false;
     const provider = tokenProvider ?? getSharedAccessTokenProvider();
 
+    let unmounted = false;
+    const activeTimers = new Set<ReturnType<typeof setTimeout>>();
+
+    function setTrackedTimeout(cb: () => void, ms: number): ReturnType<typeof setTimeout> {
+      const timer = setTimeout(() => {
+        activeTimers.delete(timer);
+        cb();
+      }, ms);
+      activeTimers.add(timer);
+      return timer;
+    }
+
+    function clearTrackedTimeout(timer: ReturnType<typeof setTimeout> | null | undefined) {
+      if (timer) {
+        activeTimers.delete(timer);
+        clearTimeout(timer);
+      }
+    }
+
+    let sharedClientPromise: Promise<GatewaySyncClient> | null = null;
+
     const getClient = async (): Promise<GatewaySyncClient> => {
       if (overrideClient !== undefined) {
         if (!overrideClient) {
@@ -63,27 +90,90 @@ export function useBbffGatewayTokenSync(options?: UseBbffGatewayTokenSyncOptions
         }
         return overrideClient;
       }
-      const client = await resolveDefaultClient();
-      if (!client) {
-        throw new Error("Local server client is not available yet");
+
+      if (sharedClientPromise) {
+        return sharedClientPromise;
       }
-      return client;
+
+      sharedClientPromise = new Promise<GatewaySyncClient>((resolve, reject) => {
+        let settled = false;
+        let pollTimer: ReturnType<typeof setTimeout> | null = null;
+        let timeoutTimer: ReturnType<typeof setTimeout> | null = null;
+
+        const cleanupTimers = () => {
+          settled = true;
+          if (pollTimer) {
+            clearTrackedTimeout(pollTimer);
+            pollTimer = null;
+          }
+          if (timeoutTimer) {
+            clearTrackedTimeout(timeoutTimer);
+            timeoutTimer = null;
+          }
+        };
+
+        if (unmounted) {
+          cleanupTimers();
+          sharedClientPromise = null;
+          reject(new Error("Sync effect unmounted"));
+          return;
+        }
+
+        timeoutTimer = setTrackedTimeout(() => {
+          if (settled) return;
+          cleanupTimers();
+          sharedClientPromise = null;
+          reject(new Error("Timed out waiting for local server client"));
+        }, timeoutMs);
+
+        const poll = async () => {
+          if (settled || unmounted) return;
+          try {
+            const client = await resolveClientFn();
+            if (settled || unmounted) return;
+            if (client) {
+              cleanupTimers();
+              resolve(client);
+              return;
+            }
+          } catch {
+            // resolveClient error treated as not ready yet
+          }
+          if (settled || unmounted) return;
+          pollTimer = setTrackedTimeout(poll, pollMs);
+        };
+
+        void poll();
+      });
+
+      return sharedClientPromise;
     };
 
-    return startGatewayTokenSync({
+    const stopSync = startGatewayTokenSync({
       provider,
       putSession: async (accessToken) => {
         sessionClearedRef.current = false;
         const client = await getClient();
+        if (unmounted) return;
         await client.putGatewaySession(accessToken);
       },
       deleteSession: async () => {
         sessionClearedRef.current = true;
         const client = await getClient();
+        if (unmounted) return;
         await client.deleteGatewaySession();
       },
     });
-  }, [effectiveAuthStatus, overrideClient, tokenProvider]);
+
+    return () => {
+      unmounted = true;
+      for (const timer of activeTimers) {
+        clearTimeout(timer);
+      }
+      activeTimers.clear();
+      stopSync();
+    };
+  }, [effectiveAuthStatus, overrideClient, tokenProvider, pollMs, timeoutMs, resolveClientFn]);
 
   const prevAuthStatusRef = useRef(effectiveAuthStatus);
   useEffect(() => {
