@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useCallback, useState, type FormEvent } from "react";
 
-import { isSupabaseConfigured } from "../../../app/lib/supabase-config";
+import { isSupabaseConfigured, readSupabaseConfig } from "../../../app/lib/supabase-config";
 import { resolveExtensionIconSrc } from "../../design-system/extension-icon-src";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,7 +28,7 @@ export function BbffSignInForm({
   logoUrl,
   isConfigured: isConfiguredProp,
 }: BbffSignInFormProps) {
-  const configured = isConfiguredProp ?? isSupabaseConfigured();
+  const configured = isConfiguredProp ?? isSupabaseConfigured(readSupabaseConfig());
   const auth = useBbffAuth();
 
   const [email, setEmail] = useState("");

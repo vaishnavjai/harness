@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import {
@@ -76,6 +76,16 @@ describe("BbffSignInForm", () => {
   });
 
   describe("rendering", () => {
+    const originalWindow = globalThis.window;
+
+    afterEach(() => {
+      Object.defineProperty(globalThis, "window", {
+        configurable: true,
+        writable: true,
+        value: originalWindow,
+      });
+    });
+
     test("renders email and password inputs with correct types and autocomplete", () => {
       const mockProvider = createMockTokenProvider();
       const markup = renderToStaticMarkup(
@@ -98,6 +108,55 @@ describe("BbffSignInForm", () => {
       const markup = renderToStaticMarkup(
         <BbffAuthProvider tokenProvider={mockProvider}>
           <BbffSignInForm isConfigured={false} />
+        </BbffAuthProvider>,
+      );
+
+      expect(markup).toContain("This build has no sign-in service configured.");
+      expect(markup).toContain('role="alert"');
+      expect(markup).not.toContain('autocomplete="username"');
+      expect(markup).not.toContain('autocomplete="current-password"');
+    });
+
+    test("renders form when service settings are available without isConfigured prop", () => {
+      Object.defineProperty(globalThis, "window", {
+        configurable: true,
+        writable: true,
+        value: {
+          __HARNESS_ELECTRON__: {
+            meta: {
+              distribution: {
+                supabaseUrl: "https://example.test",
+                supabaseAnonKey: "test-anon-key",
+              },
+            },
+          },
+        },
+      });
+
+      const mockProvider = createMockTokenProvider();
+      const markup = renderToStaticMarkup(
+        <BbffAuthProvider tokenProvider={mockProvider}>
+          <BbffSignInForm />
+        </BbffAuthProvider>,
+      );
+
+      expect(markup).toContain('type="email"');
+      expect(markup).toContain('type="password"');
+      expect(markup).toContain("Sign in");
+      expect(markup).not.toContain("This build has no sign-in service configured.");
+    });
+
+    test("renders not-configured text when no service settings are available without isConfigured prop", () => {
+      Object.defineProperty(globalThis, "window", {
+        configurable: true,
+        writable: true,
+        value: undefined,
+      });
+
+      const mockProvider = createMockTokenProvider();
+      const markup = renderToStaticMarkup(
+        <BbffAuthProvider tokenProvider={mockProvider}>
+          <BbffSignInForm />
         </BbffAuthProvider>,
       );
 
