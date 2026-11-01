@@ -481,7 +481,7 @@ export function SessionRoute() {
   } = useWorkspaceRouteState({
     preservePendingConversationRoute: Boolean(requestedPendingId && pendingConversations[requestedPendingId]?.scope === sessionDraftScope),
     developerMode,
-    workspaceRoute: appsRouteActive ? "apps" : dashboardWorkspaceRoute ? "dashboard" : "session",
+    workspaceRoute: bbffRouteActive ? "bbff" : appsRouteActive ? "apps" : dashboardWorkspaceRoute ? "dashboard" : "session",
     onServerSettingsChanged: () => setHarnessServerSettingsVersion((value) => value + 1),
     onHostInfo: setHarnessServerHostInfoState,
   });

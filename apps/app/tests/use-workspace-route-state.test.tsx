@@ -110,7 +110,19 @@ let probeMounts = 0;
 let probeUnmounts = 0;
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
-const input = { developerMode: false, preservePendingConversationRoute: false, onServerSettingsChanged: () => undefined, onHostInfo: () => undefined };
+const input: {
+  developerMode: boolean;
+  preservePendingConversationRoute: boolean;
+  workspaceRoute?: "session" | "dashboard" | "apps" | "bbff";
+  onServerSettingsChanged: () => void;
+  onHostInfo: () => void;
+} = {
+  developerMode: false,
+  preservePendingConversationRoute: false,
+  workspaceRoute: undefined,
+  onServerSettingsChanged: () => undefined,
+  onHostInfo: () => undefined,
+};
 
 function Probe() {
   handle.current = useWorkspaceRouteState(input);
@@ -156,6 +168,8 @@ async function mount(workspaceId = "ws_1", sessionId?: string, initialPath?: str
           <Route path="/workspace/:workspaceId/session" element={<Probe />} />
           <Route path="/workspace/:workspaceId/session/:sessionId" element={<Probe />} />
           <Route path="/workspace/:workspaceId/settings/*" element={<div>Settings</div>} />
+          <Route path="/bbff" element={<Probe />} />
+          <Route path="/bbff/:chatId" element={<Probe />} />
         </Routes>
       </MemoryRouter>,
     );
@@ -172,6 +186,7 @@ async function publishRouting(v2: boolean) {
 
 beforeEach(() => {
   input.preservePendingConversationRoute = false;
+  input.workspaceRoute = undefined;
   window.localStorage.clear();
   workspaces = defaultWorkspaces;
   requests.length = 0;
@@ -200,6 +215,22 @@ afterEach(async () => {
 });
 
 afterAll(async () => { if (ownedDom) await GlobalRegistrator.unregister(); });
+
+test("workspace initialization retains /bbff when bbff workspace route is active", async () => {
+  input.workspaceRoute = "bbff";
+  await mount("ws_1", undefined, "/bbff");
+  await publishRouting(false);
+  expect(route().selectedWorkspaceId).toBe("ws_1");
+  expect(router.pathname).toBe("/bbff");
+});
+
+test("workspace initialization retains /bbff/:chatId when bbff workspace route is active", async () => {
+  input.workspaceRoute = "bbff";
+  await mount("ws_1", undefined, "/bbff/chat-1");
+  await publishRouting(false);
+  expect(route().selectedWorkspaceId).toBe("ws_1");
+  expect(router.pathname).toBe("/bbff/chat-1");
+});
 
 test("workspace initialization preserves an owned pending route and never hydrates its local identity", async () => {
   input.preservePendingConversationRoute = true;
@@ -403,7 +434,6 @@ test("routing readiness starts the fifth selected local workspace before slow ba
   });
 });
 
-for (const staleCompletesFirst of [true, false]) {
 test("offline recovery reloads cleared inventories even when the unselected remote scope is unchanged", async () => {
   await mount();
   await publishRouting(false);

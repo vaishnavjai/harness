@@ -93,7 +93,7 @@ export type UseWorkspaceRouteStateInput = {
   /** A local first-send owner must survive workspace preparation until it has a real session. */
   preservePendingConversationRoute?: boolean;
   developerMode: boolean;
-  workspaceRoute?: "session" | "dashboard" | "apps";
+  workspaceRoute?: "session" | "dashboard" | "apps" | "bbff";
   /** Invoked when the harness-server settings-changed event fires (the route bumps its settings version). */
   onServerSettingsChanged: () => void;
   /** Receives the local harness-server host info discovered during refresh. */
@@ -180,6 +180,11 @@ export function useWorkspaceRouteState(input: UseWorkspaceRouteStateInput) {
     if (workspaceRoute === "dashboard") {
       if (/^\/dashboard(?:\/|$)/.test(location.pathname)) return;
       navigate(dashboardRoute(), options);
+      return;
+    }
+    if (workspaceRoute === "bbff") {
+      if (/^\/bbff(?:\/|$)/.test(location.pathname)) return;
+      navigate("/bbff", options);
       return;
     }
     navigateToWorkspaceSession(workspaceId, sessionId, options);
