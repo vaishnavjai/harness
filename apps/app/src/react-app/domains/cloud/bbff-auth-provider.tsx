@@ -37,7 +37,11 @@ export type BbffAuthContextValue = {
   signOut(): Promise<void>;
 };
 
-const BbffAuthContext = createContext<BbffAuthContextValue | null>(null);
+export const BbffAuthContext = createContext<BbffAuthContextValue | null>(null);
+
+export function useOptionalBbffAuth(): BbffAuthContextValue | null {
+  return useContext(BbffAuthContext);
+}
 
 export function useBbffAuth(): BbffAuthContextValue {
   const context = useContext(BbffAuthContext);

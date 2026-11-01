@@ -46,6 +46,7 @@ import {
 } from "./control/control-provider";
 import { HarnessContextPublisher } from "./harness-context-publisher";
 import { SessionRoute } from "./session-route";
+import { BbffGatewayTokenSync } from "./use-bbff-gateway-token-sync";
 import { DesktopUpdaterProvider } from "../domains/settings/state/desktop-updater-provider";
 import { SettingsRoute } from "./settings-route";
 import { ShellConfigProvider } from "./shell-config";
@@ -344,6 +345,7 @@ export function AppRoot() {
           <HarnessContextPublisher />
           <DenAuthControlActions />
           <BrandThemeControlActions />
+          <BbffGatewayTokenSync />
           <EnterpriseActivationGate>
             <DenSigninGate>
               <HarnessWebAccessGate>
