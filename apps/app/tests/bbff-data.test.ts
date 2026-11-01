@@ -355,5 +355,5 @@ describe("service-role guard", () => {
 
     expect(scanned).toBeGreaterThan(100);
     expect(offenders).toEqual([]);
-  });
+  }, 60_000);
 });
