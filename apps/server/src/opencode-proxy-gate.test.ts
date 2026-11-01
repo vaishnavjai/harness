@@ -1,5 +1,5 @@
 import http from "node:http";
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 
 import {
   assertNoSessionWideApproval,
@@ -327,7 +327,158 @@ describe("enforceServerSessionRules and runtime config", () => {
   });
 });
 
+function isRecordWithPermission(value: unknown): value is { permission: unknown[] } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    "permission" in value &&
+    Array.isArray(value.permission)
+  );
+}
+
 describe("proxyOpencodeRequest stale content-length regression", () => {
+  const originalFetch = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  const stubWorkspace: WorkspaceInfo = {
+    id: "ws_cl_stub",
+    name: "Content length test workspace",
+    path: "/tmp/harness-proxy-gate-cl-stub",
+    preset: "starter",
+    workspaceType: "local",
+    baseUrl: "http://127.0.0.1:4096",
+  };
+
+  const stubConfig: ServerConfig = {
+    host: "127.0.0.1",
+    port: 0,
+    token: "owt_test_token",
+    hostToken: "owt_host_token",
+    approval: { mode: "auto", timeoutMs: 1000 },
+    corsOrigins: ["*"],
+    workspaces: [stubWorkspace],
+    authorizedRoots: [stubWorkspace.path],
+    readOnly: false,
+    startedAt: Date.now(),
+    tokenSource: "cli",
+    hostTokenSource: "cli",
+    logFormat: "pretty",
+    logRequests: false,
+  };
+
+  test("POST /opencode/session strips stale content-length and transfer-encoding before forwarding to engine", async () => {
+    let recordedInput: Parameters<typeof globalThis.fetch>[0] | undefined;
+    let recordedInit: Parameters<typeof globalThis.fetch>[1] | undefined;
+    let recordedHeaders = new Headers();
+
+    globalThis.fetch = Object.assign(
+      async (input: Parameters<typeof globalThis.fetch>[0], init?: Parameters<typeof globalThis.fetch>[1]) => {
+        recordedInput = input;
+        recordedInit = init;
+        recordedHeaders = new Headers(init?.headers);
+        return new Response(JSON.stringify({ id: "ses_test" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      },
+      { preconnect: originalFetch.preconnect },
+    );
+
+    try {
+      const originalReq = new Request("http://harness.invalid/opencode/session", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "content-length": "2",
+        },
+        body: "{}",
+      });
+
+      const rewritten = await enforceServerSessionRules(originalReq, "/opencode/session");
+
+      const response = await proxyOpencodeRequest({
+        config: stubConfig,
+        workspace: stubWorkspace,
+        proxyPath: "/session",
+        url: new URL("http://harness.invalid/opencode/session"),
+        request: rewritten,
+      });
+
+      expect(response.status).toBe(200);
+      expect(recordedHeaders.has("content-length")).toBe(false);
+      expect(recordedHeaders.has("transfer-encoding")).toBe(false);
+
+      const bodyText =
+        recordedInit?.body instanceof ArrayBuffer
+          ? new TextDecoder().decode(recordedInit.body)
+          : typeof recordedInit?.body === "string"
+            ? recordedInit.body
+            : "";
+      const json: unknown = JSON.parse(bodyText);
+      expect(isRecordWithPermission(json)).toBe(true);
+      if (isRecordWithPermission(json)) {
+        expect(json.permission).toEqual(buildRiskRules());
+      }
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test("PATCH /opencode/session/:id strips stale content-length and transfer-encoding before forwarding to engine", async () => {
+    let recordedInput: Parameters<typeof globalThis.fetch>[0] | undefined;
+    let recordedInit: Parameters<typeof globalThis.fetch>[1] | undefined;
+    let recordedHeaders = new Headers();
+
+    globalThis.fetch = Object.assign(
+      async (input: Parameters<typeof globalThis.fetch>[0], init?: Parameters<typeof globalThis.fetch>[1]) => {
+        recordedInput = input;
+        recordedInit = init;
+        recordedHeaders = new Headers(init?.headers);
+        return new Response(JSON.stringify({ id: "ses_test" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      },
+      { preconnect: originalFetch.preconnect },
+    );
+
+    try {
+      const patchBody = JSON.stringify({
+        title: "renamed-session",
+        permission: [{ permission: "*", pattern: "*", action: "allow" }],
+      });
+      const originalReq = new Request("http://harness.invalid/opencode/session/ses_123", {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          "content-length": String(Buffer.byteLength(patchBody)),
+        },
+        body: patchBody,
+      });
+
+      const rewritten = await enforceServerSessionRules(originalReq, "/opencode/session/ses_123");
+
+      const response = await proxyOpencodeRequest({
+        config: stubConfig,
+        workspace: stubWorkspace,
+        proxyPath: "/session/ses_123",
+        url: new URL("http://harness.invalid/opencode/session/ses_123"),
+        request: rewritten,
+      });
+
+      expect(response.status).toBe(200);
+      expect(recordedHeaders.has("content-length")).toBe(false);
+      expect(recordedHeaders.has("transfer-encoding")).toBe(false);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  // Note: this real-HTTP test covers the happy path only under Bun because Bun recomputes
+  // content-length for ArrayBuffer bodies; it passes even without the fix.
   test("POST /opencode/session forwards body and does not hang on small content-length header", async () => {
     let receivedBody = Buffer.alloc(0);
     let receivedContentLength: string | undefined;
@@ -410,6 +561,8 @@ describe("proxyOpencodeRequest stale content-length regression", () => {
     }
   });
 
+  // Note: this real-HTTP test covers the happy path only under Bun because Bun recomputes
+  // content-length for ArrayBuffer bodies; it passes even without the fix.
   test("PATCH /opencode/session/:id forwards body and does not fail on large content-length header", async () => {
     let receivedBody = Buffer.alloc(0);
     let receivedContentLength: string | undefined;
