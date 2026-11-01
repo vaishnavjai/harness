@@ -227,6 +227,10 @@ export const CLOUD_SETTINGS_TABS: SettingsTab[] = [
   "usage",
 ];
 
+export function getCloudSettingsTabs(isBbff: boolean = isBbffManagedBuild()): SettingsTab[] {
+  return isBbff ? ["cloud-account"] : CLOUD_SETTINGS_TABS;
+}
+
 export function isSettingsTabBeta(_tab: SettingsTab) {
   return false;
 }
@@ -273,13 +277,14 @@ export type SettingsNavGroups = {
 export function useSettingsNavGroups(developerMode: boolean): SettingsNavGroups {
   const platform = usePlatform();
   const checkRestriction = useCheckDesktopRestriction();
+  const isBbff = isBbffManagedBuild();
   const allowed = (tabs: SettingsTab[]) =>
     tabs.filter((tab) => isSettingsTabAllowed({ tab, checkRestriction }));
   return {
     hub: allowed(["general"]),
     workspace: allowed(getWorkspaceSettingsTabs()),
     global: allowed(getGlobalSettingsTabs(developerMode, platform.capabilities)),
-    cloud: allowed(CLOUD_SETTINGS_TABS),
+    cloud: allowed(getCloudSettingsTabs(isBbff)),
   };
 }
 

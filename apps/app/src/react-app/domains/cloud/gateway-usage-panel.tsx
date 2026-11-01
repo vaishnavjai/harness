@@ -90,7 +90,7 @@ export function GatewayUsageNotice({ state, status, stale }: {
   const buckets = status.buckets.filter((bucket) => exhausted(bucket) && (state !== "blocked" || bucket.hardLimit));
   const bucket = longestBlock(buckets);
   if (!bucket) return null;
-  const seeUsage = <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={() => navigate(GATEWAY_USAGE_SETTINGS_PATH)}>See usage</Button>;
+  const seeUsage = isBbffManagedBuild() ? null : <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={() => navigate(GATEWAY_USAGE_SETTINGS_PATH)}>See usage</Button>;
   const staleNote = stale ? "Couldn’t refresh, showing the last known limit" : null;
 
   if (state === "over_limit") {
@@ -167,7 +167,7 @@ export function GatewayUsageApprovalNotice() {
 export function GatewayUsageMenuItem() {
   const navigate = useNavigate();
   const usage = useGatewayUsage(true);
-  if (!usage.authorized) return null;
+  if (isBbffManagedBuild() || !usage.authorized) return null;
   const buckets = usage.data?.buckets ?? [];
   return (
     <DropdownMenuItem data-testid="gateway-usage-menu-item" className="flex-col items-stretch gap-0.5" onClick={() => navigate(GATEWAY_USAGE_SETTINGS_PATH)}>

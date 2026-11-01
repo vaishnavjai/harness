@@ -3,6 +3,7 @@ import { isSettingsTabAllowed, type DesktopAppRestrictionChecker } from "@/app/c
 import type { SettingsTab } from "@/app/types";
 import {
   CLOUD_SETTINGS_TABS,
+  getCloudSettingsTabs,
   getGlobalSettingsTabs,
   getSettingsTabDescription,
   getSettingsTabLabel,
@@ -57,7 +58,7 @@ export function buildCommandPaletteSettingsItems(input: {
     "general",
     ...getWorkspaceSettingsTabs(),
     ...getGlobalSettingsTabs(input.developerMode, input.capabilities),
-    ...CLOUD_SETTINGS_TABS,
+    ...getCloudSettingsTabs(isBbff),
   ] satisfies SettingsTab[]).filter((tab) => isSettingsTabAllowed({ tab, checkRestriction }));
 
   const tabItems = tabs.map((tab): PaletteItem => ({

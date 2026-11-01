@@ -55,7 +55,13 @@ import {
   BbffAuthContext,
   type BbffAuthContextValue,
 } from "../src/react-app/domains/cloud/bbff-auth-provider";
-import { getSettingsTabDescription } from "../src/react-app/domains/settings/shell/settings-page";
+import {
+  getSettingsTabDescription,
+  getCloudSettingsTabs,
+  CLOUD_SETTINGS_TABS,
+} from "../src/react-app/domains/settings/shell/settings-page";
+import { buildCommandPaletteSettingsItems } from "../src/react-app/shell/command-palette-settings";
+import { parseSettingsPath } from "../src/react-app/shell/settings-route";
 import { GeneralSettingsView } from "../src/react-app/domains/settings/pages/general-view";
 import { MemoryRouter } from "react-router";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
@@ -1336,5 +1342,127 @@ describe("POL6: en.ts product name rebranding", () => {
     expect(violations).toEqual([]);
   });
 });
+
+describe("POL7 Surface a: getCloudSettingsTabs", () => {
+  afterEach(() => {
+    restoreWindow();
+  });
+
+  test("returns no usage tab when isBbffManagedBuild is true", () => {
+    stubDistribution({
+      supabaseUrl: "https://example.test",
+      supabaseAnonKey: "test-anon-key",
+    });
+    expect(getCloudSettingsTabs()).toEqual(["cloud-account"]);
+    expect(getCloudSettingsTabs(true)).toEqual(["cloud-account"]);
+    expect(getCloudSettingsTabs()).not.toContain("usage");
+  });
+
+  test("returns ['cloud-account', 'usage'] when isBbffManagedBuild is false", () => {
+    stubDistribution({
+      supabaseUrl: "",
+      supabaseAnonKey: "",
+    });
+    expect(getCloudSettingsTabs()).toEqual(["cloud-account", "usage"]);
+    expect(getCloudSettingsTabs(false)).toEqual(["cloud-account", "usage"]);
+    expect(CLOUD_SETTINGS_TABS).toEqual(["cloud-account", "usage"]);
+  });
+});
+
+describe("POL7 Surface b: Command palette settings items", () => {
+  afterEach(() => {
+    restoreWindow();
+  });
+
+  test("omits settings:usage command when isBbffManagedBuild is true", () => {
+    stubDistribution({
+      supabaseUrl: "https://example.test",
+      supabaseAnonKey: "test-anon-key",
+    });
+    const items = buildCommandPaletteSettingsItems({
+      developerMode: false,
+      capabilities: { autoUpdate: false },
+      onOpenSettings: () => {},
+      onOpenExtensions: () => {},
+    });
+    const usageItem = items.find((item) => item.id === "settings:usage");
+    expect(usageItem).toBeUndefined();
+  });
+
+  test("includes settings:usage command when isBbffManagedBuild is false", () => {
+    stubDistribution({
+      supabaseUrl: "",
+      supabaseAnonKey: "",
+    });
+    const items = buildCommandPaletteSettingsItems({
+      developerMode: false,
+      capabilities: { autoUpdate: false },
+      onOpenSettings: () => {},
+      onOpenExtensions: () => {},
+    });
+    const usageItem = items.find((item) => item.id === "settings:usage");
+    expect(usageItem).toBeDefined();
+    expect(usageItem?.title).toBe("Usage");
+  });
+});
+
+describe("POL7 Surface c: Settings overview cards", () => {
+  afterEach(() => {
+    restoreWindow();
+  });
+
+  test("overview cards contain no Usage card in BBFF", () => {
+    stubDistribution({
+      supabaseUrl: "https://example.test",
+      supabaseAnonKey: "test-anon-key",
+    });
+    const bbffHtml = renderToStaticMarkup(
+      React.createElement(GeneralSettingsView, {
+        onNavigateTab: () => {},
+        developerMode: false,
+        onSendFeedback: () => {},
+        onReportIssue: () => {},
+      }),
+    );
+    expect(bbffHtml).not.toContain("Usage");
+  });
+});
+
+describe("POL7 Surface d: Settings route parseSettingsPath", () => {
+  afterEach(() => {
+    restoreWindow();
+  });
+
+  test("redirects /settings/usage to cloud-account when isBbffManagedBuild is true", () => {
+    stubDistribution({
+      supabaseUrl: "https://example.test",
+      supabaseAnonKey: "test-anon-key",
+    });
+    expect(parseSettingsPath("/settings/usage")).toEqual({
+      tab: "cloud-account",
+      redirectPath: "cloud-account",
+    });
+    expect(parseSettingsPath("/workspace/workspace_1/settings/usage")).toEqual({
+      tab: "cloud-account",
+      redirectPath: "cloud-account",
+    });
+  });
+
+  test("preserves /settings/usage when isBbffManagedBuild is false", () => {
+    stubDistribution({
+      supabaseUrl: "",
+      supabaseAnonKey: "",
+    });
+    expect(parseSettingsPath("/settings/usage")).toEqual({
+      tab: "usage",
+      redirectPath: null,
+    });
+    expect(parseSettingsPath("/workspace/workspace_1/settings/usage")).toEqual({
+      tab: "usage",
+      redirectPath: null,
+    });
+  });
+});
+
 
 

@@ -10,6 +10,7 @@ import {
   filterHarnessExtensionCatalogForPlatform,
   resolveHarnessExtensionCatalogPlatform,
 } from "@/app/constants";
+import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
 import type { EnablementContext } from "@/app/enablement";
 import { createClient, unwrap } from "@/app/lib/opencode";
 import {
@@ -324,7 +325,11 @@ export function parseSettingsPath(pathname: string): {
       return { tab: "advanced", redirectPath: null, advancedSection: tail };
     case "cloud-account":
     case "cloud-providers":
+      return { tab: head, redirectPath: null };
     case "usage":
+      if (isBbffManagedBuild()) {
+        return { tab: "cloud-account", redirectPath: "cloud-account" };
+      }
       return { tab: head, redirectPath: null };
     case "connect":
       return { tab: "extensions", redirectPath: "extensions", extensionsSection: "all" };
