@@ -66,7 +66,7 @@ test("the composed Harness prompt is single, deduplicated, ordered, and current"
   const prompt = system[0];
   expect(prompt.startsWith("You are BBFF.")).toBe(true);
   expect(prompt).toContain("\n\nYou are running inside BBFF.");
-  expect(prompt).toContain("\n\n## Harness app context");
+  expect(prompt).toContain("\n\n## BBFF app context");
   expect(prompt).toContain("\n\n## Built-in Browser (external websites)");
   expect(prompt).toContain(`\n\n${HARNESS_EXTENSION_DISCOVERY_INSTRUCTION}`);
 
@@ -87,7 +87,7 @@ test("the composed Harness prompt is single, deduplicated, ordered, and current"
   expect(occurrences(prompt, HARNESS_ON_DEMAND_DISCOVERY_INSTRUCTION)).toBe(1);
   expect(prompt).not.toContain("retrieve the listed remote `create-skill` skill");
   expect(prompt).not.toContain("factor them into a skill");
-  expect(occurrences(prompt, "never browser_* tools for the Harness app itself")).toBe(1);
+  expect(occurrences(prompt, "never browser_* tools for the BBFF app itself")).toBe(1);
   expect(prompt).not.toContain("NOT browser tools");
   expect(prompt).not.toContain("Never use browser_* tools on the Harness app itself");
   expect(occurrences(prompt, "session.search then session.read")).toBe(1);
@@ -97,7 +97,7 @@ test("the composed Harness prompt is single, deduplicated, ordered, and current"
   expect(prompt).not.toContain("from an actual capability call");
 
   const knowledgeAt = prompt.indexOf("You are running inside BBFF.");
-  const appContextAt = prompt.indexOf("## Harness app context");
+  const appContextAt = prompt.indexOf("## BBFF app context");
   const browserAt = prompt.indexOf("## Built-in Browser (external websites)");
   const steeringAt = prompt.indexOf(HARNESS_EXTENSION_DISCOVERY_INSTRUCTION);
   const skillAuthoringAt = prompt.indexOf(HARNESS_ON_DEMAND_DISCOVERY_INSTRUCTION);
@@ -138,7 +138,7 @@ test("all Harness prompt hooks retain one ordered system message", async () => {
   expect(output.system).toHaveLength(1);
   expect(output.system[0].startsWith("engine header\n\n")).toBe(true);
   const capabilities = output.system[0].indexOf("You are running inside BBFF.");
-  const appContext = output.system[0].indexOf("## Harness app context");
+  const appContext = output.system[0].indexOf("## BBFF app context");
   const browser = output.system[0].indexOf("## Built-in Browser (external websites)");
   const routing = output.system[0].indexOf(HARNESS_ON_DEMAND_DISCOVERY_INSTRUCTION);
   const workbooks = output.system[0].indexOf("## Spreadsheets and Excel workbooks");

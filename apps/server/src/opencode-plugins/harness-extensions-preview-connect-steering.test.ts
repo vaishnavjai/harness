@@ -24,7 +24,7 @@ const originalServerUrl = process.env.HARNESS_SERVER_URL;
 const originalServerToken = process.env.HARNESS_SERVER_TOKEN;
 
 const EXTENSION_DISCOVERY_PREFIX =
-  "If the user asks for something you cannot do with obvious built-in tools, check Harness extensions before saying the capability is unavailable. Use harness_query with id extension.actions to inspect available extension actions, then harness_execute with id extension.call for the matching action. Do not use another route to bypass a failed connection; follow its connection guidance.";
+  "If the user asks for something you cannot do with obvious built-in tools, check BBFF extensions before saying the capability is unavailable. Use harness_query with id extension.actions to inspect available extension actions, then harness_execute with id extension.call for the matching action. Do not use another route to bypass a failed connection; follow its connection guidance.";
 
 beforeEach(() => {
   resetHarnessExtensionDiscoveryInstructionCacheForTests();
@@ -144,14 +144,14 @@ describe("composeHarnessExtensionDiscoveryInstruction", () => {
       HARNESS_CONNECT_DISABLED_INSTRUCTION,
     ]) {
       expect(instruction.split(HARNESS_GOOGLE_CONNECTION_INSTRUCTION)).toHaveLength(2);
-      expect(instruction).toContain("Google Workspace uses Harness Cloud Connect only");
+      expect(instruction).toContain("Google Workspace uses BBFF Cloud Connect only");
       expect(instruction).toContain("Do not set up local Google OAuth, request Google tokens, or offer a legacy Google extension or another provider stack");
-      expect(instruction).toContain("Harness Cloud readiness alone does not establish Google connection readiness");
+      expect(instruction).toContain("BBFF Cloud readiness alone does not establish Google connection readiness");
       expect(instruction).toContain("follow the exact live Cloud connection status action returned for that connection");
       expect(instruction).toContain("Never invent a connection status, connection id, or setup action");
       expect(instruction).toContain("if no live status action is available, report that limitation");
       expect(instruction).toContain("Cloud search results alone do not establish that upload is unavailable");
-      expect(instruction).toContain("when Harness host tools are exposed, first query extension.actions with extensionId harness-cloud-uploads");
+      expect(instruction).toContain("when BBFF host tools are exposed, first query extension.actions with extensionId harness-cloud-uploads");
       expect(instruction).toContain("Discover the native Gmail draft schema");
       expect(instruction).toContain("host file transport, preserving the selected connection");
       expect(instruction).toContain("including the selected connectionId");
@@ -182,7 +182,7 @@ describe("composeHarnessExtensionDiscoveryInstruction", () => {
     expect(HARNESS_CLOUD_SKILL_AUTHORING_INSTRUCTION).toContain("retrieve and follow the listed create-skill remote skill");
     expect(HARNESS_CLOUD_SKILL_AUTHORING_INSTRUCTION).toContain("harness-cloud_execute_capability");
     expect(HARNESS_CLOUD_SKILL_AUTHORING_INSTRUCTION).toContain("exact <capability>");
-    expect(HARNESS_CLOUD_SKILL_AUTHORING_INSTRUCTION).toContain("Harness Cloud as a private plugin");
+    expect(HARNESS_CLOUD_SKILL_AUTHORING_INSTRUCTION).toContain("BBFF Cloud as a private plugin");
     expect(HARNESS_CLOUD_SKILL_AUTHORING_INSTRUCTION).toContain("use share-plugin when the user wants a specific person or team to use a skill");
     expect(HARNESS_CLOUD_SKILL_AUTHORING_INSTRUCTION).toContain("add-to-marketplace");
     expect(HARNESS_CLOUD_SKILL_AUTHORING_INSTRUCTION).toContain("add-user-to-marketplace");

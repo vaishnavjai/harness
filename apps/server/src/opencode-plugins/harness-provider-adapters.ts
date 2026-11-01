@@ -23,8 +23,8 @@ export function sessionTimestampMs(value: z.infer<typeof sessionTimestampArgSche
 }
 
 export const sessionSearchArgsSchema = z.object({
-  query: z.string().trim().min(1).describe("Text to search for across Harness session titles and message transcripts."),
-  workspaceId: z.string().trim().optional().describe("Optional Harness workspace id/name to limit the search."),
+  query: z.string().trim().min(1).describe("Text to search for across BBFF session titles and message transcripts."),
+  workspaceId: z.string().trim().optional().describe("Optional BBFF workspace id/name to limit the search."),
   limit: z.number().int().positive().max(20).optional().describe("Maximum matching sessions to return. Defaults to 10, max 20."),
   scanLimit: z.number().int().positive().max(500).optional().describe("Maximum newest sessions whose transcripts are scanned across matching workspaces; every root session's title is matched regardless. Defaults to 100, max 500."),
   messageLimit: z.number().int().positive().max(1000).optional().describe("Maximum recent messages to load per scanned session. Defaults to 400, max 1000."),
@@ -35,8 +35,8 @@ export const sessionSearchArgsSchema = z.object({
 });
 
 export const sessionReadArgsSchema = z.object({
-  sessionId: z.string().trim().min(1).describe("Harness/OpenCode session ID returned by session.search."),
-  workspaceId: z.string().trim().optional().describe("Optional Harness workspace id/name. Omit to resolve the session across all workspaces."),
+  sessionId: z.string().trim().min(1).describe("BBFF/OpenCode session ID returned by session.search."),
+  workspaceId: z.string().trim().optional().describe("Optional BBFF workspace id/name. Omit to resolve the session across all workspaces."),
   count: z.number().int().positive().max(100).optional().describe("Number of transcript messages to return. Defaults to 30, max 100."),
   from: z.enum(["start", "end"]).optional().describe("end (default): the last `count` messages; start: the first `count` messages."),
   summary: z.boolean().optional().describe("When true, return only the first user message and the last assistant message plus session metadata."),
@@ -46,11 +46,11 @@ export const sessionModelArgSchema = harnessModelSelectorSchema;
 
 export const sessionCreateArgsSchema = z.object({
   sessions: z.array(z.object({
-    title: z.string().trim().min(1).transform((title) => title.length > 120 ? `${title.slice(0, 119)}…` : title).describe("Short title shown in the Harness session list."),
+    title: z.string().trim().min(1).transform((title) => title.length > 120 ? `${title.slice(0, 119)}…` : title).describe("Short title shown in the BBFF session list."),
     prompt: z.string().trim().min(1).max(100_000).describe("Self-contained task to start in the new session."),
     model: sessionModelArgSchema.optional().describe("Model and reasoning effort for this session. Overrides the top-level model."),
   })).min(1).describe("One entry per new session to create and start."),
-  workspaceId: z.string().trim().optional().describe("Optional Harness workspace id/name. Defaults to the workspace containing the current session."),
+  workspaceId: z.string().trim().optional().describe("Optional BBFF workspace id/name. Defaults to the workspace containing the current session."),
   model: sessionModelArgSchema.optional().describe("Model and reasoning effort for every created session unless an entry overrides it. Omit to use the engine default."),
 });
 
@@ -224,7 +224,7 @@ function extensionContribution(): HarnessFeatureContribution {
         id: "extension.actions",
         kind: "query",
         title: "List extension actions",
-        description: "List actions exposed by enabled local Harness extensions.",
+        description: "List actions exposed by enabled local BBFF extensions.",
         provider,
         arguments: [argument("extensionId", "string", false, "Optional extension id.")],
         effects: readEffects,
@@ -233,7 +233,7 @@ function extensionContribution(): HarnessFeatureContribution {
         id: "extension.call",
         kind: "command",
         title: "Call an extension action",
-        description: "Execute one action exposed by a local Harness extension.",
+        description: "Execute one action exposed by a local BBFF extension.",
         provider,
         arguments: [
           argument("extensionId", "string", true, "Extension id."),

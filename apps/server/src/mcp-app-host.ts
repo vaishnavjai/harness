@@ -449,7 +449,7 @@ function decodeResourceHtml(content: { text?: string; blob?: string }): { html: 
 
 function connectCatalogError(diagnostic: Exclude<ConnectMcpCatalogDiagnostic, "ready" | "empty">): McpAppHostError {
   const messages = {
-    missing_app_host_auth: "The Connect MCP App host needs a fresh private authorization. Sync Harness Connect and try again.",
+    missing_app_host_auth: "The Connect MCP App host needs a fresh private authorization. Sync BBFF Connect and try again.",
     untrusted_origin: "The Connect MCP catalog origin is not trusted. Activate the enterprise Den origin before loading Apps.",
     invalid_catalog: "The Connect MCP catalog is invalid. Ask your administrator to check the Den catalog.",
     invalid_proxy_descriptor: "The Connect MCP catalog contains an invalid provider proxy descriptor. Ask your administrator to correct it in Den.",

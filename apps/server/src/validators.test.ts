@@ -73,11 +73,11 @@ describe("validateMcpName", () => {
 });
 
 describe("validateUserMcpName", () => {
-  test("reserves the Harness Connect runtime name", () => {
-    expect(() => validateUserMcpName("harness-cloud")).toThrow("reserved for Harness Connect");
-    expect(() => validateUserMcpName("HARNESS-CLOUD")).toThrow("reserved for Harness Connect");
-    expect(() => validateUserMcpName("harness-connect-1234")).toThrow("reserved for Harness Connect");
-    expect(() => validateUserMcpName("harness-direct-linear-1234")).toThrow("reserved for Harness Connect");
+  test("reserves the BBFF Connect runtime name", () => {
+    expect(() => validateUserMcpName("harness-cloud")).toThrow("reserved for BBFF Connect");
+    expect(() => validateUserMcpName("HARNESS-CLOUD")).toThrow("reserved for BBFF Connect");
+    expect(() => validateUserMcpName("harness-connect-1234")).toThrow("reserved for BBFF Connect");
+    expect(() => validateUserMcpName("harness-direct-linear-1234")).toThrow("reserved for BBFF Connect");
   });
 
   test("allows ordinary workspace MCP names", () => {

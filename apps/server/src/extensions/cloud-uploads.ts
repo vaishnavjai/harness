@@ -26,7 +26,7 @@ export const HARNESS_CLOUD_UPLOAD_ACTIONS = [
     extensionId: HARNESS_CLOUD_UPLOADS_EXTENSION_ID,
     action: "drive_upload_file",
     title: "Upload a workspace file to Google Drive",
-    description: "Uploads a workspace file up to 4 MiB to Google Drive through Harness Cloud outside model context. Harness preserves the file bytes, basename, and source MIME type; it does not convert Office files. Uses the member's default Google Workspace connection. This Drive bridge cannot select a different named connection; do not substitute it for a requested account unless it is confirmed to be the default.",
+    description: "Uploads a workspace file up to 4 MiB to Google Drive through BBFF Cloud outside model context. BBFF preserves the file bytes, basename, and source MIME type; it does not convert Office files. Uses the member's default Google Workspace connection. This Drive bridge cannot select a different named connection; do not substitute it for a requested account unless it is confirmed to be the default.",
     inputSchema: {
       type: "object",
       properties: {
@@ -41,7 +41,7 @@ export const HARNESS_CLOUD_UPLOAD_ACTIONS = [
     extensionId: HARNESS_CLOUD_UPLOADS_EXTENSION_ID,
     action: "gmail_create_draft_with_attachments",
     title: "Create a Gmail draft with workspace attachments",
-    description: "Creates a reviewable Gmail draft with up to 4 MiB of attachments uploaded from authorized workspace paths through Harness Cloud outside model context. This does not send email. Pass connectionId to preserve the selected Google Workspace connection; omitting it uses the member's default connection.",
+    description: "Creates a reviewable Gmail draft with up to 4 MiB of attachments uploaded from authorized workspace paths through BBFF Cloud outside model context. This does not send email. Pass connectionId to preserve the selected Google Workspace connection; omitting it uses the member's default connection.",
     inputSchema: {
       type: "object",
       properties: {
@@ -177,11 +177,11 @@ async function cloudUploadEndpoint(config: ServerConfig, suffix: string, depende
   try {
     url = new URL(endpoint);
   } catch {
-    throw new ApiError(409, "cloud_endpoint_invalid", "The configured Harness Cloud endpoint is invalid.");
+    throw new ApiError(409, "cloud_endpoint_invalid", "The configured BBFF Cloud endpoint is invalid.");
   }
   const mcpSuffix = "/mcp/agent";
   if (!url.pathname.replace(/\/+$/, "").endsWith(mcpSuffix)) {
-    throw new ApiError(409, "cloud_endpoint_invalid", "The configured Harness Cloud endpoint must end in /mcp/agent.");
+    throw new ApiError(409, "cloud_endpoint_invalid", "The configured BBFF Cloud endpoint must end in /mcp/agent.");
   }
   url.pathname = `${url.pathname.replace(/\/+$/, "").slice(0, -mcpSuffix.length)}${suffix}`;
   url.search = "";
