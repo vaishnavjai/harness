@@ -44,6 +44,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { t } from "../../../../i18n";
+import { isBbffManagedBuild } from "../../../../app/lib/bbff-mode";
 import { isSettingsTabAllowed } from "../../../../app/cloud/desktop-app-restrictions";
 import type { PlatformCapabilities } from "../../../../app/lib/platform-capabilities";
 import type { SettingsTab } from "../../../../app/types";
@@ -173,7 +174,7 @@ export function getSettingsTabDescription(tab: SettingsTab) {
     case "permissions":
       return "Authorized folders and file access";
     case "cloud-account":
-      return t("settings.tab_description_cloud_account");
+      return isBbffManagedBuild() ? "Your BBFF account." : t("settings.tab_description_cloud_account");
     case "usage":
       return "How much of your limits is left";
     case "connect":

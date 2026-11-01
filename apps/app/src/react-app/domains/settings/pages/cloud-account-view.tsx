@@ -24,6 +24,7 @@ import {
 import { t } from "@/i18n";
 import { SignInFallbackNotice } from "@/react-app/domains/cloud/signin-fallback-notice";
 import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
+import { useOptionalBbffAuth } from "@/react-app/domains/cloud/bbff-auth-provider";
 import { CloudAccountSection } from "../cloud/cloud-account-section";
 import { useCloudSession } from "../cloud/cloud-session-provider";
 import { CloudDevMode } from "../cloud/dev-mode";
@@ -253,11 +254,49 @@ function AppPermissionsView() {
 export function CloudAccountView({ developerMode, session }: CloudAccountViewProps) {
   const { activeOrganization, isSignedIn, statusMessage } = useCloudSession();
   const navigate = useNavigate();
+  const bbffAuth = useOptionalBbffAuth();
+  const isBbff = isBbffManagedBuild();
 
   React.useEffect(() => {
+    if (isBbff) return;
     if (!isSignedIn || !session.needsOrgSelection) return;
     navigate("/onboarding", { replace: true });
-  }, [isSignedIn, navigate, session.needsOrgSelection]);
+  }, [isBbff, isSignedIn, navigate, session.needsOrgSelection]);
+
+  if (isBbff) {
+    const email = bbffAuth?.user?.email;
+    return (
+      <SettingsStack>
+        <Separator />
+        <SettingsSection>
+          <SettingsSectionHeader>
+            <SettingsSectionHeaderContent>
+              <SettingsSectionHeaderTitle>
+                {email ? <span>{email}</span> : null}
+                <SettingsStatusBadge tone="ready" label="Signed in" />
+              </SettingsSectionHeaderTitle>
+              <SettingsSectionHeaderDescription>
+                You are signed in to BBFF with this account.
+              </SettingsSectionHeaderDescription>
+            </SettingsSectionHeaderContent>
+          </SettingsSectionHeader>
+
+          {bbffAuth ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  void bbffAuth.signOut();
+                }}
+              >
+                Sign out
+              </Button>
+            </div>
+          ) : null}
+        </SettingsSection>
+      </SettingsStack>
+    );
+  }
 
   const accountContent = (
     <SettingsStack>

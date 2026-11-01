@@ -44,6 +44,23 @@ import {
   GATEWAY_AUTH_REQUIRED_TITLE,
   GATEWAY_AUTH_REQUIRED_ERROR_CODE,
 } from "../src/react-app/domains/session/sync/session-error";
+import {
+  getAdvancedSettingsSections,
+  ADVANCED_SETTINGS_SECTIONS,
+} from "../src/react-app/domains/settings/advanced-sections";
+import { AdvancedView } from "../src/react-app/domains/settings/pages/advanced-view";
+import { CloudAccountView } from "../src/react-app/domains/settings/pages/cloud-account-view";
+import { CloudSessionProvider } from "../src/react-app/domains/settings/cloud/cloud-session-provider";
+import {
+  BbffAuthContext,
+  type BbffAuthContextValue,
+} from "../src/react-app/domains/cloud/bbff-auth-provider";
+import { getSettingsTabDescription } from "../src/react-app/domains/settings/shell/settings-page";
+import { GeneralSettingsView } from "../src/react-app/domains/settings/pages/general-view";
+import { MemoryRouter } from "react-router";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 
 const originalWindow = globalThis.window;
 
@@ -841,3 +858,455 @@ describe("POL2 Surface g: Session Error (Read-Only Inspection)", () => {
     expect(presentation.connectUrl).toBeNull();
   });
 });
+
+describe("POL5: BBFF mode Settings surfaces", () => {
+  afterEach(() => {
+    restoreWindow();
+  });
+
+  test("getAdvancedSettingsSections: omits organization-server and agent-access in BBFF mode", () => {
+    const sections = getAdvancedSettingsSections(true);
+    const ids = sections.map((s) => s.id);
+    expect(ids).not.toContain("organization-server");
+    expect(ids).not.toContain("agent-access");
+    expect(ids).toEqual(["runtime", "config-sources", "workspace-run-mode", "developer"]);
+  });
+
+  test("getAdvancedSettingsSections: preserves all sections and order when not BBFF", () => {
+    const sections = getAdvancedSettingsSections(false);
+    expect(sections).toEqual(ADVANCED_SETTINGS_SECTIONS);
+  });
+
+  test("AdvancedView: in BBFF mode renders no Organization server and no Server endpoints text", () => {
+    stubDistribution({
+      supabaseUrl: "https://example.test",
+      supabaseAnonKey: "test-anon-key",
+    });
+    const html = renderToStaticMarkup(
+      React.createElement(
+        MemoryRouter,
+        null,
+        React.createElement(
+          DenAuthProvider,
+          null,
+          React.createElement(
+            DesktopConfigProvider,
+            null,
+            React.createElement(
+              PlatformProvider,
+              { value: { platform: "desktop", capabilities: { desktopBootstrap: false }, openLink: () => {} } as any },
+              React.createElement(
+                LocalProvider,
+                null,
+                React.createElement(AdvancedView, {
+                  busy: false,
+                  clientConnected: false,
+                  opencodeConnectStatus: null,
+                  harnessServerStatus: "not_connected",
+                  developerMode: false,
+                  toggleDeveloperMode: () => {},
+                  opencodeDevModeEnabled: false,
+                  openDebugDeepLink: async () => ({ ok: true, message: "" }),
+                  canInspectRuntimeConfig: false,
+                  getRuntimeConfigStatus: async () => ({} as any),
+                  organizationServer: {
+                    authBusy: false,
+                    baseUrl: "https://app.harness.invalid",
+                    baseUrlBusy: false,
+                    baseUrlDraft: "https://app.harness.invalid",
+                    baseUrlError: null,
+                    onApplyBaseUrl: () => {},
+                    onBaseUrlDraftChange: () => {},
+                    onClearServerConfiguration: () => {},
+                    onResetBaseUrlToDefault: () => {},
+                    sessionBusy: false,
+                  },
+                  cloudMcpUrl: null,
+                  cloudMcpHealth: null,
+                  refreshCloudMcpHealth: async () => null,
+                  engineClient: null,
+                }),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(html).not.toContain("Organization server");
+    expect(html).not.toContain("Server endpoints");
+    expect(html).not.toContain("Agent access diagnostics");
+  });
+
+  test("AdvancedView: in non-BBFF mode renders Organization server and Server endpoints", () => {
+    stubDistribution({
+      supabaseUrl: "",
+      supabaseAnonKey: "",
+    });
+    const html = renderToStaticMarkup(
+      React.createElement(
+        MemoryRouter,
+        null,
+        React.createElement(
+          DenAuthProvider,
+          null,
+          React.createElement(
+            DesktopConfigProvider,
+            null,
+            React.createElement(
+              PlatformProvider,
+              { value: { platform: "desktop", capabilities: { desktopBootstrap: false }, openLink: () => {} } as any },
+              React.createElement(
+                LocalProvider,
+                null,
+                React.createElement(AdvancedView, {
+                  busy: false,
+                  clientConnected: false,
+                  opencodeConnectStatus: null,
+                  harnessServerStatus: "not_connected",
+                  developerMode: false,
+                  toggleDeveloperMode: () => {},
+                  opencodeDevModeEnabled: false,
+                  openDebugDeepLink: async () => ({ ok: true, message: "" }),
+                  canInspectRuntimeConfig: false,
+                  getRuntimeConfigStatus: async () => ({} as any),
+                  organizationServer: {
+                    authBusy: false,
+                    baseUrl: "https://app.harness.invalid",
+                    baseUrlBusy: false,
+                    baseUrlDraft: "https://app.harness.invalid",
+                    baseUrlError: null,
+                    onApplyBaseUrl: () => {},
+                    onBaseUrlDraftChange: () => {},
+                    onClearServerConfiguration: () => {},
+                    onResetBaseUrlToDefault: () => {},
+                    sessionBusy: false,
+                  },
+                  cloudMcpUrl: null,
+                  cloudMcpHealth: null,
+                  refreshCloudMcpHealth: async () => null,
+                  engineClient: null,
+                }),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(html).toContain("Organization server");
+    expect(html).toContain("Server endpoints");
+    expect(html).toContain("Agent access diagnostics");
+  });
+
+  test("CloudAccountView: in BBFF mode with fake auth shows email, Sign out, and hides Den content", () => {
+    stubDistribution({
+      supabaseUrl: "https://example.test",
+      supabaseAnonKey: "test-anon-key",
+    });
+    const fakeAuth: BbffAuthContextValue = {
+      status: "signed_in",
+      user: { id: "bbff_user_1", email: "user@example.test" },
+      signIn: async () => ({ ok: true }),
+      signOut: async () => {},
+    };
+    const html = renderToStaticMarkup(
+      React.createElement(
+        MemoryRouter,
+        null,
+        React.createElement(
+          CloudSessionProvider,
+          null,
+          React.createElement(
+            BbffAuthContext.Provider,
+            { value: fakeAuth },
+            React.createElement(CloudAccountView, {
+              developerMode: false,
+              session: {
+                authBusy: false,
+                authError: null,
+                baseUrlBusy: false,
+                baseUrlDraft: "",
+                baseUrlError: null,
+                needsOrgSelection: false,
+                orgs: [],
+                orgsBusy: false,
+                orgsError: null,
+                sessionBusy: false,
+                signinFallbackUrl: null,
+                summaryLabel: "Signed out",
+                summaryTone: "neutral",
+                onActiveOrgChange: () => {},
+                onApplyBaseUrl: () => {},
+                onBaseUrlDraftChange: () => {},
+                onClearAuthError: () => {},
+                onOpenBrowserAuth: () => {},
+                onOpenControlPlane: () => {},
+                onRefreshOrgs: () => {},
+                onResetBaseUrl: () => {},
+                onSignOut: () => {},
+                onSubmitManualAuth: async () => false,
+              },
+            }),
+          ),
+        ),
+      ),
+    );
+    expect(html).toContain("user@example.test");
+    expect(html).toContain("Sign out");
+    expect(html).toContain("Signed in");
+    expect(html).toContain("You are signed in to BBFF with this account.");
+    expect(html).not.toContain("Sign in and pick an organization");
+    expect(html).not.toContain("Organization");
+    expect(html).not.toContain("App permissions");
+  });
+
+  test("CloudAccountView: in BBFF mode with null auth context renders panel without email and without button", () => {
+    stubDistribution({
+      supabaseUrl: "https://example.test",
+      supabaseAnonKey: "test-anon-key",
+    });
+    const html = renderToStaticMarkup(
+      React.createElement(
+        MemoryRouter,
+        null,
+        React.createElement(
+          CloudSessionProvider,
+          null,
+          React.createElement(
+            BbffAuthContext.Provider,
+            { value: null },
+            React.createElement(CloudAccountView, {
+              developerMode: false,
+              session: {
+                authBusy: false,
+                authError: null,
+                baseUrlBusy: false,
+                baseUrlDraft: "",
+                baseUrlError: null,
+                needsOrgSelection: false,
+                orgs: [],
+                orgsBusy: false,
+                orgsError: null,
+                sessionBusy: false,
+                signinFallbackUrl: null,
+                summaryLabel: "Signed out",
+                summaryTone: "neutral",
+                onActiveOrgChange: () => {},
+                onApplyBaseUrl: () => {},
+                onBaseUrlDraftChange: () => {},
+                onClearAuthError: () => {},
+                onOpenBrowserAuth: () => {},
+                onOpenControlPlane: () => {},
+                onRefreshOrgs: () => {},
+                onResetBaseUrl: () => {},
+                onSignOut: () => {},
+                onSubmitManualAuth: async () => false,
+              },
+            }),
+          ),
+        ),
+      ),
+    );
+    expect(html).toContain("Signed in");
+    expect(html).toContain("You are signed in to BBFF with this account.");
+    expect(html).not.toContain("user@example.test");
+    expect(html).not.toContain("Sign out");
+  });
+
+  test("CloudAccountView: in non-BBFF mode shows Den header", () => {
+    stubDistribution({
+      supabaseUrl: "",
+      supabaseAnonKey: "",
+    });
+    const html = renderToStaticMarkup(
+      React.createElement(
+        MemoryRouter,
+        null,
+        React.createElement(
+          CloudSessionProvider,
+          null,
+          React.createElement(
+            BbffAuthContext.Provider,
+            { value: null },
+            React.createElement(CloudAccountView, {
+              developerMode: false,
+              session: {
+                authBusy: false,
+                authError: null,
+                baseUrlBusy: false,
+                baseUrlDraft: "",
+                baseUrlError: null,
+                needsOrgSelection: false,
+                orgs: [],
+                orgsBusy: false,
+                orgsError: null,
+                sessionBusy: false,
+                signinFallbackUrl: null,
+                summaryLabel: "Signed out",
+                summaryTone: "neutral",
+                onActiveOrgChange: () => {},
+                onApplyBaseUrl: () => {},
+                onBaseUrlDraftChange: () => {},
+                onClearAuthError: () => {},
+                onOpenBrowserAuth: () => {},
+                onOpenControlPlane: () => {},
+                onRefreshOrgs: () => {},
+                onResetBaseUrl: () => {},
+                onSignOut: () => {},
+                onSubmitManualAuth: async () => false,
+              },
+            }),
+          ),
+        ),
+      ),
+    );
+    expect(html).toContain("Sign in and pick an organization to access BBFF Cloud.");
+  });
+
+  test("CloudAccountView: clicking Sign out calls fake signOut once", async () => {
+    const registeredDom = typeof globalThis.window === "undefined" || typeof globalThis.document === "undefined";
+    if (registeredDom) GlobalRegistrator.register({ url: "http://localhost/" });
+    Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { configurable: true, value: true });
+
+    (window as any).__HARNESS_ELECTRON__ = {
+      meta: {
+        distribution: {
+          flavor: "enterprise",
+          appName: "BBFF Desktop",
+          appIdentifier: "com.vaishnavjai.bbff",
+          protocolScheme: "bbff",
+          requireSignin: true,
+          requireActivation: false,
+          supabaseUrl: "https://example.test",
+          supabaseAnonKey: "test-anon-key",
+        },
+      },
+    };
+
+    let signOutCalls = 0;
+    const fakeAuth: BbffAuthContextValue = {
+      status: "signed_in",
+      user: { id: "bbff_user_1", email: "user@example.test" },
+      signIn: async () => ({ ok: true }),
+      signOut: async () => {
+        signOutCalls++;
+      },
+    };
+
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+
+    try {
+      await act(async () => {
+        root.render(
+          React.createElement(
+            MemoryRouter,
+            null,
+            React.createElement(
+              CloudSessionProvider,
+              null,
+              React.createElement(
+                BbffAuthContext.Provider,
+                { value: fakeAuth },
+                React.createElement(CloudAccountView, {
+                  developerMode: false,
+                  session: {
+                    authBusy: false,
+                    authError: null,
+                    baseUrlBusy: false,
+                    baseUrlDraft: "",
+                    baseUrlError: null,
+                    needsOrgSelection: false,
+                    orgs: [],
+                    orgsBusy: false,
+                    orgsError: null,
+                    sessionBusy: false,
+                    signinFallbackUrl: null,
+                    summaryLabel: "Signed out",
+                    summaryTone: "neutral",
+                    onActiveOrgChange: () => {},
+                    onApplyBaseUrl: () => {},
+                    onBaseUrlDraftChange: () => {},
+                    onClearAuthError: () => {},
+                    onOpenBrowserAuth: () => {},
+                    onOpenControlPlane: () => {},
+                    onRefreshOrgs: () => {},
+                    onResetBaseUrl: () => {},
+                    onSignOut: () => {},
+                    onSubmitManualAuth: async () => false,
+                  },
+                }),
+              ),
+            ),
+          ),
+        );
+      });
+
+      const buttons = Array.from(container.querySelectorAll("button"));
+      const signOutBtn = buttons.find((b) => b.textContent?.trim() === "Sign out");
+      expect(signOutBtn).toBeDefined();
+      await act(async () => {
+        signOutBtn?.click();
+      });
+      expect(signOutCalls).toBe(1);
+    } finally {
+      await act(async () => {
+        root.unmount();
+      });
+      container.remove();
+      if (registeredDom) await GlobalRegistrator.unregister();
+    }
+  });
+
+  test("getSettingsTabDescription('cloud-account'): returns 'Your BBFF account.' in BBFF mode", () => {
+    stubDistribution({
+      supabaseUrl: "https://example.test",
+      supabaseAnonKey: "test-anon-key",
+    });
+    expect(getSettingsTabDescription("cloud-account")).toBe("Your BBFF account.");
+  });
+
+  test("getSettingsTabDescription('cloud-account'): returns Den description when not BBFF", () => {
+    stubDistribution({
+      supabaseUrl: "",
+      supabaseAnonKey: "",
+    });
+    expect(getSettingsTabDescription("cloud-account")).toBe(
+      "Sign in, manage your organization, and configure your cloud connection.",
+    );
+  });
+
+  test("GeneralSettingsView: Cloud card title and description adapt to BBFF mode", () => {
+    stubDistribution({
+      supabaseUrl: "https://example.test",
+      supabaseAnonKey: "test-anon-key",
+    });
+    const bbffHtml = renderToStaticMarkup(
+      React.createElement(GeneralSettingsView, {
+        onNavigateTab: () => {},
+        developerMode: false,
+        onSendFeedback: () => {},
+        onReportIssue: () => {},
+      }),
+    );
+    expect(bbffHtml).toContain("Account");
+    expect(bbffHtml).toContain("Your BBFF account and sign-out.");
+    expect(bbffHtml).not.toContain("BBFF Cloud account and organization.");
+
+    stubDistribution({
+      supabaseUrl: "",
+      supabaseAnonKey: "",
+    });
+    const nonBbffHtml = renderToStaticMarkup(
+      React.createElement(GeneralSettingsView, {
+        onNavigateTab: () => {},
+        developerMode: false,
+        onSendFeedback: () => {},
+        onReportIssue: () => {},
+      }),
+    );
+    expect(nonBbffHtml).toContain("Cloud");
+    expect(nonBbffHtml).toContain("BBFF Cloud account and organization.");
+  });
+});
+

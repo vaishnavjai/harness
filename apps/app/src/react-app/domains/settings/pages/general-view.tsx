@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 
 import { t } from "../../../../i18n";
+import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
 import type { SettingsTab } from "../../../../app/types";
 import { Button } from "@/components/ui/button";
 
@@ -47,10 +48,16 @@ const globalCards: SettingsCardDefinition[] = [
 ];
 
 function cardTitle(card: SettingsCardDefinition) {
+  if (isBbffManagedBuild() && card.tab === "cloud-account") {
+    return "Account";
+  }
   return "titleKey" in card ? t(card.titleKey) : card.title;
 }
 
 function cardDescription(card: SettingsCardDefinition) {
+  if (isBbffManagedBuild() && card.tab === "cloud-account") {
+    return "Your BBFF account and sign-out.";
+  }
   return "descKey" in card ? t(card.descKey) : card.desc;
 }
 

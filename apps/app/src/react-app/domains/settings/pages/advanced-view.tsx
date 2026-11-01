@@ -2,7 +2,8 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 
 import { useLocation } from "react-router";
-import { ADVANCED_SETTINGS_SECTIONS } from "../advanced-sections";
+import { getAdvancedSettingsSections } from "../advanced-sections";
+import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
 
 import { Separator } from "@/components/ui/separator";
 
@@ -60,16 +61,17 @@ type AdvancedStatusTone = "ready" | "warning" | "error" | "neutral";
 export function AdvancedView(props: AdvancedViewProps) {
   const location = useLocation();
   const viewRef = useRef<HTMLDivElement>(null);
+  const isBbff = isBbffManagedBuild();
   useEffect(() => {
     const sectionId = props.sectionId;
-    if (!ADVANCED_SETTINGS_SECTIONS.some((section) => section.id === sectionId)) return;
+    if (!getAdvancedSettingsSections(isBbff).some((section) => section.id === sectionId)) return;
     const frame = requestAnimationFrame(() => {
       const section = viewRef.current?.querySelector<HTMLElement>(`#advanced-${sectionId}`);
       section?.scrollIntoView({ block: "start" });
       section?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
-  }, [location.key, props.sectionId]);
+  }, [isBbff, location.key, props.sectionId]);
   const [localState, dispatchLocal] = useReducer(
     advancedLocalReducer,
     initialAdvancedLocalState,
@@ -175,19 +177,21 @@ export function AdvancedView(props: AdvancedViewProps) {
   return (
     <div ref={viewRef}>
       <LayoutStack>
-        <AdvancedOrganizationServerSection
-          authBusy={props.organizationServer.authBusy}
-          baseUrl={props.organizationServer.baseUrl}
-          baseUrlBusy={props.organizationServer.baseUrlBusy}
-          baseUrlDraft={props.organizationServer.baseUrlDraft}
-          baseUrlError={props.organizationServer.baseUrlError}
-          onApplyBaseUrl={props.organizationServer.onApplyBaseUrl}
-          onBaseUrlDraftChange={props.organizationServer.onBaseUrlDraftChange}
-          onClearServerConfiguration={props.organizationServer.onClearServerConfiguration}
-          onResetBaseUrlToDefault={props.organizationServer.onResetBaseUrlToDefault}
-          sessionBusy={props.organizationServer.sessionBusy}
-          cloudMcpUrl={props.cloudMcpUrl}
-        />
+        {!isBbff && (
+          <AdvancedOrganizationServerSection
+            authBusy={props.organizationServer.authBusy}
+            baseUrl={props.organizationServer.baseUrl}
+            baseUrlBusy={props.organizationServer.baseUrlBusy}
+            baseUrlDraft={props.organizationServer.baseUrlDraft}
+            baseUrlError={props.organizationServer.baseUrlError}
+            onApplyBaseUrl={props.organizationServer.onApplyBaseUrl}
+            onBaseUrlDraftChange={props.organizationServer.onBaseUrlDraftChange}
+            onClearServerConfiguration={props.organizationServer.onClearServerConfiguration}
+            onResetBaseUrlToDefault={props.organizationServer.onResetBaseUrlToDefault}
+            sessionBusy={props.organizationServer.sessionBusy}
+            cloudMcpUrl={props.cloudMcpUrl}
+          />
+        )}
 
         <AdvancedRuntimeSection
           clientStatusLabel={clientStatusLabel}
@@ -198,10 +202,12 @@ export function AdvancedView(props: AdvancedViewProps) {
           harnessDetailLines={harnessDetailLines}
         />
 
-        <AdvancedCloudMcpDiagnosticsSection
-          cloudMcpHealth={props.cloudMcpHealth}
-          onRefresh={props.refreshCloudMcpHealth}
-        />
+        {!isBbff && (
+          <AdvancedCloudMcpDiagnosticsSection
+            cloudMcpHealth={props.cloudMcpHealth}
+            onRefresh={props.refreshCloudMcpHealth}
+          />
+        )}
 
         <AdvancedRuntimeConfigSourcesSection
           busy={props.busy}
