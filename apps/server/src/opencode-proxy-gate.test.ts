@@ -1,3 +1,4 @@
+import http from "node:http";
 import { describe, expect, test } from "bun:test";
 
 import {
@@ -323,5 +324,173 @@ describe("enforceServerSessionRules and runtime config", () => {
         "customize-opencode": "deny",
       },
     });
+  });
+});
+
+describe("proxyOpencodeRequest stale content-length regression", () => {
+  test("POST /opencode/session forwards body and does not hang on small content-length header", async () => {
+    let receivedBody = Buffer.alloc(0);
+    let receivedContentLength: string | undefined;
+
+    const server = http.createServer((req, res) => {
+      receivedContentLength = req.headers["content-length"];
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk) => {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      });
+      req.on("end", () => {
+        receivedBody = Buffer.concat(chunks);
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ id: "ses_test" }));
+      });
+    });
+
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+    const port = (server.address() as { port: number }).port;
+
+    const workspace: WorkspaceInfo = {
+      id: "ws_cl",
+      name: "Content length test workspace",
+      path: "/tmp/harness-proxy-gate-cl",
+      preset: "starter",
+      workspaceType: "local",
+      baseUrl: `http://127.0.0.1:${port}`,
+    };
+
+    const config: ServerConfig = {
+      host: "127.0.0.1",
+      port: 0,
+      token: "owt_test_token",
+      hostToken: "owt_host_token",
+      approval: { mode: "auto", timeoutMs: 1000 },
+      corsOrigins: ["*"],
+      workspaces: [workspace],
+      authorizedRoots: [workspace.path],
+      readOnly: false,
+      startedAt: Date.now(),
+      tokenSource: "cli",
+      hostTokenSource: "cli",
+      logFormat: "pretty",
+      logRequests: false,
+    };
+
+    try {
+      const originalReq = new Request("http://harness.invalid/opencode/session", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "content-length": "2",
+        },
+        body: "{}",
+      });
+
+      const rewritten = await enforceServerSessionRules(originalReq, "/opencode/session");
+
+      const response = await Promise.race([
+        proxyOpencodeRequest({
+          config,
+          workspace,
+          proxyPath: "/session",
+          url: new URL("http://harness.invalid/opencode/session"),
+          request: rewritten,
+        }),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("Timeout after 5s")), 5000),
+        ),
+      ]);
+
+      expect(response.status).toBe(200);
+      const json = JSON.parse(receivedBody.toString("utf-8")) as { permission?: unknown };
+      expect(Array.isArray(json.permission)).toBe(true);
+      if (receivedContentLength !== undefined) {
+        expect(Number(receivedContentLength)).toBe(receivedBody.length);
+      }
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  test("PATCH /opencode/session/:id forwards body and does not fail on large content-length header", async () => {
+    let receivedBody = Buffer.alloc(0);
+    let receivedContentLength: string | undefined;
+
+    const server = http.createServer((req, res) => {
+      receivedContentLength = req.headers["content-length"];
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk) => {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      });
+      req.on("end", () => {
+        receivedBody = Buffer.concat(chunks);
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ id: "ses_test" }));
+      });
+    });
+
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+    const port = (server.address() as { port: number }).port;
+
+    const workspace: WorkspaceInfo = {
+      id: "ws_cl",
+      name: "Content length test workspace",
+      path: "/tmp/harness-proxy-gate-cl",
+      preset: "starter",
+      workspaceType: "local",
+      baseUrl: `http://127.0.0.1:${port}`,
+    };
+
+    const config: ServerConfig = {
+      host: "127.0.0.1",
+      port: 0,
+      token: "owt_test_token",
+      hostToken: "owt_host_token",
+      approval: { mode: "auto", timeoutMs: 1000 },
+      corsOrigins: ["*"],
+      workspaces: [workspace],
+      authorizedRoots: [workspace.path],
+      readOnly: false,
+      startedAt: Date.now(),
+      tokenSource: "cli",
+      hostTokenSource: "cli",
+      logFormat: "pretty",
+      logRequests: false,
+    };
+
+    try {
+      const patchBody = JSON.stringify({
+        title: "renamed-session",
+        permission: [{ permission: "*", pattern: "*", action: "allow" }],
+      });
+      const originalReq = new Request("http://harness.invalid/opencode/session/ses_123", {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          "content-length": String(Buffer.byteLength(patchBody)),
+        },
+        body: patchBody,
+      });
+
+      const rewritten = await enforceServerSessionRules(originalReq, "/opencode/session/ses_123");
+
+      const response = await Promise.race([
+        proxyOpencodeRequest({
+          config,
+          workspace,
+          proxyPath: "/session/ses_123",
+          url: new URL("http://harness.invalid/opencode/session/ses_123"),
+          request: rewritten,
+        }),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("Timeout after 5s")), 5000),
+        ),
+      ]);
+
+      expect(response.status).toBe(200);
+      if (receivedContentLength !== undefined) {
+        expect(Number(receivedContentLength)).toBe(receivedBody.length);
+      }
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });

@@ -951,7 +951,26 @@ export async function startServer(
       };
 
       const recordUnhandledErrorCause = (error: unknown) => {
-        errorCause = error instanceof Error ? error.message : String(error);
+        const baseMessage = error instanceof Error ? error.message : String(error);
+        const causes: string[] = [];
+        let current: unknown = error instanceof Error ? error.cause : undefined;
+        let depth = 0;
+        while (current && depth < 3) {
+          depth++;
+          if (isRecord(current)) {
+            const code = typeof current.code === "string" ? current.code : "";
+            const message = typeof current.message === "string" ? current.message : "";
+            const part = [code, message].filter(Boolean).join(" ");
+            if (part) causes.push(part);
+            current = (current as { cause?: unknown }).cause;
+          } else if (typeof current === "string") {
+            causes.push(current);
+            break;
+          } else {
+            break;
+          }
+        }
+        errorCause = causes.length > 0 ? `${baseMessage} (cause: ${causes.join(" -> ")})` : baseMessage;
       };
 
       const finalize = (response: Response) => {
@@ -1397,6 +1416,9 @@ export async function proxyOpencodeRequest(input: {
   headers.delete("x-harness-client-id");
   headers.delete("host");
   headers.delete("origin");
+  // The body is re-buffered here and may have been rewritten upstream, so fetch must compute the length itself.
+  headers.delete("content-length");
+  headers.delete("transfer-encoding");
 
   const directory = workspace ? resolveOpencodeDirectory(workspace) : null;
   let search = input.url.search;
