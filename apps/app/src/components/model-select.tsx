@@ -63,6 +63,7 @@ import { favoriteModelShortcutLabel } from "@/react-app/shell/favorite-model-sho
 import { fastModeShortcutLabel } from "@/react-app/shell/fast-mode-shortcut";
 import { useModelShortcutsStore } from "@/react-app/domains/shortcuts/model-shortcuts-store";
 import { formatChord, resolveShortcutOs } from "@/react-app/domains/shortcuts/shortcut-keys";
+import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
 
 function getProviderDisplayName(providerId: string) {
   return providerId
@@ -451,7 +452,7 @@ export function ModelSelect({
         >
           <span className="flex min-w-0 max-w-56 items-center gap-1.5">
             <span className="truncate">
-              {hideValue || (!denAuth.isSignedIn && isCloudManagedProviderKey(value.providerID))
+              {hideValue || (!isBbffManagedBuild() && !denAuth.isSignedIn && isCloudManagedProviderKey(value.providerID))
                 ? "Select model"
                 : (selectedOption?.title || "Select model")}
             </span>
@@ -579,7 +580,7 @@ export function ModelSelect({
                       {modelShortcutLabels.get(modelRefKey(option))}
                     </kbd>
                   ) : null}
-                   {option.gatewayAuthorization ? <span className="text-xs text-muted-foreground">Sign-in required</span> : isSameModel(value, option) ? <Check className="size-3.5 shrink-0 text-muted-foreground" /> : null}
+                   {option.gatewayAuthorization && !isBbffManagedBuild() ? <span className="text-xs text-muted-foreground">Sign-in required</span> : isSameModel(value, option) ? <Check className="size-3.5 shrink-0 text-muted-foreground" /> : null}
                 </button>
               ))}
             </div>
@@ -673,7 +674,7 @@ export function ModelSelect({
                               <ProviderIcon providerId={option.providerID} providerName={option.description} className="size-3.5 opacity-70" size={14} />
                               <span className="min-w-0 flex-1">
                                 <span className="block truncate text-foreground">{option.title}</span>
-                                <span className="block truncate text-xs text-muted-foreground">{option.gatewayAuthorization ? "Sign-in required" : option.description ?? getProviderDisplayName(option.providerID)}</span>
+                                <span className="block truncate text-xs text-muted-foreground">{option.gatewayAuthorization && !isBbffManagedBuild() ? "Sign-in required" : option.description ?? getProviderDisplayName(option.providerID)}</span>
                               </span>
                               {modelShortcutLabels.get(modelRefKey(option)) ? (
                                 <kbd data-testid="model-shortcut-key" className="shrink-0 rounded border border-border/70 bg-muted/40 px-1.5 py-0.5 font-mono text-[10px] leading-none text-muted-foreground">

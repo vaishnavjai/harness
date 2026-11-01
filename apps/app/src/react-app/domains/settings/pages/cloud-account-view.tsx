@@ -23,6 +23,7 @@ import {
 } from "../settings-list";
 import { t } from "@/i18n";
 import { SignInFallbackNotice } from "@/react-app/domains/cloud/signin-fallback-notice";
+import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
 import { CloudAccountSection } from "../cloud/cloud-account-section";
 import { useCloudSession } from "../cloud/cloud-session-provider";
 import { CloudDevMode } from "../cloud/dev-mode";
@@ -272,7 +273,7 @@ export function CloudAccountView({ developerMode, session }: CloudAccountViewPro
             <SettingsSectionHeaderDescription>
               {t(isSignedIn ? "den.cloud_signed_in_desc" : "den.cloud_section_desc")}
             </SettingsSectionHeaderDescription>
-            {!isSignedIn ? (
+            {!isSignedIn && !isBbffManagedBuild() ? (
               <SettingsSectionHeaderDescription className="text-xs">
                 {t("den.cloud_sleep_hint")}
               </SettingsSectionHeaderDescription>
@@ -322,7 +323,7 @@ export function CloudAccountView({ developerMode, session }: CloudAccountViewPro
 
       <Separator />
 
-      {!isSignedIn ? (
+      {!isSignedIn && !isBbffManagedBuild() ? (
         <DenSignedOutPanel
           authBusy={session.authBusy}
           authError={session.authError}

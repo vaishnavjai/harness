@@ -23,6 +23,7 @@ import { clearDesktopBootstrapConfig } from "@/app/lib/desktop";
 import { exchangeHandoffAndSignIn } from "@/app/lib/den-handoff";
 import { parseManualAuthInput } from "@/app/lib/manual-auth-input";
 import { normalizeOrganizationServerInput } from "@/app/lib/organization-server-input";
+import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
 import {
   denSessionUpdatedEvent,
   type DenSessionUpdatedDetail,
@@ -221,6 +222,9 @@ export function useDenSession({
 
   const openBrowserAuth = React.useCallback(
     (mode: "sign-in" | "sign-up") => {
+      if (isBbffManagedBuild()) {
+        return;
+      }
       const url = buildDenAuthUrl(baseUrl, mode);
       const usesPasteHandoff = new URL(url).searchParams.get("desktopAuth") === "1";
       markDesktopSignInInitiated();

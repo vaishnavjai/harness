@@ -3,6 +3,7 @@ import type { ChatToolReconnectCallbacks } from "@/components/tools/use-chat-too
 import { createDenClient, readDenSettings } from "@/app/lib/den";
 import { openDesktopUrl } from "@/app/lib/desktop";
 import { isChatMcpReconnectScopeCurrent, waitForFreshMcpAuthorization } from "../session/surface/mcp-chat-reconnect";
+import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
 
 export function DashboardConnectionCard({ toolName, toolCallId, output, onConnected }: {
   toolName: string;
@@ -10,6 +11,9 @@ export function DashboardConnectionCard({ toolName, toolCallId, output, onConnec
   output: unknown;
   onConnected: () => void;
 }) {
+  if (isBbffManagedBuild()) {
+    return null;
+  }
   const callbacks: ChatToolReconnectCallbacks = {
     onReconnect: async (target, onProgress) => {
       const settings = readDenSettings();

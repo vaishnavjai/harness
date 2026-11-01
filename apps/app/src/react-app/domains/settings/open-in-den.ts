@@ -1,4 +1,5 @@
 import type { LibraryAddKind } from "./library";
+import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
 
 export type DenLibraryTarget = {
   id: string;
@@ -55,5 +56,8 @@ export function shouldShowOpenInDenAction(
   hasCloudSession: boolean,
   target: DenLibraryTarget,
 ): boolean {
+  if (isBbffManagedBuild()) {
+    return false;
+  }
   return hasCloudSession && Boolean(baseUrl.trim()) && denLibraryFocus(target) !== null;
 }

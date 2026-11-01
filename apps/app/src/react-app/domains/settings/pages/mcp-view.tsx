@@ -72,6 +72,7 @@ import {
 import type { McpServerEntry, McpStatusMap } from "../../../../app/types";
 import { isDesktopRuntime, isWindowsPlatform } from "../../../../app/utils";
 import { t } from "../../../../i18n";
+import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -476,9 +477,9 @@ export function McpView(props: McpViewProps) {
   const installedSkills = props.installedSkills ?? [];
   const installedCommands = props.installedCommands ?? [];
   const installedAgents = props.installedAgents ?? [];
-  const availableConnectMcpServers = props.availableConnectMcpServers ?? [];
+  const availableConnectMcpServers = isBbffManagedBuild() ? [] : (props.availableConnectMcpServers ?? []);
   const installedPlugins = props.installedPlugins ?? [];
-  const orgMcpItems = props.orgMcpItems ?? [];
+  const orgMcpItems = isBbffManagedBuild() ? [] : (props.orgMcpItems ?? []);
   const libraryDetailLists = {
     quickConnect: quickConnectList,
     skills: installedSkills,
@@ -2003,7 +2004,7 @@ export function McpView(props: McpViewProps) {
         </div>
       ) : null}
 
-      {props.allowManageExtensions ? null : (
+      {props.allowManageExtensions || isBbffManagedBuild() ? null : (
         <div
           data-testid="manage-extensions-policy-notice"
           className="mb-5 rounded-xl border border-dls-border bg-dls-hover px-4 py-4 text-xs leading-5 text-dls-secondary"
@@ -2285,7 +2286,7 @@ export function LibraryEmptyState(props: {
         <Button variant="outline" onClick={props.onClearSearch}>{t("extensions.clear_filters")}</Button>
       ) : props.onRefresh ? (
         <Button variant="outline" onClick={props.onRefresh}>{t("common.refresh")}</Button>
-      ) : props.onOpenCloudAccount && category !== "all" ? (
+      ) : !isBbffManagedBuild() && props.onOpenCloudAccount && category !== "all" ? (
         <Button variant="outline" onClick={props.onOpenCloudAccount}>{t("extensions.open_cloud_account")}</Button>
       ) : props.onAdd && addKind ? (
         <LibraryAddControl kinds={[addKind]} onSelect={() => props.onAdd?.()} />
@@ -2342,6 +2343,9 @@ const lockedLibraryPreviews: Array<{ name: string; description: string; iconSrc:
  * of a header "Add to library" that could not do anything.
  */
 function LibrarySignUpBanner(props: { onSignUp?: () => void }) {
+  if (isBbffManagedBuild()) {
+    return null;
+  }
   return (
     <div data-testid="library-sign-up-banner" className="flex items-center gap-4 rounded-xl border border-dls-border bg-dls-surface px-4 py-3">
       <div className="flex shrink-0 -space-x-1.5" aria-hidden>
@@ -2386,11 +2390,11 @@ export function LibraryInventory(props: {
   const containerClassName = props.layout === "list"
     ? "overflow-hidden rounded-xl border border-dls-border bg-dls-surface [&>div+div]:border-t [&>div+div]:border-dls-border/60"
     : "grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-3";
-  const showLocked = props.signedOut === true && category === "all" && !needle;
+  const showLocked = !isBbffManagedBuild() && props.signedOut === true && category === "all" && !needle;
 
   return (
     <div className="space-y-6">
-      {props.signedOut ? <LibrarySignUpBanner onSignUp={props.onSignUp} /> : null}
+      {!isBbffManagedBuild() && props.signedOut ? <LibrarySignUpBanner onSignUp={props.onSignUp} /> : null}
       {sections.length === 0 && props.loading ? (
         <div className={props.layout === "list" ? "flex flex-col gap-2" : "grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-3"}>
           {[0, 1, 2].map((index) => (

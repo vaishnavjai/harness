@@ -26,6 +26,7 @@ import {
 } from "./new-task-composer";
 import { consumePendingChatSeed, pendingChatSeedEvent } from "./pending-chat-seed";
 import { hideEmptyHeroIntroduction } from "./empty-hero-introduction";
+import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
 
 type HeroSuggestion = {
   title: string;
@@ -155,6 +156,7 @@ export function SessionEmptyHero(props: SessionEmptyHeroProps) {
   // (the built-in `opencode` provider) and the hosted offering applies.
   const onFreeStarterModel = props.composer?.selectedModel.providerID === DEFAULT_MODEL.providerID;
   const showModelsHint =
+    !isBbffManagedBuild() &&
     harnessModelsPromoEligible &&
     !modelsPromoHidden &&
     !props.composer?.harnessModelsEntitled &&

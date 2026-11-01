@@ -17,6 +17,7 @@ import {
 } from "./gateway-usage-state";
 import { useGatewayUsage } from "./use-gateway-usage";
 import { gatewayApprovalKey, useGatewayApprovalDismissals } from "./gateway-usage-approval-store";
+import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
 
 export const GATEWAY_USAGE_SETTINGS_PATH = "/settings/usage";
 
@@ -269,10 +270,12 @@ export function GatewayUsageSettingsView({ onOpenAccount }: { onOpenAccount: () 
   const [askingId, setAskingId] = useState<string | null>(null);
   const status = usage.data;
   const content = !usage.authorized ? (
-    <div className="flex flex-col items-start gap-3">
-      <p className="text-[13px] text-muted-foreground">Sign in to BBFF Cloud to see your usage limits.</p>
-      <Button size="sm" variant="outline" onClick={onOpenAccount}>Open Account</Button>
-    </div>
+    isBbffManagedBuild() ? null : (
+      <div className="flex flex-col items-start gap-3">
+        <p className="text-[13px] text-muted-foreground">Sign in to BBFF Cloud to see your usage limits.</p>
+        <Button size="sm" variant="outline" onClick={onOpenAccount}>Open Account</Button>
+      </div>
+    )
   ) : usage.query.isPending ? (
     <div role="status" aria-label="Loading usage limits" className="flex flex-col gap-3">
       <Skeleton className="h-4 w-32" />
@@ -310,5 +313,8 @@ export function GatewayUsageSettingsView({ onOpenAccount }: { onOpenAccount: () 
       <TechnicalDetails status={status} />
     </>
   );
+  if (isBbffManagedBuild() && !usage.authorized) {
+    return null;
+  }
   return <div data-testid="gateway-usage-settings" className="flex w-full max-w-3xl flex-col gap-8">{content}</div>;
 }

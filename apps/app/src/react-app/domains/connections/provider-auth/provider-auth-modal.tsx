@@ -24,6 +24,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
 import { toast } from "@/components/ui/sonner";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { openDesktopUrl } from "@/app/lib/desktop";
@@ -59,6 +60,11 @@ export const PROVIDER_LABELS: Record<string, string> = {
   google: "Google",
   openrouter: "OpenRouter",
 };
+
+export function resolveProviderAuthOrgPrompt(isBbff = isBbffManagedBuild()): string | null {
+  if (isBbff) return null;
+  return "Sign in to services or use providers managed by your organization.";
+}
 
 const HARNESS_MODELS_PROVIDER_ID = "harness";
 
@@ -205,7 +211,7 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
       })
       .sort(compareProviders);
 
-    if (props.showHarnessModelsSubscribe) {
+    if (props.showHarnessModelsSubscribe && !isBbffManagedBuild()) {
       const connectedToHarness = connected.has(HARNESS_MODELS_PROVIDER_ID);
       return [
         {
@@ -714,9 +720,11 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
         className="flex max-h-[calc(100vh-2rem)] min-h-0 w-full max-w-lg flex-col overflow-hidden sm:max-w-lg">
         <DialogHeader>
           <DialogTitle ref={titleRef} tabIndex={-1}>Connect providers</DialogTitle>
-          <DialogDescription>
-            Sign in to services or use providers managed by your organization.
-          </DialogDescription>
+          {resolveProviderAuthOrgPrompt() ? (
+            <DialogDescription>
+              {resolveProviderAuthOrgPrompt()}
+            </DialogDescription>
+          ) : null}
         </DialogHeader>
 
         <div className="flex min-h-0 flex-1 flex-col gap-4">

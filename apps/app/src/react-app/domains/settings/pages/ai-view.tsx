@@ -15,6 +15,7 @@ import {
 import type { ProviderLoadState } from "../../connections/provider-auth/store";
 import { ProviderIcon } from "../../../design-system/provider-icon";
 import { SettingsNotice, SettingsStatusBadge } from "../settings-section";
+import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
 import {
   LayoutSection,
   LayoutSectionDescription,
@@ -108,6 +109,9 @@ export function GatewayConnectRow(props: {
   onConnect?: (provider: GatewayConnectProvider) => void | Promise<void>;
   onCancel?: () => void;
 }) {
+  if (isBbffManagedBuild()) {
+    return null;
+  }
   const { provider } = props;
   return (
     <LayoutSectionItem
@@ -146,7 +150,7 @@ export function AiSettingsView(props: AiSettingsViewProps) {
 
   return (
     <LayoutStack>
-      {props.onOpenModelConnections ? <Button variant="outline" onClick={props.onOpenModelConnections}>My Model Connections</Button> : null}
+      {!isBbffManagedBuild() && props.onOpenModelConnections ? <Button variant="outline" onClick={props.onOpenModelConnections}>My Model Connections</Button> : null}
       {/* ---- Providers ---- */}
       <LayoutSection>
         <LayoutSectionHeader>
@@ -349,7 +353,7 @@ export function AiSettingsView(props: AiSettingsViewProps) {
           />
         ))}
 
-        {providersReady && props.showHarnessModelsConnect ? (
+        {!isBbffManagedBuild() && providersReady && props.showHarnessModelsConnect ? (
           <LayoutSectionItem className="flex-row flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-dls-border px-4 py-3">
             <div className="flex min-w-0 items-center gap-3">
               <ProviderIcon providerId="harness" size={20} className="text-muted-foreground" />
@@ -376,7 +380,7 @@ export function AiSettingsView(props: AiSettingsViewProps) {
           </LayoutSectionItem>
         ) : null}
 
-        {providersReady && props.showHarnessModelsSyncing ? (
+        {!isBbffManagedBuild() && providersReady && props.showHarnessModelsSyncing ? (
           <LayoutSectionItem className="flex-row flex-wrap items-center justify-between gap-3 rounded-2xl border border-dls-border bg-dls-hover px-4 py-3">
             <div className="flex min-w-0 items-center gap-3">
               <ProviderIcon providerId="harness" size={20} className="text-amber-11" />

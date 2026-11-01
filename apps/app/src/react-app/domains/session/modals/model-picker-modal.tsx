@@ -40,6 +40,7 @@ import {
   HARNESS_MODELS_PROVIDER_ID,
   HARNESS_MODELS_PROVIDER_NAME,
 } from "../../cloud/harness-models-promo";
+import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
 
 export const MODEL_PICKER_DEFAULT_SUBTITLE = "Select a model for this session.";
 export const MODEL_PICKER_UNAVAILABLE_SUBTITLE = "The model you were using is no longer available, please select a different model for this session.";
@@ -130,7 +131,7 @@ export function resolveModelPickerEmptyState(input: {
       showOrganizationModelsSettings: false,
     };
   }
-  if (input.organizationModelsEmpty) {
+  if (input.organizationModelsEmpty && !isBbffManagedBuild()) {
     return {
       messageKey: "models.organization_models_empty",
       showConnectProvider: false,
@@ -355,34 +356,36 @@ export function ModelPickerModal(props: ModelPickerModalProps) {
             </div>
           ) : null}
 
-          <div className="max-h-40 shrink-0 overflow-x-hidden overflow-y-auto">
-          {props.gatewayConnectProviders?.filter((provider) => !provider.models?.length).map((provider) => (
-            <div
-              key={gatewayConnectProviderKey(provider)}
-              className="mb-3 flex shrink-0 items-center gap-3 rounded-2xl border border-dashed border-dls-border px-3 py-2.5"
-            >
-              <ProviderIcon providerId={provider.providerId} providerName={provider.name} size={18} className="shrink-0 text-dls-secondary" />
-              <div className="min-w-0 flex-1">
-                <div className="flex min-w-0 flex-col items-start gap-1 text-[13px] font-medium text-dls-text">
-                  <span className="max-w-full truncate" title={provider.name}>{provider.name}</span>
-                  <Badge variant="outline" title={HARNESS_GATEWAY_BADGE_LABEL} className="h-auto min-w-0 max-w-full rounded-md px-1.5 py-0.5 text-[10px] text-dls-secondary">
-                    <span className="truncate">{HARNESS_GATEWAY_BADGE_LABEL}</span>
-                  </Badge>
-                </div>
-                <div className="truncate text-[11px] text-dls-secondary" title={gatewayConnectCopy(provider.name)}>{gatewayConnectCopy(provider.name)}</div>
-              </div>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={!props.onConnectGatewayProvider || disabledSet.has(provider.providerId)}
-                onClick={() => void props.onConnectGatewayProvider?.(provider)}
+          {!isBbffManagedBuild() ? (
+            <div className="max-h-40 shrink-0 overflow-x-hidden overflow-y-auto">
+            {props.gatewayConnectProviders?.filter((provider) => !provider.models?.length).map((provider) => (
+              <div
+                key={gatewayConnectProviderKey(provider)}
+                className="mb-3 flex shrink-0 items-center gap-3 rounded-2xl border border-dashed border-dls-border px-3 py-2.5"
               >
-                Login
-              </Button>
-            </div>
-          ))}
+                <ProviderIcon providerId={provider.providerId} providerName={provider.name} size={18} className="shrink-0 text-dls-secondary" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex min-w-0 flex-col items-start gap-1 text-[13px] font-medium text-dls-text">
+                    <span className="max-w-full truncate" title={provider.name}>{provider.name}</span>
+                    <Badge variant="outline" title={HARNESS_GATEWAY_BADGE_LABEL} className="h-auto min-w-0 max-w-full rounded-md px-1.5 py-0.5 text-[10px] text-dls-secondary">
+                      <span className="truncate">{HARNESS_GATEWAY_BADGE_LABEL}</span>
+                    </Badge>
+                  </div>
+                  <div className="truncate text-[11px] text-dls-secondary" title={gatewayConnectCopy(provider.name)}>{gatewayConnectCopy(provider.name)}</div>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!props.onConnectGatewayProvider || disabledSet.has(provider.providerId)}
+                  onClick={() => void props.onConnectGatewayProvider?.(provider)}
+                >
+                  Login
+                </Button>
+              </div>
+            ))}
 
-          </div>
+            </div>
+          ) : null}
 
           {/* Content */}
           <div className="min-h-0 flex-1 space-y-1 overflow-x-hidden overflow-y-auto pr-1 -mr-1">
@@ -454,7 +457,7 @@ export function ModelPickerModal(props: ModelPickerModalProps) {
 
         {/* Footer */}
         <DialogFooter className="shrink-0">
-          {denAuth.isSignedIn ? <Button variant="outline" onClick={() => platform.openLink(new URL("/dashboard/model-connections", readDenSettings().baseUrl).toString())}>My Model Connections</Button> : null}
+          {!isBbffManagedBuild() && denAuth.isSignedIn ? <Button variant="outline" onClick={() => platform.openLink(new URL("/dashboard/model-connections", readDenSettings().baseUrl).toString())}>My Model Connections</Button> : null}
           <DialogClose render={<Button variant="outline" />}>
             {t("models.done")}
           </DialogClose>
@@ -597,7 +600,7 @@ function DefaultModelRow({
         <span className={["block truncate text-[12px]", active ? "font-medium text-dls-text" : "text-dls-text"].join(" ")} title={opt.title}>{opt.title}</span>
         <span className="block truncate font-mono text-[10px] text-dls-secondary/60" title={opt.modelID}>{opt.modelID}</span>
       </div>
-      {opt.gatewayAuthorization ? <span className="shrink-0 text-xs text-muted-foreground">Sign-in required</span> : active ? <Check size={14} className="shrink-0 text-green-11" /> : null}
+      {opt.gatewayAuthorization && !isBbffManagedBuild() ? <span className="shrink-0 text-xs text-muted-foreground">Sign-in required</span> : active ? <Check size={14} className="shrink-0 text-green-11" /> : null}
     </button>
   );
 }

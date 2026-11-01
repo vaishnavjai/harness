@@ -13,10 +13,37 @@ import { WelcomePage } from "../src/react-app/domains/onboarding/welcome-page";
 import {
   EnterpriseActivationGate,
 } from "../src/react-app/domains/cloud/enterprise-activation-gate";
+import { DesktopConfigProvider } from "../src/react-app/domains/cloud/desktop-config-provider";
+import { PlatformProvider } from "../src/react-app/kernel/platform";
+import { LocalProvider } from "../src/react-app/kernel/local-provider";
+import { WorkspaceProvider } from "../src/react-app/shell/workspace-provider";
 import {
   JoinOrganizationDialog,
   shouldShowJoinOrganizationDialog,
 } from "../src/react-app/domains/cloud/join-organization-dialog";
+import { resolveModelPickerEmptyState } from "../src/react-app/domains/session/modals/model-picker-modal";
+import { GatewayConnectRow } from "../src/react-app/domains/settings/pages/ai-view";
+import {
+  resolveGatewayConnectProviders,
+  connectGatewayProvider,
+  GATEWAY_MEMBER_AUTH_REQUIRED_REASON,
+} from "../src/react-app/domains/connections/provider-auth/cloud-provider-config";
+import ProviderAuthModal, { resolveProviderAuthOrgPrompt } from "../src/react-app/domains/connections/provider-auth/provider-auth-modal";
+import { SessionEmptyHero } from "../src/react-app/domains/session/chat/session-empty-hero";
+import { DEFAULT_MODEL } from "../src/app/constants";
+import { DashboardConnectionCard } from "../src/react-app/domains/dashboard/dashboard-connection-card";
+import { shouldShowOpenInDenAction } from "../src/react-app/domains/settings/open-in-den";
+import {
+  LibraryInventory,
+  LibraryEmptyState,
+} from "../src/react-app/domains/settings/pages/mcp-view";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { GatewayUsageSettingsView } from "../src/react-app/domains/cloud/gateway-usage-panel";
+import {
+  presentOpencodeSessionError,
+  GATEWAY_AUTH_REQUIRED_TITLE,
+  GATEWAY_AUTH_REQUIRED_ERROR_CODE,
+} from "../src/react-app/domains/session/sync/session-error";
 
 const originalWindow = globalThis.window;
 
@@ -54,6 +81,13 @@ function stubDistribution(dist: {
     addEventListener: () => {},
     removeEventListener: () => {},
     dispatchEvent: () => true,
+    matchMedia: () => ({
+      matches: false,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }),
   };
   Object.defineProperty(globalThis, "window", {
     configurable: true,
@@ -408,5 +442,402 @@ describe("Surface g: JoinOrganizationDialog", () => {
       supabaseAnonKey: "",
     });
     expect(shouldShowJoinOrganizationDialog()).toBe(true);
+  });
+});
+
+describe("POL2 Surface a: Model Picker", () => {
+  afterEach(() => {
+    restoreWindow();
+  });
+
+  test("resolveModelPickerEmptyState: hides organization models empty state and refresh action in BBFF mode", () => {
+    stubDistribution({
+      supabaseUrl: "https://example.test",
+      supabaseAnonKey: "test-anon-key",
+    });
+    const state = resolveModelPickerEmptyState({
+      providerGroupCount: 0,
+      query: "",
+      organizationModelsEmpty: true,
+      restrictToCloud: false,
+      organizationModelsSettingsUrl: "https://example.com/settings",
+    });
+    expect(state?.messageKey).toBe("models.no_models_available");
+    expect(state?.showRefreshOrganizationModels).toBe(false);
+    expect(state?.showOrganizationModelsSettings).toBe(false);
+  });
+
+  test("resolveModelPickerEmptyState: preserves organization models empty state when not BBFF", () => {
+    stubDistribution({
+      supabaseUrl: "",
+      supabaseAnonKey: "",
+    });
+    const state = resolveModelPickerEmptyState({
+      providerGroupCount: 0,
+      query: "",
+      organizationModelsEmpty: true,
+      restrictToCloud: false,
+      organizationModelsSettingsUrl: "https://example.com/settings",
+    });
+    expect(state?.messageKey).toBe("models.organization_models_empty");
+    expect(state?.showRefreshOrganizationModels).toBe(true);
+    expect(state?.showOrganizationModelsSettings).toBe(true);
+  });
+
+  test("GatewayConnectRow: renders null in BBFF mode", () => {
+    stubDistribution({
+      supabaseUrl: "https://example.test",
+      supabaseAnonKey: "test-anon-key",
+    });
+    const html = renderToStaticMarkup(
+      React.createElement(GatewayConnectRow, {
+        provider: {
+          cloudProviderId: "ipr_test",
+          providerId: "ipr_test",
+          name: "Test Provider",
+          authUrl: null,
+        },
+        busy: false,
+      }),
+    );
+    expect(html).toBe("");
+  });
+
+  test("GatewayConnectRow: renders Login button when not BBFF", () => {
+    stubDistribution({
+      supabaseUrl: "",
+      supabaseAnonKey: "",
+    });
+    const html = renderToStaticMarkup(
+      React.createElement(GatewayConnectRow, {
+        provider: {
+          cloudProviderId: "ipr_test",
+          providerId: "ipr_test",
+          name: "Test Provider",
+          authUrl: null,
+        },
+        busy: false,
+        onConnect: () => {},
+      }),
+    );
+    expect(html).toContain("Login");
+    expect(html).toContain("Sign in to Test Provider to use it");
+  });
+});
+
+describe("POL2 Surface b: Provider Auth", () => {
+  afterEach(() => {
+    restoreWindow();
+  });
+
+  test("resolveGatewayConnectProviders: returns empty array in BBFF mode", () => {
+    stubDistribution({
+      supabaseUrl: "https://example.test",
+      supabaseAnonKey: "test-anon-key",
+    });
+    const providers = resolveGatewayConnectProviders({
+      test: {
+        cloudProviderId: "test",
+        providerId: "test",
+        name: "Test",
+        reason: GATEWAY_MEMBER_AUTH_REQUIRED_REASON,
+      },
+    });
+    expect(providers).toEqual([]);
+  });
+
+  test("resolveGatewayConnectProviders: returns connect providers when not BBFF", () => {
+    stubDistribution({
+      supabaseUrl: "",
+      supabaseAnonKey: "",
+    });
+    const providers = resolveGatewayConnectProviders({
+      test: {
+        cloudProviderId: "test",
+        providerId: "test",
+        name: "Test",
+        reason: GATEWAY_MEMBER_AUTH_REQUIRED_REASON,
+      },
+    });
+    expect(providers.length).toBe(1);
+    expect(providers[0].name).toBe("Test");
+  });
+
+  test("connectGatewayProvider: returns false immediately without starting OAuth in BBFF mode", async () => {
+    stubDistribution({
+      supabaseUrl: "https://example.test",
+      supabaseAnonKey: "test-anon-key",
+    });
+    let oauthStarted = false;
+    const result = await connectGatewayProvider({
+      provider: {
+        cloudProviderId: "test",
+        providerId: "test",
+        name: "Test",
+        authUrl: null,
+      },
+      startOAuth: async () => {
+        oauthStarted = true;
+        return { authorizationUrl: "https://example.com/oauth" };
+      },
+      signal: new AbortController().signal,
+      openUrl: () => {},
+      resync: async () => {},
+      isConnected: () => false,
+      wait: async () => {},
+      attempts: 1,
+    });
+    expect(result).toBe(false);
+    expect(oauthStarted).toBe(false);
+  });
+
+  test("resolveProviderAuthOrgPrompt: hides organization sign-in description in BBFF mode", () => {
+    stubDistribution({
+      supabaseUrl: "https://example.test",
+      supabaseAnonKey: "test-anon-key",
+    });
+    expect(resolveProviderAuthOrgPrompt()).toBeNull();
+  });
+
+  test("resolveProviderAuthOrgPrompt: shows organization sign-in description when not BBFF", () => {
+    stubDistribution({
+      supabaseUrl: "",
+      supabaseAnonKey: "",
+    });
+    expect(resolveProviderAuthOrgPrompt()).toBe("Sign in to services or use providers managed by your organization.");
+  });
+});
+
+describe("POL2 Surface c: Chat Empty Hero & Session Page", () => {
+  afterEach(() => {
+    restoreWindow();
+  });
+
+  test("SessionEmptyHero: hides Harness Models prompt callout in BBFF mode", () => {
+    stubDistribution({
+      supabaseUrl: "https://example.test",
+      supabaseAnonKey: "test-anon-key",
+    });
+    const queryClient = new QueryClient();
+    const html = renderToStaticMarkup(
+      React.createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        React.createElement(
+          DenAuthProvider,
+          null,
+          React.createElement(
+            DesktopConfigProvider,
+            null,
+            React.createElement(
+              PlatformProvider,
+              { value: { openLink: () => {} } as any },
+              React.createElement(
+                LocalProvider,
+                null,
+                React.createElement(
+                  WorkspaceProvider,
+                  { client: null, selectedWorkspaceRoot: "/workspace" },
+                  React.createElement(SessionEmptyHero, {
+                    providerCount: 1,
+                    onRunTask: () => {},
+                    composer: {
+                      selectedModel: { providerID: DEFAULT_MODEL.providerID, modelID: DEFAULT_MODEL.modelID },
+                      harnessModelsEntitled: false,
+                    } as any,
+                  }),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(html).not.toContain("harness-models-hint");
+    expect(html).not.toContain("Get frontier models with no API keys");
+  });
+});
+
+describe("POL2 Surface d: MCP View & Dashboard", () => {
+  afterEach(() => {
+    restoreWindow();
+  });
+
+  test("DashboardConnectionCard: renders null in BBFF mode", () => {
+    stubDistribution({
+      supabaseUrl: "https://example.test",
+      supabaseAnonKey: "test-anon-key",
+    });
+    const html = renderToStaticMarkup(
+      React.createElement(DashboardConnectionCard, {
+        toolName: "test-tool",
+        toolCallId: "call-1",
+        output: {},
+        onConnected: () => {},
+      }),
+    );
+    expect(html).toBe("");
+  });
+
+  test("shouldShowOpenInDenAction: returns false in BBFF mode", () => {
+    stubDistribution({
+      supabaseUrl: "https://example.test",
+      supabaseAnonKey: "test-anon-key",
+    });
+    expect(shouldShowOpenInDenAction("https://den.example.com", true, { id: "org-mcp:test" })).toBe(false);
+  });
+
+  test("shouldShowOpenInDenAction: returns true when not BBFF and has cloud session", () => {
+    stubDistribution({
+      supabaseUrl: "",
+      supabaseAnonKey: "",
+    });
+    expect(shouldShowOpenInDenAction("https://den.example.com", true, { id: "org-mcp:test" })).toBe(true);
+  });
+});
+
+describe("POL2 Surface e: Extensions / Library Banners & Locked Sections", () => {
+  afterEach(() => {
+    restoreWindow();
+  });
+
+  test("LibraryInventory: hides sign-up banner and locked sections in BBFF mode even when signedOut is true", () => {
+    stubDistribution({
+      supabaseUrl: "https://example.test",
+      supabaseAnonKey: "test-anon-key",
+    });
+    const html = renderToStaticMarkup(
+      React.createElement(LibraryInventory, {
+        rows: [],
+        loading: false,
+        layout: "grid",
+        filter: "all",
+        signedOut: true,
+      }),
+    );
+    expect(html).not.toContain("library-sign-up-banner");
+    expect(html).not.toContain("Sign in to BBFF Cloud");
+    expect(html).not.toContain("data-library-section=\"locked\"");
+    expect(html).not.toContain("Sign in to use");
+  });
+
+  test("LibraryInventory: shows sign-up banner and locked section when signedOut is true and not BBFF", () => {
+    stubDistribution({
+      supabaseUrl: "",
+      supabaseAnonKey: "",
+    });
+    const html = renderToStaticMarkup(
+      React.createElement(LibraryInventory, {
+        rows: [],
+        loading: false,
+        layout: "grid",
+        filter: "all",
+        signedOut: true,
+      }),
+    );
+    expect(html).toContain("library-sign-up-banner");
+    expect(html).toContain("data-library-section=\"locked\"");
+  });
+
+  test("LibraryEmptyState: hides Open Account / Sign in button in BBFF mode", () => {
+    stubDistribution({
+      supabaseUrl: "https://example.test",
+      supabaseAnonKey: "test-anon-key",
+    });
+    const html = renderToStaticMarkup(
+      React.createElement(LibraryEmptyState, {
+        filter: "connection",
+        searching: false,
+        onClearSearch: () => {},
+        onOpenCloudAccount: () => {},
+      }),
+    );
+    expect(html).not.toContain("Sign in from Account");
+  });
+
+  test("LibraryEmptyState: shows Open Account / Sign in button when not BBFF", () => {
+    stubDistribution({
+      supabaseUrl: "",
+      supabaseAnonKey: "",
+    });
+    const html = renderToStaticMarkup(
+      React.createElement(LibraryEmptyState, {
+        filter: "connection",
+        searching: false,
+        onClearSearch: () => {},
+        onOpenCloudAccount: () => {},
+      }),
+    );
+    expect(html).toContain("Open Cloud account");
+  });
+});
+
+describe("POL2 Surface f: GatewayUsageSettingsView", () => {
+  afterEach(() => {
+    restoreWindow();
+  });
+
+  test("GatewayUsageSettingsView: renders nothing when signed out in BBFF mode", () => {
+    stubDistribution({
+      supabaseUrl: "https://example.test",
+      supabaseAnonKey: "test-anon-key",
+    });
+    const queryClient = new QueryClient();
+    const html = renderToStaticMarkup(
+      React.createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        React.createElement(
+          DenAuthProvider,
+          null,
+          React.createElement(GatewayUsageSettingsView, {
+            onOpenAccount: () => {},
+          }),
+        ),
+      ),
+    );
+    expect(html).not.toContain("Sign in to BBFF Cloud to see your usage limits.");
+    expect(html).not.toContain("Open Account");
+    expect(html).toBe("");
+  });
+
+  test("GatewayUsageSettingsView: renders signed-out prompt when not BBFF", () => {
+    stubDistribution({
+      supabaseUrl: "",
+      supabaseAnonKey: "",
+    });
+    const queryClient = new QueryClient();
+    const html = renderToStaticMarkup(
+      React.createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        React.createElement(
+          DenAuthProvider,
+          null,
+          React.createElement(GatewayUsageSettingsView, {
+            onOpenAccount: () => {},
+          }),
+        ),
+      ),
+    );
+    expect(html).toContain("Sign in to BBFF Cloud to see your usage limits.");
+    expect(html).toContain("Open Account");
+  });
+});
+
+describe("POL2 Surface g: Session Error (Read-Only Inspection)", () => {
+  test("presentOpencodeSessionError preserves gateway-auth-required title and null connectUrl", () => {
+    const error = {
+      message: JSON.stringify({
+        error: {
+          code: GATEWAY_AUTH_REQUIRED_ERROR_CODE,
+          message: "Authorization missing",
+        },
+      }),
+    };
+    const presentation = presentOpencodeSessionError(error);
+    expect(presentation.kind).toBe("gateway-auth-required");
+    expect(presentation.title).toBe(GATEWAY_AUTH_REQUIRED_TITLE);
+    expect(presentation.connectUrl).toBeNull();
   });
 });

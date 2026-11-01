@@ -9,6 +9,7 @@ import type {
   DenOrgLlmProviderConnection,
 } from "../../../../app/lib/den";
 import type { CloudImportedProvider } from "../../../../app/cloud/import-state";
+import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
 
 /**
  * Pure helpers that build and reconcile the cloud-managed ("lpr_*") provider
@@ -160,8 +161,9 @@ export const resolveGatewayConnectProviders = (
     | Record<string, { cloudProviderId: string; credentialSetId?: string; models?: GatewayUsableModel[]; providerId: string; name: string; reason: string; authUrl?: string | null }>
     | undefined
     | null,
-): GatewayConnectProvider[] =>
-  Object.values(skippedProviders ?? {})
+): GatewayConnectProvider[] => {
+  if (isBbffManagedBuild()) return [];
+  return Object.values(skippedProviders ?? {})
     .filter((provider) => provider.reason === GATEWAY_MEMBER_AUTH_REQUIRED_REASON)
     .map((provider) => ({
       cloudProviderId: provider.cloudProviderId,
@@ -171,6 +173,7 @@ export const resolveGatewayConnectProviders = (
       name: provider.name,
       authUrl: provider.authUrl ?? null,
     }));
+};
 
 export function pendingGatewayModelOptions(providers: readonly GatewayConnectProvider[]): ModelOption[] {
   return providers.flatMap((provider) => (provider.models ?? []).flatMap((model) => {
@@ -213,7 +216,7 @@ export async function connectGatewayProvider(input: {
   pollIntervalMs?: number;
   attempts?: number;
 }): Promise<boolean> {
-  if (input.signal.aborted) return false;
+  if (isBbffManagedBuild() || input.signal.aborted) return false;
   const { authorizationUrl } = await input.startOAuth(input.provider.cloudProviderId, input.provider.credentialSetId, input.signal);
   if (input.signal.aborted) return false;
   await input.openUrl(authorizationUrl);

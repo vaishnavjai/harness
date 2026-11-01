@@ -20,6 +20,7 @@ import {
 } from "./managed-models-recovery";
 import { createSessionHarnessServer } from "./session-harness-server";
 import { createProviderAuthStore, useProviderAuthStoreSnapshot } from "./store";
+import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
 
 const emptyWorkspaceDisplay: WorkspaceDisplay = {
   id: "",
@@ -188,6 +189,9 @@ export function useSessionProviderAuth(input: UseSessionProviderAuthInput) {
     }, reason)
   ), [store]);
   const refreshCloudProviderSync = useCallback(async (reason: OrganizationModelsRefreshReason) => {
+    if (isBbffManagedBuild()) {
+      return null;
+    }
     const providerList = await loadCloudProviderSync(reason);
     setCompletedCloudProviderSync({ context: cloudProviderSyncContext, providerList });
     return providerList;

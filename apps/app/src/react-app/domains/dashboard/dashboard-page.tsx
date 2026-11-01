@@ -27,6 +27,7 @@ import { McpAppTile, type DashboardLaunchEndpoint } from "./mcp-app-tile";
 import { DashboardApps, type CreateDashboardApp } from "./dashboard-apps";
 import { useSavedApps } from "../apps/use-apps";
 import { DashboardMasonry } from "./dashboard-masonry";
+import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
 
 /**
  * Personal apps alongside the dashboards shared by the organization.
@@ -67,7 +68,7 @@ export function DashboardPage({ fallbackEndpoints, onCreateApp }: {
     }) : null),
     [denSettings.apiBaseUrl, denSettings.baseUrl, token],
   );
-  const grantedReady = denAuth.isSignedIn && Boolean(denClient && activeOrgId);
+  const grantedReady = !isBbffManagedBuild() && denAuth.isSignedIn && Boolean(denClient && activeOrgId);
   const grantedQuery = useQuery({
     queryKey: ["den", "granted-dashboards", denAuth.user?.id ?? null, activeOrgId, denSettings.baseUrl, denSettings.apiBaseUrl],
     queryFn: () => {
@@ -133,12 +134,12 @@ function DashboardBoard({ consentScopeKey, cacheScopeKey, grantedDashboards, gra
       data-dashboard-consent-scope={consentScopeKey}
     >
       <DashboardApps key={cacheScopeKey} onCreateApp={onCreateApp} fallbackEndpoints={fallbackEndpoints} />
-      {grantedError ? (
+      {!isBbffManagedBuild() && grantedError ? (
         <p className="mb-4 text-xs text-muted-foreground" role="status">
           Your organization&apos;s dashboards could not be loaded right now.
         </p>
       ) : null}
-      {grantedDashboards.map((dashboard) => (
+      {!isBbffManagedBuild() && grantedDashboards.map((dashboard) => (
         <section key={dashboard.id} className="mb-6" data-granted-dashboard={dashboard.id}>
           <header className="mb-2 flex items-baseline gap-2">
             <h2 className="text-sm font-medium">{dashboard.name}</h2>
@@ -166,7 +167,7 @@ function DashboardBoard({ consentScopeKey, cacheScopeKey, grantedDashboards, gra
           )}
         </section>
       ))}
-      {!grantedError && grantedDashboards.length === 0 ? (
+      {!isBbffManagedBuild() && !grantedError && grantedDashboards.length === 0 ? (
         <Empty>
           <EmptyHeader>
             <EmptyMedia variant="icon"><Blocks /></EmptyMedia>
