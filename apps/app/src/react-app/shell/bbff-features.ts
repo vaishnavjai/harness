@@ -1,0 +1,102 @@
+// Registry of BBFF cloud features. Adding a feature takes:
+//   1. a descriptor file `apps/app/src/react-app/shell/features/<id>.ts` exporting a
+//      `BbffFeatureDescriptor` (its page and settings section as `React.lazy` components),
+//   2. ONE import line and ONE list line below (each directly above its END marker),
+//   3. ONE block of English strings in `apps/app/src/i18n/locales/en.ts` (marked region).
+// The sidebar entry, the route, the optional settings section and the command-palette
+// entry then all appear, in BBFF builds only.
+
+import type { ComponentType, LazyExoticComponent } from "react";
+import type { LucideIcon } from "lucide-react";
+
+import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
+import type { BbffFeatureSettingsTab } from "@/app/types";
+
+export type BbffFeatureSettingsSection = {
+  /** Settings tab id and deep link `/settings/<id>`. Starts with `bbff-` so it can never clash with a built-in tab. */
+  id: BbffFeatureSettingsTab;
+  titleKey: string;
+  descriptionKey: string;
+  component: LazyExoticComponent<ComponentType>;
+};
+
+export type BbffFeatureDescriptor = {
+  id: string;
+  /** i18n key of the sidebar, page and command-palette title. */
+  titleKey: string;
+  /** Route of the page, e.g. `/calendar`; sub-paths (`/calendar/...`) render the same page. */
+  path: `/${string}`;
+  icon: LucideIcon;
+  /** Sidebar placement: `primary` = the destination list next to BBFF Chat. */
+  sidebar: "primary";
+  component: LazyExoticComponent<ComponentType>;
+  settingsSection?: BbffFeatureSettingsSection;
+  /** Optional extra gate. Features never appear outside BBFF builds, whatever this returns. */
+  enabled?: () => boolean;
+};
+
+// ---- BBFF feature imports: add one line per feature directly above this END marker ----
+// ---- BBFF feature imports: END ----
+
+const SHIPPED_FEATURES: readonly BbffFeatureDescriptor[] = [
+
+  // ---- BBFF feature list: add `<feature>,` plus a blank line directly above this END marker ----
+  // ---- BBFF feature list: END ----
+];
+
+let registry: readonly BbffFeatureDescriptor[] = SHIPPED_FEATURES;
+
+/** Test seam: swaps the registry list and returns a function that restores it. */
+export function replaceBbffFeaturesForTests(features: readonly BbffFeatureDescriptor[]): () => void {
+  const previous = registry;
+  registry = features;
+  return () => {
+    registry = previous;
+  };
+}
+
+export function listBbffFeatures(): readonly BbffFeatureDescriptor[] {
+  return registry;
+}
+
+/** Features visible right now: BBFF build AND the descriptor's own `enabled()`. */
+export function enabledBbffFeatures(): BbffFeatureDescriptor[] {
+  if (!isBbffManagedBuild()) return [];
+  return registry.filter((feature) => {
+    try {
+      return feature.enabled ? feature.enabled() : true;
+    } catch {
+      return false;
+    }
+  });
+}
+
+export function bbffSidebarFeatures(): BbffFeatureDescriptor[] {
+  return enabledBbffFeatures().filter((feature) => feature.sidebar === "primary");
+}
+
+/** Route patterns for `app-root.tsx`; each renders inside the same shell as BBFF Chat. */
+export function bbffFeatureRoutePaths(): string[] {
+  return enabledBbffFeatures().map((feature) => `${feature.path}/*`);
+}
+
+export function isBbffFeaturePathActive(feature: Pick<BbffFeatureDescriptor, "path">, pathname: string): boolean {
+  return pathname === feature.path || pathname.startsWith(`${feature.path}/`);
+}
+
+export function findBbffFeatureForPath(pathname: string): BbffFeatureDescriptor | null {
+  return enabledBbffFeatures().find((feature) => isBbffFeaturePathActive(feature, pathname)) ?? null;
+}
+
+export function bbffFeatureSettingsTabs(): BbffFeatureSettingsTab[] {
+  return enabledBbffFeatures().flatMap((feature) => (feature.settingsSection ? [feature.settingsSection.id] : []));
+}
+
+export function findBbffFeatureSettings(
+  tab: string,
+): { feature: BbffFeatureDescriptor; section: BbffFeatureSettingsSection } | null {
+  for (const feature of enabledBbffFeatures()) {
+    if (feature.settingsSection?.id === tab) return { feature, section: feature.settingsSection };
+  }
+  return null;
+}

@@ -5,6 +5,7 @@ import { acknowledgePendingSession, beginPendingConversation, bindPendingConvers
 import { PendingConversationView } from "@/react-app/domains/session/chat/pending-conversation";
 import { assignNewSessionGroup } from "@/react-app/domains/session/sidebar/session-management-store";
 import {
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -14,6 +15,7 @@ import {
 } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import { BbffChatPage } from "../domains/bbff-chat/bbff-chat-page";
+import { findBbffFeatureForPath } from "./bbff-features";
 import { toast } from "@/components/ui/sonner";
 import type { ProviderListResponse } from "@opencode-ai/sdk/v2/client";
 
@@ -388,6 +390,7 @@ export function SessionRoute() {
   const routeParams = useParams();
   const bbffChatId = routeParams.chatId;
   const bbffRouteActive = /^\/bbff(?:\/|$)/.test(location.pathname);
+  const bbffFeature = bbffRouteActive ? null : findBbffFeatureForPath(location.pathname);
   const appsRouteActive = /^(?:\/apps|\/dashboard\/apps)(?:\/|$)/.test(location.pathname);
   const dashboardRouteRequested = /^\/dashboard(?:\/|$)/.test(location.pathname);
   const {
@@ -477,7 +480,7 @@ export function SessionRoute() {
   } = useWorkspaceRouteState({
     preservePendingConversationRoute: Boolean(requestedPendingId && pendingConversations[requestedPendingId]?.scope === sessionDraftScope),
     developerMode,
-    workspaceRoute: bbffRouteActive ? "bbff" : appsRouteActive ? "apps" : dashboardWorkspaceRoute ? "dashboard" : "session",
+    workspaceRoute: bbffRouteActive ? "bbff" : bbffFeature ? "feature" : appsRouteActive ? "apps" : dashboardWorkspaceRoute ? "dashboard" : "session",
     onServerSettingsChanged: () => setHarnessServerSettingsVersion((value) => value + 1),
     onHostInfo: setHarnessServerHostInfoState,
   });
@@ -3584,7 +3587,7 @@ export function SessionRoute() {
           }}
         />
       }
-      primaryTitle={bbffRouteActive ? "BBFF Chat" : appsRouteActive ? "Dashboard" : dashboardRouteActive ? "Dashboard" : undefined}
+      primaryTitle={bbffRouteActive ? "BBFF Chat" : bbffFeature ? t(bbffFeature.titleKey) : appsRouteActive ? "Dashboard" : dashboardRouteActive ? "Dashboard" : undefined}
       primarySlot={pendingConversation ? <PendingConversationView conversation={pendingConversation} composer={newTaskComposerContext} /> : appsRouteActive ? (
         <WorkspaceProvider
           client={opencodeClient}
@@ -3793,6 +3796,10 @@ export function SessionRoute() {
             chatId={bbffChatId}
             onNavigateChat={(id) => navigate(id ? `/bbff/${id}` : "/bbff")}
           />
+        ) : bbffFeature ? (
+          <Suspense fallback={null}>
+            <bbffFeature.component />
+          </Suspense>
         ) : extensionsMainOpen ? (
           <SettingsSurface
             standaloneExtensions
@@ -3801,7 +3808,7 @@ export function SessionRoute() {
           />
         ) : cloudWorkspaceMainContentTakeover
       }
-      mainContentTitle={bbffRouteActive ? "BBFF Chat" : extensionsMainOpen ? t("settings.tab_extensions") : cloudWorkspaceMainContentTakeover ? "Cloud workspace" : undefined}
+      mainContentTitle={bbffRouteActive ? "BBFF Chat" : bbffFeature ? t(bbffFeature.titleKey) : extensionsMainOpen ? t("settings.tab_extensions") : cloudWorkspaceMainContentTakeover ? "Cloud workspace" : undefined}
       mainContentHeaderActionsRef={extensionsMainOpen ? setLibraryHeaderActionsTarget : undefined}
       extensionsActive={extensionsMainOpen}
       onAccessibleTargetsChange={setPaletteAccessibleTargets}
@@ -3869,6 +3876,7 @@ export function SessionRoute() {
       }}
       onOpenSettings={(route) => handleOpenSettings(route ?? "/settings/general")}
       onOpenExtensions={(section) => handleOpenExtensions(section)}
+      onOpenRoute={(path) => navigate(path)}
       onToggleSidebar={toggleSidebar}
       onOpenDashboard={() => navigate(dashboardRoute())}
       onCreateWorkspace={handleOpenCreateWorkspace}

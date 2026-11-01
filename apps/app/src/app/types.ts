@@ -207,7 +207,10 @@ export const SETTINGS_TAB_VALUES = [
   "debug",
 ] as const;
 
-export type SettingsTab = (typeof SETTINGS_TAB_VALUES)[number];
+/** Settings sections added by BBFF features (react-app/shell/bbff-features.ts); deep link `/settings/<id>`. */
+export type BbffFeatureSettingsTab = `bbff-${string}`;
+
+export type SettingsTab = (typeof SETTINGS_TAB_VALUES)[number] | BbffFeatureSettingsTab;
 
 export type WorkspacePreset = "starter" | "minimal";
 

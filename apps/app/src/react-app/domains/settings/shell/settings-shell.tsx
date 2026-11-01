@@ -168,6 +168,7 @@ function SettingsSectionMenu(props: Pick<SettingsPageFrameProps, "activeTab" | "
     { label: t("settings.group_workspace"), tabs: groups.workspace },
     { label: t("settings.group_global"), tabs: groups.global },
     { label: t("settings.group_cloud"), tabs: groups.cloud },
+    { label: t("settings.group_bbff_features"), tabs: groups.bbff },
   ].filter((section) => section.tabs.length > 0);
   const ActiveIcon = getSettingsTabIcon(props.activeTab);
 

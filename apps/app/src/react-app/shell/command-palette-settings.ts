@@ -15,6 +15,7 @@ import {
   getAdvancedSettingsSections,
 } from "@/react-app/domains/settings/advanced-sections";
 import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
+import { bbffFeatureSettingsTabs } from "./bbff-features";
 
 import type { PaletteItem } from "./command-palette-search";
 
@@ -59,6 +60,7 @@ export function buildCommandPaletteSettingsItems(input: {
     ...getWorkspaceSettingsTabs(),
     ...getGlobalSettingsTabs(input.developerMode, input.capabilities),
     ...getCloudSettingsTabs(isBbff),
+    ...bbffFeatureSettingsTabs(),
   ] satisfies SettingsTab[]).filter((tab) => isSettingsTabAllowed({ tab, checkRestriction }));
 
   const tabItems = tabs.map((tab): PaletteItem => ({

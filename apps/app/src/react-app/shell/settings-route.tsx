@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
 import { openNewSessionDraft } from "@/react-app/domains/session/chat/new-session-destination";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate, useParams } from "react-router";
+import { findBbffFeatureSettings } from "@/react-app/shell/bbff-features";
 import { toast } from "@/components/ui/sonner";
 import { denSessionUpdatedEvent, denSettingsChangedEvent } from "@/app/lib/den-session-events";
 
@@ -369,8 +370,11 @@ export function parseSettingsPath(pathname: string): {
         };
       }
       return { tab: "extensions", redirectPath: null, extensionsSection: "all" };
-    default:
+    default: {
+      const bbff = findBbffFeatureSettings(head);
+      if (bbff) return { tab: bbff.section.id, redirectPath: null };
       return { tab: "general", redirectPath: "general" };
+    }
   }
 }
 
@@ -2695,8 +2699,14 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
             }}
           />
         );
-      default:
-        return null;
+      default: {
+        const BbffSection = findBbffFeatureSettings(route.tab)?.section.component;
+        return BbffSection ? (
+          <Suspense fallback={null}>
+            <BbffSection />
+          </Suspense>
+        ) : null;
+      }
     }
   })();
 
@@ -2762,6 +2772,7 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
             : globalExtensionsRoute(section);
           navigate(target);
         }}
+        onOpenRoute={(path) => navigate(path)}
         onOpenModelPicker={() => {
           modelPicker.setQuery("");
           modelPicker.setRecentProviderIds(new Set());

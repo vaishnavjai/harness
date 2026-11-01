@@ -152,6 +152,7 @@ import {
 import { WorkspaceAvatarPicker } from "./workspace-avatar-picker";
 import { isSameWorkbenchSession, useWorkbenchStore, workbenchSessionKey } from "../chat/workbench-store";
 import { SidebarDestination } from "./sidebar-destination";
+import { bbffSidebarFeatures, isBbffFeaturePathActive } from "../../../shell/bbff-features";
 import { SessionTitle } from "./session-title";
 import { getSessionOrder } from "./session-order";
 import { SESSION_DRAG_TYPE, SessionDragScope, SessionReorderList, useDraggedSession, useSessionReorderTarget } from "./session-reorder";
@@ -904,6 +905,15 @@ export function AppSidebar(props: AppSidebarProps) {
               label="BBFF Chat"
               onSelect={() => navigate("/bbff")}
             />
+            {bbffSidebarFeatures().map((feature) => (
+              <SidebarDestination
+                key={feature.id}
+                active={isBbffFeaturePathActive(feature, location.pathname)}
+                icon={feature.icon}
+                label={t(feature.titleKey)}
+                onSelect={() => navigate(feature.path)}
+              />
+            ))}
             {props.mobileChatActions}
           </SidebarMenu>
         </SidebarHeader>

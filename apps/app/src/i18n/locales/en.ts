@@ -2330,5 +2330,9 @@ export default {
   "session_management.empty_group": "No sessions",
   "session_management.ungrouped": "Ungrouped",
   "session_management.archived_label": "Archived",
+  "settings.group_bbff_features": "BBFF features",
+
+  // ---- BBFF feature strings: each feature adds ONE block of `bbff_feature.<id>.*` keys, plus a blank line, directly above this END marker ----
+  // ---- BBFF feature strings: END ----
 } as const;
 

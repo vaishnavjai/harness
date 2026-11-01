@@ -93,7 +93,7 @@ export type UseWorkspaceRouteStateInput = {
   /** A local first-send owner must survive workspace preparation until it has a real session. */
   preservePendingConversationRoute?: boolean;
   developerMode: boolean;
-  workspaceRoute?: "session" | "dashboard" | "apps" | "bbff";
+  workspaceRoute?: "session" | "dashboard" | "apps" | "bbff" | "feature";
   /** Invoked when the harness-server settings-changed event fires (the route bumps its settings version). */
   onServerSettingsChanged: () => void;
   /** Receives the local harness-server host info discovered during refresh. */
@@ -187,6 +187,8 @@ export function useWorkspaceRouteState(input: UseWorkspaceRouteStateInput) {
       navigate("/bbff", options);
       return;
     }
+    // BBFF registry features (bbff-features.ts) own their route; stay on it.
+    if (workspaceRoute === "feature") return;
     navigateToWorkspaceSession(workspaceId, sessionId, options);
   }, [extensionsRouteActive, extensionsRoutePath, location.pathname, navigate, navigateToWorkspaceSession, workspaceRoute]);
 

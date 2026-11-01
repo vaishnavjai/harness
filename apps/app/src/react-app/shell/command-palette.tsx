@@ -50,6 +50,7 @@ import {
 } from "./command-palette-search";
 import { buildCommandPaletteSettingsItems } from "./command-palette-settings";
 import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
+import { enabledBbffFeatures } from "./bbff-features";
 
 export type { PaletteItem } from "./command-palette-search";
 
@@ -106,6 +107,8 @@ export type CommandPaletteProps = {
   onOpenSettings: (route?: string) => void;
   /** Called when the first-class Extensions page is chosen. */
   onOpenExtensions: (section?: string) => void;
+  /** Navigates to an app route; BBFF registry features (bbff-features.ts) use it. */
+  onOpenRoute?: (path: string) => void;
   onToggleSidebar?: () => void;
   onOpenDashboard?: () => void;
   onCreateWorkspace?: () => void;
@@ -147,10 +150,22 @@ export function buildCommandPaletteCoreActions(
     onOpenDashboard?: () => void;
     onCreateWorkspace?: () => void;
     onOpenSettings: (route?: string) => void;
+    onOpenRoute?: (path: string) => void;
   },
   isBbff: boolean = isBbffManagedBuild(),
 ): PaletteItem[] {
   return [
+    ...(props.onOpenRoute
+      ? enabledBbffFeatures().map((feature): PaletteItem => ({
+          id: `bbff-feature:${feature.id}`,
+          title: t(feature.titleKey),
+          group: ACTIONS_GROUP,
+          action: () => {
+            props.onClose();
+            props.onOpenRoute?.(feature.path);
+          },
+        }))
+      : []),
     ...(props.onToggleSidebar
       ? [{
           id: "sidebar.toggle",

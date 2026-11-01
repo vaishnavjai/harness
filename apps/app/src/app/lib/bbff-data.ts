@@ -1,0 +1,348 @@
+// Data client for the signed-in BBFF user. Every request carries the user's
+// own access token, so row-level security decides what it can read or write.
+// The anon key is only ever sent as `apikey`, never as the bearer.
+
+import { getSharedAccessTokenProvider, type AccessTokenProvider } from "./bbff-session";
+import { refreshSession } from "./supabase-auth";
+import { isSupabaseConfigured, readSupabaseConfig, type SupabaseConfig } from "./supabase-config";
+
+export type BbffDataErrorKind =
+  | "unauthorized"
+  | "forbidden"
+  | "not_found"
+  | "rate_limited"
+  | "server"
+  | "network"
+  | "bad_request"
+  | "not_configured";
+
+export class BbffDataError extends Error {
+  kind: BbffDataErrorKind;
+  status?: number;
+
+  constructor(kind: BbffDataErrorKind, status?: number, message?: string) {
+    super(message ?? `BBFF data error: ${kind}${status ? ` (${status})` : ""}`);
+    this.name = "BbffDataError";
+    this.kind = kind;
+    this.status = status;
+  }
+}
+
+export function bbffDataErrorKindForStatus(status: number): BbffDataErrorKind {
+  if (status === 401) return "unauthorized";
+  if (status === 403) return "forbidden";
+  if (status === 404) return "not_found";
+  if (status === 429) return "rate_limited";
+  if (status >= 500) return "server";
+  return "bad_request";
+}
+
+export type BbffScalar = string | number | boolean;
+
+/** PostgREST filters for one column; several operators on one column are ANDed. */
+export type BbffColumnFilter = {
+  eq?: BbffScalar;
+  in?: BbffScalar[];
+  gte?: BbffScalar;
+  lte?: BbffScalar;
+  is?: null | boolean;
+};
+
+export type BbffFilters = Record<string, BbffColumnFilter>;
+
+export type BbffOrder = { column: string; ascending?: boolean };
+
+export type BbffSelectOptions = {
+  columns?: string | string[];
+  filters?: BbffFilters;
+  order?: BbffOrder | BbffOrder[];
+  limit?: number;
+  /** Inclusive row range, e.g. `{ from: 0, to: 49 }` for the first 50 rows. Overrides `limit`. */
+  range?: { from: number; to: number };
+  signal?: AbortSignal;
+};
+
+export type BbffWriteOptions = { columns?: string | string[]; signal?: AbortSignal };
+export type BbffFilteredWriteOptions = BbffWriteOptions & { filters: BbffFilters };
+export type BbffUpsertOptions = BbffWriteOptions & { onConflict?: string | string[] };
+
+export type BbffFunctionOptions = {
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  /** `json` (default) parses the body; `response` hands back the raw Response for binary bodies. */
+  responseType?: "json" | "response";
+  signal?: AbortSignal;
+};
+
+type Row = Record<string, unknown>;
+
+export type BbffDataClient = {
+  select<T = Row>(table: string, options?: BbffSelectOptions): Promise<T[]>;
+  insert<T = Row>(table: string, rows: Row | Row[], options?: BbffWriteOptions): Promise<T[]>;
+  update<T = Row>(table: string, values: Row, options: BbffFilteredWriteOptions): Promise<T[]>;
+  delete<T = Row>(table: string, options: BbffFilteredWriteOptions): Promise<T[]>;
+  upsert<T = Row>(table: string, rows: Row | Row[], options?: BbffUpsertOptions): Promise<T[]>;
+  rpc<T = unknown>(name: string, args?: Row, options?: { signal?: AbortSignal }): Promise<T>;
+  callFunction<T = unknown>(name: string, body?: unknown, options?: BbffFunctionOptions & { responseType?: "json" }): Promise<T>;
+  callFunction(name: string, body: unknown, options: BbffFunctionOptions & { responseType: "response" }): Promise<Response>;
+};
+
+export type BbffDataDeps = {
+  fetchImpl?: typeof fetch;
+  tokenProvider?: AccessTokenProvider;
+  config?: SupabaseConfig;
+  refresh?: typeof refreshSession;
+};
+
+const inFlightForcedRefresh = new WeakMap<AccessTokenProvider, Promise<string | null>>();
+
+/**
+ * Refreshes the session even though it has not expired yet, because the server
+ * just rejected `staleToken`. Concurrent callers share one refresh. Returns the
+ * new token, or null when the session cannot be renewed. The new session is
+ * stored through the provider, so its subscribers (chat, realtime) see it too.
+ */
+export function forceRefreshAccessToken(
+  provider: AccessTokenProvider,
+  staleToken: string,
+  options?: { refresh?: typeof refreshSession; config?: SupabaseConfig },
+): Promise<string | null> {
+  const existing = inFlightForcedRefresh.get(provider);
+  if (existing) return existing;
+  const refresh = options?.refresh ?? refreshSession;
+  const pending = (async () => {
+    try {
+      const session = await provider.getSession();
+      if (!session) return null;
+      if (session.accessToken !== staleToken) return session.accessToken;
+      const next = await refresh({
+        refreshToken: session.refreshToken,
+        ...(options?.config ? { config: options.config } : {}),
+      });
+      await provider.setSession(next);
+      return next.accessToken;
+    } catch {
+      return null;
+    }
+  })().finally(() => {
+    inFlightForcedRefresh.delete(provider);
+  });
+  inFlightForcedRefresh.set(provider, pending);
+  return pending;
+}
+
+const NAME_PATTERN = /^[A-Za-z0-9_-]+$/;
+
+function checkName(name: string, what: string): string {
+  if (typeof name !== "string" || !NAME_PATTERN.test(name)) {
+    throw new BbffDataError("bad_request", undefined, `Invalid ${what} name.`);
+  }
+  return name;
+}
+
+function list(value: string | string[] | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  return Array.isArray(value) ? value.join(",") : value;
+}
+
+function quoteListValue(value: BbffScalar): string {
+  if (typeof value !== "string") return String(value);
+  return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+}
+
+function appendFilters(params: URLSearchParams, filters: BbffFilters | undefined): number {
+  let count = 0;
+  for (const [column, filter] of Object.entries(filters ?? {})) {
+    if (!filter) continue;
+    if (filter.eq !== undefined) { params.append(column, `eq.${filter.eq}`); count++; }
+    if (filter.in !== undefined) { params.append(column, `in.(${filter.in.map(quoteListValue).join(",")})`); count++; }
+    if (filter.gte !== undefined) { params.append(column, `gte.${filter.gte}`); count++; }
+    if (filter.lte !== undefined) { params.append(column, `lte.${filter.lte}`); count++; }
+    if (filter.is !== undefined) { params.append(column, `is.${filter.is}`); count++; }
+  }
+  return count;
+}
+
+function requireFilters(params: URLSearchParams, filters: BbffFilters | undefined, action: string) {
+  if (appendFilters(params, filters) === 0) {
+    throw new BbffDataError("bad_request", undefined, `Refusing to ${action} without a filter.`);
+  }
+}
+
+async function readJson(response: Response): Promise<unknown> {
+  let text: string;
+  try {
+    text = await response.text();
+  } catch {
+    throw new BbffDataError("network", response.status);
+  }
+  if (!text.trim()) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new BbffDataError("server", response.status, "The server sent a response that is not JSON.");
+  }
+}
+
+export function createBbffDataClient(deps?: BbffDataDeps): BbffDataClient {
+  const fetchFn = (...args: Parameters<typeof fetch>) => (deps?.fetchImpl ?? globalThis.fetch)(...args);
+  const provider = () => deps?.tokenProvider ?? getSharedAccessTokenProvider();
+
+  function resolveConfig(): SupabaseConfig {
+    const config = deps?.config ?? readSupabaseConfig();
+    if (!isSupabaseConfigured(config)) {
+      throw new BbffDataError("not_configured", undefined, "BBFF cloud is not configured in this build.");
+    }
+    return { supabaseUrl: config.supabaseUrl.trim().replace(/\/+$/, ""), supabaseAnonKey: config.supabaseAnonKey.trim() };
+  }
+
+  /** Sends one authenticated request; on 401 it forces one token refresh and retries once. */
+  async function send(
+    path: string,
+    init: { method: string; body?: string; prefer?: string; signal?: AbortSignal },
+  ): Promise<Response> {
+    const config = resolveConfig();
+    const tokens = provider();
+    let token: string | null;
+    try {
+      token = await tokens.getToken();
+    } catch {
+      throw new BbffDataError("network");
+    }
+    if (!token) throw new BbffDataError("unauthorized", undefined, "Not signed in.");
+
+    const attempt = async (bearer: string) => {
+      const headers: Record<string, string> = {
+        apikey: config.supabaseAnonKey,
+        Authorization: `Bearer ${bearer}`,
+        "Content-Type": "application/json",
+      };
+      if (init.prefer) headers.Prefer = init.prefer;
+      try {
+        return await fetchFn(`${config.supabaseUrl}${path}`, {
+          method: init.method,
+          headers,
+          ...(init.body !== undefined ? { body: init.body } : {}),
+          ...(init.signal ? { signal: init.signal } : {}),
+        });
+      } catch {
+        throw new BbffDataError("network");
+      }
+    };
+
+    let response = await attempt(token);
+    if (response.status === 401) {
+      const fresh = await forceRefreshAccessToken(tokens, token, { refresh: deps?.refresh, config });
+      if (!fresh) throw new BbffDataError("unauthorized", 401);
+      response = await attempt(fresh);
+    }
+    if (!response.ok) {
+      throw new BbffDataError(bbffDataErrorKindForStatus(response.status), response.status);
+    }
+    return response;
+  }
+
+  async function rows<T>(path: string, init: Parameters<typeof send>[1]): Promise<T[]> {
+    const body = await readJson(await send(path, init));
+    return Array.isArray(body) ? (body as T[]) : [];
+  }
+
+  function tablePath(table: string, params: URLSearchParams) {
+    const query = params.toString();
+    return `/rest/v1/${checkName(table, "table")}${query ? `?${query}` : ""}`;
+  }
+
+  function returning(options: BbffWriteOptions | undefined) {
+    const params = new URLSearchParams();
+    const columns = list(options?.columns);
+    if (columns) params.set("select", columns);
+    return params;
+  }
+
+  return {
+    async select<T>(table: string, options?: BbffSelectOptions) {
+      const params = new URLSearchParams();
+      params.set("select", list(options?.columns) ?? "*");
+      appendFilters(params, options?.filters);
+      const order = options?.order ? ([] as BbffOrder[]).concat(options.order) : [];
+      if (order.length > 0) {
+        params.set("order", order.map((o) => `${o.column}.${o.ascending === false ? "desc" : "asc"}`).join(","));
+      }
+      if (options?.range) {
+        params.set("offset", String(options.range.from));
+        params.set("limit", String(options.range.to - options.range.from + 1));
+      } else if (options?.limit !== undefined) {
+        params.set("limit", String(options.limit));
+      }
+      return rows<T>(tablePath(table, params), { method: "GET", signal: options?.signal });
+    },
+
+    async insert<T>(table: string, values: Row | Row[], options?: BbffWriteOptions) {
+      return rows<T>(tablePath(table, returning(options)), {
+        method: "POST",
+        body: JSON.stringify(values),
+        prefer: "return=representation",
+        signal: options?.signal,
+      });
+    },
+
+    async update<T>(table: string, values: Row, options: BbffFilteredWriteOptions) {
+      const params = returning(options);
+      requireFilters(params, options?.filters, "update");
+      return rows<T>(tablePath(table, params), {
+        method: "PATCH",
+        body: JSON.stringify(values),
+        prefer: "return=representation",
+        signal: options.signal,
+      });
+    },
+
+    async delete<T>(table: string, options: BbffFilteredWriteOptions) {
+      const params = returning(options);
+      requireFilters(params, options?.filters, "delete");
+      return rows<T>(tablePath(table, params), {
+        method: "DELETE",
+        prefer: "return=representation",
+        signal: options.signal,
+      });
+    },
+
+    async upsert<T>(table: string, values: Row | Row[], options?: BbffUpsertOptions) {
+      const params = returning(options);
+      const onConflict = list(options?.onConflict);
+      if (onConflict) params.set("on_conflict", onConflict);
+      return rows<T>(tablePath(table, params), {
+        method: "POST",
+        body: JSON.stringify(values),
+        prefer: "resolution=merge-duplicates,return=representation",
+        signal: options?.signal,
+      });
+    },
+
+    async rpc<T>(name: string, args?: Row, options?: { signal?: AbortSignal }) {
+      const response = await send(`/rest/v1/rpc/${checkName(name, "function")}`, {
+        method: "POST",
+        body: JSON.stringify(args ?? {}),
+        signal: options?.signal,
+      });
+      return (await readJson(response)) as T;
+    },
+
+    async callFunction(name: string, body?: unknown, options?: BbffFunctionOptions) {
+      const method = options?.method ?? "POST";
+      const response = await send(`/functions/v1/${checkName(name, "function")}`, {
+        method,
+        ...(body !== undefined && method !== "GET" ? { body: JSON.stringify(body) } : {}),
+        signal: options?.signal,
+      });
+      return options?.responseType === "response" ? response : readJson(response);
+    },
+  } as BbffDataClient;
+}
+
+let sharedBbffDataClient: BbffDataClient | null = null;
+
+/** The app-wide data client, bound to the same shared token provider the chat uses. */
+export function getBbffDataClient(): BbffDataClient {
+  if (!sharedBbffDataClient) sharedBbffDataClient = createBbffDataClient();
+  return sharedBbffDataClient;
+}

@@ -64,6 +64,7 @@ import {
   SettingsPanelToolbarStatus,
 } from "./panel";
 import { SidebarDestination } from "../../session/sidebar/sidebar-destination";
+import { bbffFeatureSettingsTabs, findBbffFeatureSettings } from "../../../shell/bbff-features";
 
 export function getSettingsTabIcon(tab: SettingsTab) {
   switch (tab) {
@@ -106,7 +107,7 @@ export function getSettingsTabIcon(tab: SettingsTab) {
     case "debug":
       return Bug;
     default:
-      return Cog;
+      return findBbffFeatureSettings(tab)?.feature.icon ?? Cog;
   }
 }
 
@@ -154,8 +155,10 @@ export function getSettingsTabLabel(tab: SettingsTab) {
       return t("settings.tab_debug");
     case "general":
       return "Settings";
-    default:
-      return t("settings.tab_general");
+    default: {
+      const bbff = findBbffFeatureSettings(tab);
+      return bbff ? t(bbff.section.titleKey) : t("settings.tab_general");
+    }
   }
 }
 
@@ -203,8 +206,10 @@ export function getSettingsTabDescription(tab: SettingsTab) {
       return t("settings.tab_description_debug");
     case "general":
       return "Overview of all settings";
-    default:
-      return t("settings.tab_description_general");
+    default: {
+      const bbff = findBbffFeatureSettings(tab);
+      return bbff ? t(bbff.section.descriptionKey) : t("settings.tab_description_general");
+    }
   }
 }
 
@@ -266,6 +271,7 @@ export type SettingsNavGroups = {
   workspace: SettingsTab[];
   global: SettingsTab[];
   cloud: SettingsTab[];
+  bbff: SettingsTab[];
 };
 
 /**
@@ -285,6 +291,7 @@ export function useSettingsNavGroups(developerMode: boolean): SettingsNavGroups 
     workspace: allowed(getWorkspaceSettingsTabs()),
     global: allowed(getGlobalSettingsTabs(developerMode, platform.capabilities)),
     cloud: allowed(getCloudSettingsTabs(isBbff)),
+    bbff: allowed(bbffFeatureSettingsTabs()),
   };
 }
 
@@ -421,6 +428,12 @@ export function SettingsSidebar(props: SettingsSidebarProps) {
         <SettingsSidebarGroup
           label={t("settings.group_cloud")}
           tabs={groups.cloud}
+          activeTab={props.activeTab}
+          onSelectTab={props.onSelectTab}
+        />
+        <SettingsSidebarGroup
+          label={t("settings.group_bbff_features")}
+          tabs={groups.bbff}
           activeTab={props.activeTab}
           onSelectTab={props.onSelectTab}
         />

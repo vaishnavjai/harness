@@ -46,6 +46,7 @@ import {
 } from "./control/control-provider";
 import { HarnessContextPublisher } from "./harness-context-publisher";
 import { SessionRoute } from "./session-route";
+import { bbffFeatureRoutePaths } from "./bbff-features";
 import { BbffGatewayTokenSync } from "./use-bbff-gateway-token-sync";
 import { DesktopUpdaterProvider } from "../domains/settings/state/desktop-updater-provider";
 import { SettingsRoute } from "./settings-route";
@@ -452,6 +453,17 @@ export function AppRoot() {
                   </DevProfiler>
                 }
               />
+              {bbffFeatureRoutePaths().map((path) => (
+                <Route
+                  key={path}
+                  path={path}
+                  element={
+                    <DevProfiler id="BbffFeatureRoute">
+                      <SessionRoute />
+                    </DevProfiler>
+                  }
+                />
+              ))}
               <Route
                 path="/workspace/:workspaceId/settings/*"
                 element={
