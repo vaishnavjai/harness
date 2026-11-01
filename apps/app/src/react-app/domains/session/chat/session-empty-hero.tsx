@@ -240,7 +240,7 @@ export function SessionEmptyHero(props: SessionEmptyHeroProps) {
             type="button"
             className="flex size-5 items-center justify-center rounded text-muted-foreground/70 transition-colors hover:text-foreground"
             onClick={hideHarnessModelsPromo}
-            aria-label="Hide Harness Models hint"
+            aria-label="Hide BBFF Models hint"
           >
             <X className="size-3" />
           </button>

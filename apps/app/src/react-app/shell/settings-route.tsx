@@ -1284,7 +1284,7 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
     try {
       await harnessClient.upsertUserEnv([{ key: "OPENAI_API_KEY", value: resolvedApiKey }]);
       setUserEnvKeys((current) => Array.from(new Set([...current, "OPENAI_API_KEY"])));
-      setImageExtensionStatus("Saved OPENAI_API_KEY. Agents can use Harness extension actions for image generation.");
+      setImageExtensionStatus("Saved OPENAI_API_KEY. Agents can use BBFF extension actions for image generation.");
     } catch (error) {
       setImageExtensionError(describeRouteError(error));
     } finally {

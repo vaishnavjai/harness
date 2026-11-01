@@ -209,7 +209,7 @@ export function AiSettingsView(props: AiSettingsViewProps) {
               type="button"
               className="absolute right-3 top-3 flex size-7 items-center justify-center rounded-full text-blue-11 transition-colors hover:bg-blue-3/70"
               onClick={() => void props.onDismissHarnessModels?.()}
-              aria-label="Dismiss Harness Models banner"
+              aria-label="Dismiss BBFF Models banner"
             >
               <X className="size-3.5" />
             </button>

@@ -347,7 +347,7 @@ export function HarnessControlProvider({ children }: { children: ReactNode }) {
       resources: [{
         ref: `screen:${route}`,
         kind: "screen",
-        title: "Harness",
+        title: "BBFF Desktop",
         provider: { id: "harness-ui", kind: "builtin" },
         state: { kind: "other", route },
       }],
@@ -839,8 +839,8 @@ export function HarnessRouteControlActions() {
     },
     {
       id: "help.capabilities",
-      label: "What can Harness do?",
-      description: "List the main capabilities of Harness.",
+      label: "What can BBFF Desktop do?",
+      description: "List the main capabilities of BBFF Desktop.",
       kind: "query",
       effects: { data: "read", ui: "none", external: false },
       sideEffect: "none",
@@ -853,7 +853,7 @@ export function HarnessRouteControlActions() {
           { id: "code", label: "Write and run code", description: "Generate, edit, and execute code with full tool access." },
           { id: "computer-use", label: "Computer use", description: "Control your computer with screenshots and mouse/keyboard actions." },
           { id: "skills", label: "Skills", description: "Install specialized skill packs for specific workflows." },
-          { id: "sharing", label: "Share sessions", description: "Share workspace sessions with collaborators via Harness Cloud." },
+          { id: "sharing", label: "Share sessions", description: "Share workspace sessions with collaborators via BBFF Cloud." },
         ],
         hint: "Use settings.panel.open for settings such as AI providers, and route.extensions.skills to browse Library.",
       }),

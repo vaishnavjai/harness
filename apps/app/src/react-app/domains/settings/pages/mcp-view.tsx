@@ -1269,7 +1269,7 @@ export function McpView(props: McpViewProps) {
             description={detailSkill.description ?? "Installed skill"}
             taxonomy="skill"
             connected={true}
-            connectedLabel={detailSkill.origin === "harness-connect" ? "Available through Harness Connect" : undefined}
+            connectedLabel={detailSkill.origin === "harness-connect" ? "Available through BBFF Connect" : undefined}
             hidden={hidden}
             path={detailSkill.origin === "harness-connect" ? undefined : detailSkill.path}
             sourceLabel={
@@ -1358,11 +1358,11 @@ export function McpView(props: McpViewProps) {
               ? `Provided by ${detailConnectMcp.pluginName}${detailConnectMcp.marketplaceName ? ` · ${detailConnectMcp.marketplaceName}` : ""}.`
               : detailConnectMcp.marketplaceName
                 ? `Provided by ${detailConnectMcp.marketplaceName}.`
-                : "Available through Harness Connect."
+                : "Available through BBFF Connect."
           }
           taxonomy="connection"
           connected={(props.availableConnectMcpStatuses?.[detailConnectMcp.id ?? detailConnectMcp.name]?.status) === "connected"}
-          connectedLabel="Available through Harness Connect"
+          connectedLabel="Available through BBFF Connect"
           disconnectedLabel="Setup required"
           url={detailConnectMcp.config.type === "remote" ? detailConnectMcp.config.url : undefined}
           oauth={detailConnectMcp.config.type === "remote"}

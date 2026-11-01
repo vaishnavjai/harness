@@ -53,7 +53,7 @@ type ProviderOAuthSession = ProviderOAuthStartResult & {
 };
 
 export const PROVIDER_LABELS: Record<string, string> = {
-  harness: "Harness",
+  harness: "BBFF",
   opencode: "OpenCode Zen",
   openai: "OpenAI",
   anthropic: "Anthropic",
@@ -216,7 +216,7 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
       return [
         {
           id: HARNESS_MODELS_PROVIDER_ID,
-          name: "Harness",
+          name: "BBFF",
           methods: [{ type: "cloud", label: "Subscribe" }],
           connected: connectedToHarness,
           env: [],
@@ -700,7 +700,7 @@ export default function ProviderAuthModal(props: ProviderAuthModalProps) {
       return "Continue in the browser and let BBFF Desktop finish the connection automatically.";
     }
     if (method.type === "cloud") {
-      return "Subscribe to Harness Models.";
+      return "Subscribe to BBFF Models.";
     }
     if (isOpencodeZenProvider(entry.id)) {
       return "Sign in to OpenCode Zen with an API key to unlock paid models alongside the free tier.";

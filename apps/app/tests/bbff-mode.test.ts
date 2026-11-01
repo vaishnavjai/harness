@@ -1310,3 +1310,31 @@ describe("POL5: BBFF mode Settings surfaces", () => {
   });
 });
 
+describe("POL6: en.ts product name rebranding", () => {
+  test("en.ts values contain no 'Harness' substring except explicit allow-list", async () => {
+    const enModule = await import("../src/i18n/locales/en");
+    const en = enModule.default;
+
+    // The allow-list holds ambiguous values left unchanged, each with a one-line reason:
+    const ALLOW_LIST: Record<string, string> = {
+      // Reserved environment variable prefix HARNESS_ and codebase identifier Harness/OpenCode.
+      "settings.environment.validation_reserved": "HARNESS_ and OPENCODE_ names are managed by Harness/OpenCode.",
+    };
+
+    const violations: { key: string; value: string }[] = [];
+
+    for (const [key, value] of Object.entries(en)) {
+      if (typeof value === "string" && value.includes("Harness")) {
+        if (key in ALLOW_LIST) {
+          expect(value).toBe(ALLOW_LIST[key]);
+        } else {
+          violations.push({ key, value });
+        }
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+});
+
+

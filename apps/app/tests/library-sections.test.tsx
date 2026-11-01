@@ -109,7 +109,7 @@ const libraryRows: Row[] = [
 ];
 
 describe("Library sections", () => {
-  test("one list: On this computer, Added by you, then From Harness, each with its own caption", async () => {
+  test("one list: On this computer, Added by you, then From BBFF, each with its own caption", async () => {
     const host = await mount(
       <LibraryInventory
         rows={rowsFor(libraryRows)}
@@ -126,7 +126,7 @@ describe("Library sections", () => {
     expect(sections[0]?.textContent).toContain("Filesystem");
     expect(sections[1]?.textContent).toContain("Added by you");
     expect(sections[1]?.querySelector("[data-library-section-meta]")?.textContent).toBe("2 · only you so far");
-    expect(sections[2]?.textContent).toContain("From Harness");
+    expect(sections[2]?.textContent).toContain("From BBFF");
     expect(sections[2]?.textContent).toContain("1 shared with you");
     expect(host.textContent).not.toContain("Ready to use");
     expect(host.querySelector('[role="tab"]')).toBeNull();
@@ -154,7 +154,7 @@ describe("Library sections", () => {
     );
     expect(host.querySelector('[data-testid="library-sign-up-banner"]')?.textContent).toContain("Sign in to add skills and connectors, and to use the ones your team shares.");
     const locked = host.querySelector<HTMLElement>('[data-library-section="locked"]');
-    expect(locked?.textContent).toContain("From Harness · Sign in to use");
+    expect(locked?.textContent).toContain("From BBFF · Sign in to use");
     expect(locked?.querySelectorAll("[data-library-locked]").length).toBeGreaterThan(0);
     expect(locked?.querySelector("button[data-library-row]")?.hasAttribute("disabled")).toBe(true);
     await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="library-sign-up-banner"] button')?.click());
@@ -239,7 +239,7 @@ describe("Library sections", () => {
   test("unavailable Cloud is distinct from a genuinely empty Library", async () => {
     const refresh = mock(() => {});
     const host = await mount(<LibraryEmptyState filter="all" searching={false} error="Inventory could not be loaded" onRefresh={refresh} onClearSearch={() => {}} />);
-    expect(host.textContent).toContain("Harness Cloud is unavailable");
+    expect(host.textContent).toContain("BBFF Cloud is unavailable");
     expect(host.textContent).toContain("Inventory could not be loaded");
     await act(async () => host.querySelector<HTMLButtonElement>("button")?.click());
     expect(refresh).toHaveBeenCalledTimes(1);
