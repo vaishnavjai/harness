@@ -5,12 +5,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useDenAuth } from "./den-auth-provider";
 import { tryOpenBrowserAuthUrl } from "./open-browser-auth";
+import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
 
 /** Verification replaces only this account's session; it cannot enroll another account or workspace. */
 export function DenReauthNotice({ onVerified, onCancel }: {
   onVerified: (client: ReturnType<typeof createDenClient>, commitSession: () => void) => Promise<void>;
   onCancel: () => void;
 }) {
+  if (isBbffManagedBuild()) {
+    return null;
+  }
   const auth = useDenAuth();
   const [user] = useState(auth.user);
   const [settings] = useState(readDenSettings);

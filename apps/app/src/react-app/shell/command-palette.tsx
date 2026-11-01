@@ -49,6 +49,7 @@ import {
   type PaletteResultGroup,
 } from "./command-palette-search";
 import { buildCommandPaletteSettingsItems } from "./command-palette-settings";
+import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
 
 export type { PaletteItem } from "./command-palette-search";
 
@@ -139,6 +140,68 @@ export type CommandPaletteProps = {
  *
  * Root mode searches actions and settings, not conversations.
  */
+export function buildCommandPaletteCoreActions(
+  props: {
+    onClose: () => void;
+    onToggleSidebar?: () => void;
+    onOpenDashboard?: () => void;
+    onCreateWorkspace?: () => void;
+    onOpenSettings: (route?: string) => void;
+  },
+  isBbff: boolean = isBbffManagedBuild(),
+): PaletteItem[] {
+  return [
+    ...(props.onToggleSidebar
+      ? [{
+          id: "sidebar.toggle",
+          title: "Toggle sidebar",
+          keywords: ["hide", "show", "sidebar", "collapse", "expand"],
+          group: ACTIONS_GROUP,
+          action: () => {
+            props.onClose();
+            props.onToggleSidebar?.();
+          },
+        }]
+      : []),
+    ...(props.onOpenDashboard
+      ? [{
+          id: "dashboard.open",
+          title: "Dashboard",
+          keywords: ["home", "overview", "apps"],
+          group: ACTIONS_GROUP,
+          action: () => {
+            props.onClose();
+            props.onOpenDashboard?.();
+          },
+        }]
+      : []),
+    ...(props.onCreateWorkspace
+      ? [{
+          id: "workspace.create",
+          title: "New workspace…",
+          keywords: ["open folder", "add project", "directory"],
+          group: ACTIONS_GROUP,
+          action: () => {
+            props.onClose();
+            props.onCreateWorkspace?.();
+          },
+        }]
+      : []),
+    ...(!isBbff
+      ? [{
+          id: "cloud.sign_in",
+          title: "Sign in to BBFF Cloud",
+          keywords: ["login", "account", "organization", "org", "den", "cloud"],
+          group: ACTIONS_GROUP,
+          action: () => {
+            props.onClose();
+            props.onOpenSettings("/settings/cloud-account");
+          },
+        }]
+      : []),
+  ];
+}
+
 export function CommandPalette(props: CommandPaletteProps) {
   const platform = usePlatform();
   const engine = useOpencodeEngineControls(props.engineClient, props.open);
@@ -351,54 +414,10 @@ export function CommandPalette(props: CommandPaletteProps) {
     ],
   );
 
-  const coreActionItems = useMemo<PaletteItem[]>(() => [
-    ...(props.onToggleSidebar
-      ? [{
-          id: "sidebar.toggle",
-          title: "Toggle sidebar",
-          keywords: ["hide", "show", "sidebar", "collapse", "expand"],
-          group: ACTIONS_GROUP,
-          action: () => {
-            props.onClose();
-            props.onToggleSidebar?.();
-          },
-        }]
-      : []),
-    ...(props.onOpenDashboard
-      ? [{
-          id: "dashboard.open",
-          title: "Dashboard",
-          keywords: ["home", "overview", "apps"],
-          group: ACTIONS_GROUP,
-          action: () => {
-            props.onClose();
-            props.onOpenDashboard?.();
-          },
-        }]
-      : []),
-    ...(props.onCreateWorkspace
-      ? [{
-          id: "workspace.create",
-          title: "New workspace…",
-          keywords: ["open folder", "add project", "directory"],
-          group: ACTIONS_GROUP,
-          action: () => {
-            props.onClose();
-            props.onCreateWorkspace?.();
-          },
-        }]
-      : []),
-    {
-      id: "cloud.sign_in",
-      title: "Sign in to BBFF Cloud",
-      keywords: ["login", "account", "organization", "org", "den", "cloud"],
-      group: ACTIONS_GROUP,
-      action: () => {
-        props.onClose();
-        props.onOpenSettings("/settings/cloud-account");
-      },
-    },
-  ], [props]);
+  const coreActionItems = useMemo<PaletteItem[]>(
+    () => buildCommandPaletteCoreActions(props),
+    [props],
+  );
 
   const allRootItems = useMemo(
     () => [

@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { resolveExtensionIconSrc } from "@/react-app/design-system/extension-icon-src";
 import { tryOpenBrowserAuthUrl } from "./open-browser-auth";
+import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
 
 function subscribeToBootstrap(onStoreChange: () => void) {
   if (typeof window === "undefined") return () => {};
@@ -31,6 +32,9 @@ type PendingServerConfirmation =
   | { kind: "manual"; baseUrl: string; grant: string };
 
 export function useEnterpriseActivationRequired() {
+  if (isBbffManagedBuild()) {
+    return false;
+  }
   const bootstrap = useSyncExternalStore(
     subscribeToBootstrap,
     readDenBootstrapConfig,
@@ -279,6 +283,9 @@ function EnterpriseActivationPage() {
 }
 
 export function EnterpriseActivationGate({ children }: { children: ReactNode }) {
+  if (isBbffManagedBuild()) {
+    return <>{children}</>;
+  }
   return useEnterpriseActivationRequired()
     ? <EnterpriseActivationPage />
     : children;

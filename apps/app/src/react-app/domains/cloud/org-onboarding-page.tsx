@@ -79,6 +79,7 @@ import {
 } from "@/components/ui/radio-group"
 import { useOrgListWindow } from "./use-org-list-window";
 import { useDesktopConfig } from "./desktop-config-provider";
+import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
 import {
   hasWorkspaceBranding,
   workspaceBrandingFingerprint,
@@ -394,7 +395,18 @@ export function resolveOrgOnboardingPostListStep({
  * Route: /onboarding
  */
 export function OrgOnboardingPage() {
+  const isBbff = isBbffManagedBuild();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (isBbff) {
+      navigate("/session", { replace: true });
+    }
+  }, [isBbff, navigate]);
+
+  if (isBbff) {
+    return null;
+  }
   const { authToken, denClient, orgId, settings } = useDenClient();
   const { markRouteReady } = useBootState();
   const prepared = usePreparedBootstrap();

@@ -37,6 +37,7 @@ import { writeActiveWorkspaceId, writeLastSessionFor, writeWorkspaceProjectDimen
 import { workspaceSessionRoute } from "./workspace-routes";
 import { ensureDesktopLocalHarnessConnection } from "./desktop-local-harness";
 import { shouldHoldWelcomeForDenSession } from "./welcome-den-session";
+import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
 
 function subscribeToDenSettings(onStoreChange: () => void) {
   if (typeof window === "undefined") return () => {};
@@ -103,6 +104,20 @@ function welcomeReducer(state: WelcomeState, action: WelcomeAction): WelcomeStat
   }
 }
 
+export function resolveWelcomeRouteRedirect(options: {
+  isBbff: boolean;
+  hasCompletedOnboarding: boolean;
+  isSignedInDen: boolean;
+}): string | null {
+  if (options.isBbff || options.hasCompletedOnboarding) {
+    return "/session";
+  }
+  if (options.isSignedInDen) {
+    return "/onboarding";
+  }
+  return null;
+}
+
 /**
  * WelcomeRoute: full-screen welcome page shown on first launch when
  * the user has no workspaces and has not completed onboarding.
@@ -125,24 +140,23 @@ export function WelcomeRoute() {
     readDenAuthTokenSnapshot,
     readDenAuthTokenSnapshot,
   );
+  const isBbff = isBbffManagedBuild();
   const holdSignedOutSurface = shouldHoldWelcomeForDenSession({
     authStatus: denAuth.status,
     hasStoredAuthToken: Boolean(denAuthTokenSnapshot),
     isSignedIn: denAuth.isSignedIn,
   });
 
-  // If user already completed onboarding, redirect away immediately.
   useEffect(() => {
-    if (local.prefs.hasCompletedOnboarding) {
-      navigate("/session", { replace: true });
+    const redirect = resolveWelcomeRouteRedirect({
+      isBbff,
+      hasCompletedOnboarding: Boolean(local.prefs.hasCompletedOnboarding),
+      isSignedInDen: Boolean(denAuth.isSignedIn),
+    });
+    if (redirect) {
+      navigate(redirect, { replace: true });
     }
-  }, [local.prefs.hasCompletedOnboarding, navigate]);
-
-  useEffect(() => {
-    if (denAuth.isSignedIn) {
-      navigate("/onboarding", { replace: true });
-    }
-  }, [denAuth.isSignedIn, navigate]);
+  }, [denAuth.isSignedIn, isBbff, local.prefs.hasCompletedOnboarding, navigate]);
 
   const markOnboardingComplete = useCallback(() => {
     local.setPrefs((prev) => ({ ...prev, hasCompletedOnboarding: true }));
@@ -275,7 +289,7 @@ export function WelcomeRoute() {
     if (state.pendingSessionId) focusPromptSoon();
   }, [markOnboardingComplete, navigate, state.pendingSessionId]);
 
-  if (holdSignedOutSurface) {
+  if (isBbff || holdSignedOutSurface) {
     return null;
   }
 
@@ -289,7 +303,7 @@ export function WelcomeRoute() {
         onManualFolderChange={setManualFolder}
         onUseManualFolder={handleUseManualFolder}
         showManualFolder={import.meta.env.DEV && isDesktopRuntime()}
-        onTeamSignIn={handleTeamSignIn}
+        onTeamSignIn={isBbff ? undefined : handleTeamSignIn}
         onJoinOrganization={() => setJoinOrganizationOpen(true)}
       />
       <JoinOrganizationDialog

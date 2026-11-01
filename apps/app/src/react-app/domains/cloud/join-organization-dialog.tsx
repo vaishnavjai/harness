@@ -38,6 +38,7 @@ import { t } from "@/i18n";
 import { usePlatform } from "../../kernel/platform";
 import { saveControlPlaneUrl } from "../settings/cloud/control-plane-url";
 import { parseInviteLinkInput, parseServerUrlInput, type ParsedInviteLink } from "./join-organization-input";
+import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
 
 type JoinOrganizationDialogProps = {
   open: boolean;
@@ -67,11 +68,18 @@ function fetchInstallConfig(url: string) {
     : globalThis.fetch(url, init);
 }
 
+export function shouldShowJoinOrganizationDialog(isBbff: boolean = isBbffManagedBuild()): boolean {
+  return !isBbff;
+}
+
 export function JoinOrganizationDialog({
   open,
   onOpenChange,
   onConnected,
 }: JoinOrganizationDialogProps) {
+  if (!shouldShowJoinOrganizationDialog()) {
+    return null;
+  }
   const platform = usePlatform();
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);

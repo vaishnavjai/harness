@@ -44,6 +44,7 @@ import {
 import { markDesktopSignInInitiated } from "../../../../app/lib/den-sign-in-intent";
 import { exchangeHandoffAndSignIn } from "../../../../app/lib/den-handoff";
 import { parseManualAuthInput } from "../../../../app/lib/manual-auth-input";
+import { isBbffManagedBuild } from "../../../../app/lib/bbff-mode";
 import {
   harnessConnectAttentionTitle,
   resolveHarnessConnectStatus,
@@ -174,6 +175,64 @@ function accountInitials(name: string | null, email: string) {
   return (parts[0][0] + parts[1][0]).toUpperCase();
 }
 
+export type AccountMenuDisplay = {
+  accountLabel: string;
+  accountDetail: string;
+  showDenSignIn: boolean;
+  showGatewayUsage: boolean;
+  showBbffSignOut: boolean;
+  showDenSignOut: boolean;
+  userEmail: string | null;
+  initials: string;
+};
+
+export function resolveAccountMenuDisplay(options: {
+  isBbff: boolean;
+  bbffUser?: { email: string } | null;
+  bbffSignedIn?: boolean;
+  denUser?: { name?: string | null; email?: string } | null;
+  denSignedIn?: boolean;
+  restoringSession?: boolean;
+}): AccountMenuDisplay {
+  if (options.isBbff) {
+    const signedIn = Boolean(options.bbffSignedIn && options.bbffUser);
+    const email = signedIn && options.bbffUser ? options.bbffUser.email : null;
+    return {
+      accountLabel: email ?? "BBFF Desktop",
+      accountDetail: signedIn ? "Signed in" : "",
+      showDenSignIn: false,
+      showGatewayUsage: false,
+      showBbffSignOut: signedIn,
+      showDenSignOut: false,
+      userEmail: email,
+      initials: email ? accountInitials(null, email) : "?",
+    };
+  }
+
+  const denSignedIn = Boolean(options.denSignedIn && options.denUser);
+  const restoring = Boolean(options.restoringSession);
+  const name = options.denUser?.name?.trim() || null;
+  const email = options.denUser?.email || "";
+  return {
+    accountLabel: denSignedIn
+      ? (name || email || "BBFF Cloud")
+      : restoring
+        ? "BBFF Cloud"
+        : "Sign in",
+    accountDetail: denSignedIn
+      ? "BBFF Cloud"
+      : restoring
+        ? "Restoring your session"
+        : "Sync with BBFF Cloud",
+    showDenSignIn: !denSignedIn && !restoring,
+    showGatewayUsage: denSignedIn,
+    showBbffSignOut: false,
+    showDenSignOut: denSignedIn,
+    userEmail: denSignedIn && email ? email : null,
+    initials: denSignedIn ? accountInitials(name, email) : "?",
+  };
+}
+
 function useHarnessModelsPromoVisible(hasHarnessModels: boolean) {
   const { config } = useShellConfig();
   const eligible = useHarnessModelsPromoEligibility();
@@ -209,7 +268,9 @@ export type AccountStatusMenuProps = {
  * used to show in a full-width bottom status bar.
  */
 export function AccountStatusMenu(props: AccountStatusMenuProps) {
+  const isBbff = isBbffManagedBuild();
   const denAuth = useDenAuth();
+  const bbffAuth = useBbffAuth();
   const platform = usePlatform();
   const navigate = useNavigate();
   const { config: shellConfig } = useShellConfig();
@@ -221,6 +282,27 @@ export function AccountStatusMenu(props: AccountStatusMenuProps) {
   const [initializing, setInitializing] = useState(
     () => Date.now() - BOOT_STARTED_AT < INITIALIZING_MS,
   );
+
+  const bbffUser = bbffAuth.user;
+  const bbffSignedIn = bbffAuth.status === "signed_in" && bbffUser !== null;
+
+  const denUser = denAuth.user;
+  const denSignedIn = denAuth.isSignedIn && denUser !== null;
+  const restoringSession = isDenSessionRestoring({
+    status: denAuth.status,
+    hasUser: denUser !== null,
+  });
+
+  const display = resolveAccountMenuDisplay({
+    isBbff,
+    bbffUser,
+    bbffSignedIn,
+    denUser,
+    denSignedIn,
+    restoringSession,
+  });
+
+  const signedIn = isBbff ? bbffSignedIn : denSignedIn;
 
   const hasHarnessModels = useMemo(
     () => hasHarnessModelsProvider(props.providerConnectedIds),
@@ -275,12 +357,6 @@ export function AccountStatusMenu(props: AccountStatusMenuProps) {
     execute: () => openSettings?.(),
   }), [openSettings, props.showSettingsButton]);
   useControlAction(settingsControlAction);
-
-  const bbffAuth = useBbffAuth();
-  const user = bbffAuth.user;
-  const signedIn = bbffAuth.status === "signed_in" && user !== null;
-  const accountLabel = signedIn && user ? user.email : "Sign in";
-  const accountDetail = signedIn ? "Signed in" : "Sign in to account";
 
   const runtimeStatus = props.showConnectionStatus
     ? resolveRuntimeStatus({
@@ -355,7 +431,7 @@ export function AccountStatusMenu(props: AccountStatusMenuProps) {
             data-connect-state={connectStatus?.state}
             /* ps-1.5 puts the 24px avatar 12px from the edge, so the name lands on the sidebar label lane. */
             className="flex min-w-0 flex-1 items-center gap-2 rounded-lg ps-1.5 pe-2 py-1.5 text-left transition-colors hover:bg-sidebar-accent max-lg:min-h-11"
-            aria-label={signedIn ? `${accountLabel} — account and status` : "Account and status"}
+            aria-label={signedIn ? `${display.accountLabel} — account and status` : "Account and status"}
             title={connectNeedsAttention
               ? harnessConnectAttentionTitle(connectStatus.description)
               : connectStatus
@@ -364,7 +440,7 @@ export function AccountStatusMenu(props: AccountStatusMenuProps) {
           >
               {signedIn ? (
                 <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[10px] font-semibold text-primary">
-                  {accountInitials(null, user ? user.email : "")}
+                  {display.initials}
                 </span>
               ) : (
                 <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-dashed border-border text-muted-foreground">
@@ -373,11 +449,13 @@ export function AccountStatusMenu(props: AccountStatusMenuProps) {
               )}
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[12px] font-medium text-sidebar-foreground">
-                  {accountLabel}
+                  {display.accountLabel}
                 </span>
-                <span className="block truncate text-[10.5px] leading-tight text-muted-foreground">
-                  {accountDetail}
-                </span>
+                {display.accountDetail ? (
+                  <span className="block truncate text-[10.5px] leading-tight text-muted-foreground">
+                    {display.accountDetail}
+                  </span>
+                ) : null}
               </span>
               {connectNeedsAttention ? (
                 <span className="flex size-4 shrink-0 items-center justify-center">
@@ -389,8 +467,15 @@ export function AccountStatusMenu(props: AccountStatusMenuProps) {
       />
       <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Account menu"><MoreHorizontal size={14} /></Button>} />
       <DropdownMenuContent side="top" align="start" className="w-72">
-        {signedIn && user ? (
-          <div className="px-2 py-1.5 text-[11px] text-muted-foreground">{user.email}</div>
+        {display.userEmail ? (
+          <div className="px-2 py-1.5 text-[11px] text-muted-foreground">{display.userEmail}</div>
+        ) : null}
+
+        {display.showGatewayUsage && denAuth.verifiedIdentity && denUser ? (
+          <>
+            <GatewayUsageMenuItem key={`${denAuth.verifiedIdentity.organizationId}:${denUser.id}`} />
+            <DropdownMenuSeparator />
+          </>
         ) : null}
 
         {showStatus ? (
@@ -461,6 +546,26 @@ export function AccountStatusMenu(props: AccountStatusMenuProps) {
           </DropdownMenuItem>
         ) : null}
 
+        {!isBbff && promoVisible ? (
+          <DropdownMenuItem
+            onClick={() => {
+              hideHarnessModelsPromo();
+              if (!denAuth.isSignedIn) {
+                navigate("/settings/cloud-account");
+                markDesktopSignInInitiated();
+              }
+              platform.openLink(getHarnessModelsActionUrl(denAuth.isSignedIn));
+            }}
+          >
+            <Sparkles className="size-3.5 text-blue-11" />
+            <span className="flex min-w-0 flex-col">
+              <span>Harness Models</span>
+              <span className="text-[10.5px] text-muted-foreground">hosted frontier models</span>
+            </span>
+          </DropdownMenuItem>
+        ) : null}
+        {!isBbff && ((connectNeedsAttention && !controlSettingsBlocked) || promoVisible) ? <DropdownMenuSeparator /> : null}
+
         {props.showSettingsButton !== false ? (
           <DropdownMenuItem onClick={openSettings}>
             <Settings className="size-3.5" />
@@ -479,11 +584,89 @@ export function AccountStatusMenu(props: AccountStatusMenuProps) {
             {t("status.feedback")}
           </DropdownMenuItem>
         ) : null}
-        {signedIn ? (
+        {display.showBbffSignOut ? (
           <DropdownMenuItem onClick={() => void bbffAuth.signOut()}>
             <LogOut className="size-3.5" />
             Sign out
           </DropdownMenuItem>
+        ) : null}
+        {display.showDenSignOut ? (
+          <DropdownMenuItem onClick={logOut}>
+            <LogOut className="size-3.5" />
+            Log out
+          </DropdownMenuItem>
+        ) : null}
+        {display.showDenSignIn ? (
+          <div
+            className="flex flex-col gap-2 px-2 py-2"
+            onPointerDown={(event) => event.stopPropagation()}
+            onKeyDown={(event) => event.stopPropagation()}
+          >
+            <Button
+              type="button"
+              className="h-11 w-full justify-between px-3 text-sm"
+              onClick={openSignIn}
+              data-testid="account-cloud-signin-button"
+            >
+              <span className="inline-flex min-w-0 items-center gap-2">
+                <UserRound className="size-3.5" />
+                <span className="truncate">Sign in to BBFF Cloud</span>
+              </span>
+              <ArrowUpRight className="size-3.5" />
+            </Button>
+
+            <button
+              type="button"
+              className="flex h-8 w-full items-center justify-between rounded-xl px-2 text-left text-[11px] font-medium text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
+              onClick={() => setManualAuthOpen((open) => !open)}
+              aria-expanded={manualAuthOpen}
+              aria-controls="account-manual-auth-panel"
+            >
+              <span>
+                {manualAuthOpen ? t("den.hide_signin_code") : t("den.paste_signin_code")}
+              </span>
+              {manualAuthOpen ? (
+                <ChevronUp className="size-3.5" />
+              ) : (
+                <ChevronDown className="size-3.5" />
+              )}
+            </button>
+
+            {manualAuthOpen ? (
+              <div id="account-manual-auth-panel" className="flex flex-col gap-2">
+                <label htmlFor="account-paste-signin-code" className="text-[11px] text-muted-foreground">
+                  {t("den.signin_link_label")}
+                </label>
+                <Input
+                  id="account-paste-signin-code"
+                  value={pasteCode}
+                  onChange={(event) => {
+                    setPasteCode(event.currentTarget.value);
+                    if (pasteError) setPasteError(null);
+                  }}
+                  placeholder={t("den.signin_link_placeholder")}
+                  className="h-11 text-base lg:h-9 lg:text-sm"
+                  disabled={pasteBusy}
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-11 max-lg:h-11"
+                  disabled={pasteBusy || !pasteCode.trim()}
+                  onClick={() => void submitPastedCode()}
+                >
+                  {pasteBusy ? t("den.finishing") : t("den.finish_signin")}
+                </Button>
+                {pasteError ? (
+                  <p className="text-[11px] text-destructive">{pasteError}</p>
+                ) : (
+                  <p className="text-[11px] leading-snug text-muted-foreground">
+                    {t("den.signin_link_hint")}
+                  </p>
+                )}
+              </div>
+            ) : null}
+          </div>
         ) : null}
       </DropdownMenuContent>
     </DropdownMenu>

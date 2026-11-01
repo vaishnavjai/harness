@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 import { createContext, useCallback, use, useMemo, useState, type ReactNode } from "react";
+import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -57,15 +58,24 @@ export const DEFAULT_SHELL_CONFIG: ShellConfig = {
 
 const STORAGE_KEY = "harness.shell-config";
 
-function readShellConfig(): ShellConfig {
-  if (typeof window === "undefined") return DEFAULT_SHELL_CONFIG;
+export function readShellConfig(): ShellConfig {
+  const isBbff = isBbffManagedBuild();
+  const defaults: ShellConfig = {
+    ...DEFAULT_SHELL_CONFIG,
+    cloudSignin: isBbff ? false : DEFAULT_SHELL_CONFIG.cloudSignin,
+  };
+  if (typeof window === "undefined") return defaults;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_SHELL_CONFIG;
+    if (!raw) return defaults;
     const parsed = JSON.parse(raw);
-    return { ...DEFAULT_SHELL_CONFIG, ...parsed };
+    return {
+      ...defaults,
+      ...parsed,
+      cloudSignin: isBbff ? false : Boolean(parsed.cloudSignin ?? DEFAULT_SHELL_CONFIG.cloudSignin),
+    };
   } catch {
-    return DEFAULT_SHELL_CONFIG;
+    return defaults;
   }
 }
 
@@ -95,15 +105,20 @@ export function ShellConfigProvider({ children }: { children: ReactNode }) {
 
   const update = useCallback((patch: Partial<ShellConfig>) => {
     setConfig((prev) => {
-      const next = { ...prev, ...patch };
+      const next = {
+        ...prev,
+        ...patch,
+        cloudSignin: isBbffManagedBuild() ? false : Boolean(patch.cloudSignin ?? prev.cloudSignin),
+      };
       writeShellConfig(next);
       return next;
     });
   }, []);
 
   const reset = useCallback(() => {
-    setConfig(DEFAULT_SHELL_CONFIG);
-    writeShellConfig(DEFAULT_SHELL_CONFIG);
+    const next = readShellConfig();
+    setConfig(next);
+    writeShellConfig(next);
   }, []);
 
   const value = useMemo<ShellConfigContextValue>(
