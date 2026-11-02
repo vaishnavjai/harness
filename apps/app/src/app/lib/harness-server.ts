@@ -1556,6 +1556,8 @@ export type WorkspaceRunModeResponse = {
   reason?: string;
   refreshPending: boolean;
 };
+/** One chat's auto mode, held in server memory only (off after restart or 8 hours). */
+export type SessionAutoModeState = { enabled: boolean; expiresAt: number | null };
 export type WorkspaceRunModeUpdate = WorkspaceRunModeResponse & {
   changed: boolean;
   refresh: "reloaded" | "deferred" | "skipped";
@@ -1617,6 +1619,14 @@ export function createHarnessServerClient(options: { baseUrl: string; token?: st
         timeoutMs: timeouts.config,
       });
     },
+    getSessionAutoMode: (sessionId: string) =>
+      requestJson<SessionAutoModeState>(baseUrl, `/session-auto-mode/${encodeURIComponent(sessionId)}`, {
+        token, hostToken, timeoutMs: timeouts.config,
+      }),
+    setSessionAutoMode: (sessionId: string, enabled: boolean) =>
+      requestJson<SessionAutoModeState>(baseUrl, `/session-auto-mode/${encodeURIComponent(sessionId)}`, {
+        token, hostToken, method: "PUT", body: { enabled }, timeoutMs: timeouts.config,
+      }),
     deleteGatewaySession: async (signal?: AbortSignal) => {
       await requestJson<unknown>(baseUrl, "/gateway-session", {
         token,

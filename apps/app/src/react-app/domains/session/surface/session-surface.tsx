@@ -52,6 +52,7 @@ import type {
 import { ReactSessionComposer } from "./composer/composer";
 import { sessionComposerDiagnosticReasons } from "./composer/composer-diagnostics";
 import { WorkspaceRunModeMenu } from "./composer/workspace-run-mode-menu";
+import { SessionAutoModeControl, SessionAutoModePermissionHint } from "./composer/session-auto-mode";
 import { useSessionModelSelection } from "./session-model-store";
 import { getSessionAgentSelection, useSessionAgentSelection } from "./session-mode-memory";
 import type { ProviderCatalog } from "./use-model-behavior";
@@ -3529,7 +3530,10 @@ export function SessionSurface(props: SessionSurfaceProps) {
           Preparing attachments...
         </div> : null}
         <ReactSessionComposer
-          runModeControl={<WorkspaceRunModeMenu client={props.client} workspaceId={props.workspaceId} busy={chatStreaming || preparingCloudTools || Boolean(props.activePermission || props.activeQuestion)} />}
+          runModeControl={<>
+            <WorkspaceRunModeMenu client={props.client} workspaceId={props.workspaceId} busy={chatStreaming || preparingCloudTools || Boolean(props.activePermission || props.activeQuestion)} />
+            <SessionAutoModeControl client={props.client} sessionId={props.sessionId} />
+          </>}
           draft={autoSendPayload ? draft : autoSending ? "" : draft}
           mentions={mentions}
           onDraftChange={handleComposerDraftChange}
@@ -3640,6 +3644,7 @@ export function SessionSurface(props: SessionSurfaceProps) {
                     safeStringify={props.safeStringify}
                   />
                 ) : null}
+                {props.activePermission ? <SessionAutoModePermissionHint client={props.client} sessionId={props.sessionId} /> : null}
               </div>
             ) : null
           }

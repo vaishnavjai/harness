@@ -2580,6 +2580,17 @@ export default {
   "bbff_feature.phone.error_bad_request": "That was not accepted. Check it and try again.",
   "bbff_feature.phone.error_not_configured": "BBFF cloud is not set up in this build.",
 
+  "bbff_feature.auto_mode.button": "Auto mode",
+  "bbff_feature.auto_mode.button_title": "Let BBFF act in this chat without asking first",
+  "bbff_feature.auto_mode.confirm_title": "Turn on auto mode for this chat?",
+  "bbff_feature.auto_mode.confirm_body": "BBFF will run commands, use your connected tools and send messages without asking you first. It will still ask before it deletes things or spends money, but it decides that from the name of the tool and the text of the command, so it can miss things. Use auto mode only for work where a mistake would not be a problem. It turns off when you restart the app, or after 8 hours.",
+  "bbff_feature.auto_mode.confirm": "Turn on auto mode",
+  "bbff_feature.auto_mode.cancel": "Cancel",
+  "bbff_feature.auto_mode.badge": "Auto mode on",
+  "bbff_feature.auto_mode.turn_off": "Turn off",
+  "bbff_feature.auto_mode.error": "Auto mode could not be changed. Try again.",
+  "bbff_feature.auto_mode.permission_hint": "Auto mode did not approve this one because it can delete things, spend money or is outside what auto mode covers.",
+
   // ---- BBFF feature strings: END ----
 } as const;
 
