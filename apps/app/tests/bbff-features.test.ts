@@ -4,16 +4,19 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { CalendarDays } from "lucide-react";
+import { CalendarDays, MapPin } from "lucide-react";
 
 import {
   bbffFeatureRoutePaths,
   bbffFeatureSettingsTabs,
   bbffSidebarFeatures,
+  enabledBbffFeatures,
   findBbffFeatureForPath,
+  findBbffFeatureSettings,
   listBbffFeatures,
   replaceBbffFeaturesForTests,
   type BbffFeatureDescriptor,
+  type BbffSettingsOnlyFeature,
 } from "../src/react-app/shell/bbff-features";
 import { buildCommandPaletteCoreActions } from "../src/react-app/shell/command-palette";
 import { buildCommandPaletteSettingsItems } from "../src/react-app/shell/command-palette-settings";
@@ -71,6 +74,22 @@ function fakeFeature(overrides?: Partial<BbffFeatureDescriptor>): BbffFeatureDes
       titleKey: "bbff_feature.test.settings_title",
       descriptionKey: "bbff_feature.test.settings_description",
       component: lazy(async () => ({ default: () => React.createElement("div", null, "test settings") })),
+    },
+    ...overrides,
+  };
+}
+
+function fakeSettingsOnly(overrides?: Partial<BbffSettingsOnlyFeature>): BbffSettingsOnlyFeature {
+  return {
+    id: "test-settings",
+    titleKey: "bbff_feature.testsettings.title",
+    icon: CalendarDays,
+    sidebar: "none",
+    settingsSection: {
+      id: "bbff-test-settings",
+      titleKey: "bbff_feature.testsettings.settings_title",
+      descriptionKey: "bbff_feature.testsettings.settings_description",
+      component: lazy(async () => ({ default: () => React.createElement("div", null, "test settings only") })),
     },
     ...overrides,
   };
@@ -138,6 +157,17 @@ afterEach(() => {
   Object.defineProperty(globalThis, "window", { configurable: true, writable: true, value: originalWindow });
 });
 
+function expectNoSettingsOnly() {
+  expect(bbffSidebarFeatures()).toEqual([]);
+  expect(bbffFeatureRoutePaths()).toEqual([]);
+  expect(enabledBbffFeatures()).toEqual([]);
+  expect(bbffFeatureSettingsTabs()).toEqual([]);
+  expect(findBbffFeatureSettings("bbff-test-settings")).toBeNull();
+  expect(navGroups().bbff).toEqual([]);
+  expect(parseSettingsPath("/settings/bbff-test-settings")).toEqual({ tab: "general", redirectPath: "general" });
+  expect(paletteItems().settings.some((item) => item.id.startsWith("settings:bbff-"))).toBe(false);
+}
+
 function expectNothingRegistered() {
   expect(bbffSidebarFeatures()).toEqual([]);
   expect(bbffFeatureRoutePaths()).toEqual([]);
@@ -152,13 +182,14 @@ function expectNothingRegistered() {
 }
 
 describe("BBFF feature registry", () => {
-  test("ships the BBFFs (personas), reminders, calendar and calls features; an empty registry changes nothing in a BBFF build", () => {
+  test("ships the BBFFs (personas), reminders, calendar, calls and location (settings only) features; an empty registry changes nothing in a BBFF build", () => {
     stubBuild(true);
     expect(listBbffFeatures().map((feature) => [feature.id, feature.path, feature.titleKey])).toEqual([
       ["personas", "/personas", "bbff_feature.personas.title"],
       ["reminders", "/reminders", "bbff_feature.reminders.title"],
       ["calendar", "/calendar", "bbff_feature.calendar.title"],
       ["calls", "/calls", "bbff_feature.calls.title"],
+      ["location", undefined, "bbff_feature.location.title"],
     ]);
     restoreRegistry = replaceBbffFeaturesForTests([]);
     expectNothingRegistered();
@@ -216,6 +247,91 @@ describe("BBFF feature registry", () => {
     stubBuild(false);
     restoreRegistry = replaceBbffFeaturesForTests([fakeFeature({ enabled: () => true })]);
     expectNothingRegistered();
+  });
+
+  test("a settings-only feature gets a settings section and nothing else: no sidebar entry, route, path match or palette action", () => {
+    stubBuild(true);
+    const page = fakeFeature({ settingsSection: undefined });
+    const only = fakeSettingsOnly();
+    restoreRegistry = replaceBbffFeaturesForTests([only, page]);
+
+    // Page lists see only the page feature.
+    expect(bbffSidebarFeatures()).toEqual([page]);
+    expect(enabledBbffFeatures()).toEqual([page]);
+    expect(bbffFeatureRoutePaths()).toEqual(["/test-feature/*"]);
+    expect(findBbffFeatureForPath("/test-feature")).toBe(page);
+    expect(findBbffFeatureForPath("/test-settings")).toBeNull();
+    expect(findBbffFeatureForPath("/undefined")).toBeNull();
+    expect(findBbffFeatureForPath("/")).toBeNull();
+    expect(routedTo("/test-settings")).toContain("fallback");
+    expect(routedTo("/undefined/x")).toContain("fallback");
+
+    // The settings section is registered like any other.
+    expect(bbffFeatureSettingsTabs()).toEqual(["bbff-test-settings"]);
+    expect(findBbffFeatureSettings("bbff-test-settings")?.feature).toBe(only);
+    expect(navGroups().bbff).toEqual(["bbff-test-settings"]);
+    expect(getSettingsTabLabel("bbff-test-settings")).toBe("bbff_feature.testsettings.settings_title");
+    expect(getSettingsTabDescription("bbff-test-settings")).toBe("bbff_feature.testsettings.settings_description");
+    expect(getSettingsTabIcon("bbff-test-settings")).toBe(CalendarDays);
+    expect(parseSettingsPath("/settings/bbff-test-settings")).toEqual({ tab: "bbff-test-settings", redirectPath: null });
+
+    // The palette has the settings item but no page action (there is no page to open).
+    const opened: string[] = [];
+    const settingsOpened: string[] = [];
+    const { core, settings } = paletteItems((path) => opened.push(path), (route) => settingsOpened.push(route ?? ""));
+    expect(core.filter((item) => item.id.startsWith("bbff-feature:")).map((item) => item.id)).toEqual(["bbff-feature:test-feature"]);
+    settings.find((item) => item.id === "settings:bbff-test-settings")?.action();
+    expect(settingsOpened).toEqual(["/settings/bbff-test-settings"]);
+    expect(opened).toEqual([]);
+  });
+
+  test("a settings-only feature alone adds nothing outside Settings, and enabled() / non-BBFF builds hide it completely", () => {
+    stubBuild(true);
+    restoreRegistry = replaceBbffFeaturesForTests([fakeSettingsOnly()]);
+    expect(bbffSidebarFeatures()).toEqual([]);
+    expect(bbffFeatureRoutePaths()).toEqual([]);
+    expect(enabledBbffFeatures()).toEqual([]);
+    expect(paletteItems().core.some((item) => item.id.startsWith("bbff-feature:"))).toBe(false);
+    expect(bbffFeatureSettingsTabs()).toEqual(["bbff-test-settings"]);
+    restoreRegistry();
+
+    const broken = fakeSettingsOnly({
+      enabled: () => {
+        throw new Error("bug");
+      },
+    });
+    for (const hidden of [fakeSettingsOnly({ enabled: () => false }), broken]) {
+      restoreRegistry = replaceBbffFeaturesForTests([hidden]);
+      expectNoSettingsOnly();
+      restoreRegistry();
+    }
+
+    stubBuild(false);
+    restoreRegistry = replaceBbffFeaturesForTests([fakeSettingsOnly({ enabled: () => true })]);
+    expectNoSettingsOnly();
+  });
+
+  test("the shipped Location section: in the settings lists of a BBFF build, absent from every other list, and absent outside BBFF builds", () => {
+    stubBuild(true);
+    expect(bbffFeatureSettingsTabs()).toContain("bbff-location");
+    expect(navGroups().bbff).toContain("bbff-location");
+    expect(getSettingsTabLabel("bbff-location")).toBe("Location");
+    expect(getSettingsTabIcon("bbff-location")).toBe(MapPin);
+    expect(parseSettingsPath("/settings/bbff-location")).toEqual({ tab: "bbff-location", redirectPath: null });
+    expect(paletteItems().settings.some((item) => item.id === "settings:bbff-location")).toBe(true);
+    expect(findBbffFeatureSettings("bbff-location")?.feature.id).toBe("location");
+    expect(bbffSidebarFeatures().map((feature) => feature.id)).not.toContain("location");
+    expect(enabledBbffFeatures().map((feature) => feature.id)).not.toContain("location");
+    expect(bbffFeatureRoutePaths().some((path) => path.includes("location"))).toBe(false);
+    expect(findBbffFeatureForPath("/location")).toBeNull();
+    expect(paletteItems().core.some((item) => item.id === "bbff-feature:location")).toBe(false);
+
+    stubBuild(false);
+    expect(bbffFeatureSettingsTabs()).toEqual([]);
+    expect(navGroups().bbff).toEqual([]);
+    expect(findBbffFeatureSettings("bbff-location")).toBeNull();
+    expect(parseSettingsPath("/settings/bbff-location")).toEqual({ tab: "general", redirectPath: "general" });
+    expect(paletteItems().settings.some((item) => item.id.startsWith("settings:bbff-"))).toBe(false);
   });
 
   test("the shell components read the registry (no feature passed by prop)", () => {
