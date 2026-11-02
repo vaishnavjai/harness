@@ -226,6 +226,23 @@ describe("bbff data client: requests", () => {
     expect(calls[1].headers.apikey).toBe("fake-anon-key");
   });
 
+  test("download GETs a private storage object with the user token and returns the unread Response; other paths are refused", async () => {
+    const bytes = new Uint8Array([9, 8, 7]);
+    const { data, calls } = client([new Response(bytes, { status: 200 })]);
+    const response = await data.download("/storage/v1/object/authenticated/call-recordings/u1/a%20b.wav");
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].method).toBe("GET");
+    expect(calls[0].url).toBe("https://fake-project.supabase.test/storage/v1/object/authenticated/call-recordings/u1/a%20b.wav");
+    expect(calls[0].headers.Authorization).toBe("Bearer user-token-1");
+    expect(calls[0].headers.apikey).toBe("fake-anon-key");
+
+    for (const path of ["/rest/v1/events", "/storage/v1/object/public/x/y", "storage/v1/object/authenticated/x", ""]) {
+      expect((await rejection(data.download(path))).kind).toBe("bad_request");
+    }
+    expect(calls).toHaveLength(1);
+  });
+
   test("rejects unsafe table and function names before any request", async () => {
     const { data, calls } = client([]);
     expect((await rejection(data.select("../auth"))).kind).toBe("bad_request");

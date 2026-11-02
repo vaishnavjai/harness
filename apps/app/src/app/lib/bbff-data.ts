@@ -96,7 +96,15 @@ export type BbffDataClient = {
   rpc<T = unknown>(name: string, args?: Row, options?: { signal?: AbortSignal }): Promise<T>;
   callFunction<T = unknown>(name: string, body?: unknown, options?: BbffFunctionOptions & { responseType?: "json" }): Promise<T>;
   callFunction(name: string, body: unknown, options: BbffFunctionOptions & { responseType: "response" }): Promise<Response>;
+  /**
+   * GET of a private storage object with the user's own token (same 401 refresh and error kinds as the
+   * other calls). `path` must start with `/storage/v1/object/authenticated/` and be URL-encoded already.
+   * The Response comes back unread.
+   */
+  download(path: string, options?: { signal?: AbortSignal }): Promise<Response>;
 };
+
+const STORAGE_DOWNLOAD_PREFIX = "/storage/v1/object/authenticated/";
 
 export type BbffDataDeps = {
   fetchImpl?: typeof fetch;
@@ -401,6 +409,13 @@ export function createBbffDataClient(deps?: BbffDataDeps): BbffDataClient {
         signal: options?.signal,
       });
       return options?.responseType === "response" ? response : readJson(response);
+    },
+
+    async download(path: string, options?: { signal?: AbortSignal }) {
+      if (typeof path !== "string" || !path.startsWith(STORAGE_DOWNLOAD_PREFIX)) {
+        throw new BbffDataError("bad_request", undefined, "Invalid storage path.");
+      }
+      return send(path, { method: "GET", signal: options?.signal });
     },
   } as BbffDataClient;
 }
