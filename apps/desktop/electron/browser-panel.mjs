@@ -218,6 +218,34 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink, che
     };
   }
 
+  // Pages such as YouTube and Google redirect themselves while loading, and Electron then rejects the
+  // superseded first navigation with ERR_ABORTED although the tab is fine. Closing the tab at that point
+  // takes the whole app down, so wait for the page that takes over and fail only when nothing loaded.
+  async function loadPage(webContents, url, signal = undefined) {
+    const before = webContents.isDestroyed() ? "" : webContents.getURL();
+    try {
+      await webContents.loadURL(url);
+    } catch (error) {
+      signal?.throwIfAborted();
+      if ((error?.code !== "ERR_ABORTED" && error?.errno !== -3) || webContents.isDestroyed()) throw error;
+      await new Promise((resolve) => {
+        if (!webContents.isLoading()) { resolve(undefined); return; }
+        const done = () => {
+          clearTimeout(timer);
+          webContents.removeListener("did-stop-loading", done);
+          signal?.removeEventListener("abort", done);
+          resolve(undefined);
+        };
+        const timer = setTimeout(done, 20_000);
+        webContents.once("did-stop-loading", done);
+        signal?.addEventListener("abort", done, { once: true });
+      });
+      signal?.throwIfAborted();
+      const landed = webContents.isDestroyed() ? "" : webContents.getURL();
+      if (!landed || landed === "about:blank" || landed === before) throw error;
+    }
+  }
+
   async function openBrowserTab(url, ownerSessionId, signal = undefined, beforeLoad = undefined) {
     signal?.throwIfAborted();
     const tab = createBrowserTab("about:blank", { select: true, initializeBlank: false, deferBackground: true, ownerSessionId, automationProtected: true });
@@ -231,7 +259,7 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink, che
       await beforeLoad?.(tab);
       signal?.throwIfAborted();
       if (getBrowserTab(tab.tabId) !== tab || tab.view.webContents.isDestroyed() || registry.ownerOf(tab.tabId) !== ownerSessionId) throw new BrowserTaskError("tab_closed", "The browser tab closed or changed owner before navigation.");
-      await tab.view.webContents.loadURL(url); signal?.throwIfAborted();
+      await loadPage(tab.view.webContents, url, signal); signal?.throwIfAborted();
       tab.deferBackground = false;
       applySurfacing();
       await tab.emulation;
@@ -686,7 +714,7 @@ export function createBrowserPanel({ getWindow, remoteDebugPort, onDeepLink, che
     enabled: () => browserControlEnabled,
     allowed: browserTaskAllowed,
     openTab: openBrowserTab,
-    navigate: (tab, url) => tab.view.webContents.loadURL(url),
+    navigate: (tab, url) => loadPage(tab.view.webContents, url),
     confirm: confirmBrowserAction,
     changed: (tabId, activity) => { const tab = getBrowserTab(tabId); if (tab) { tab.browserTask = activity; sendBrowserState(); } },
     siteTools: (args) => webMcpBroker.listTools(args),

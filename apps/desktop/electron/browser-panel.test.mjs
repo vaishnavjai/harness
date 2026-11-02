@@ -1831,6 +1831,50 @@ test("a first task open stays blank through asynchronous panel mounting and loca
   assert.equal(invoke("harness:browser:state").tabs[0].browserApproval, null, "thread control also permits reading");
 });
 
+test("an open that the page itself redirects away from keeps its tab and reports the page it landed on", async (t) => {
+  const { invoke, panel, views, approve } = createPanel();
+  invoke("harness:browser:show", PANEL_BOUNDS, "A");
+  // Electron rejects the superseded first navigation with ERR_ABORTED. The open still loads while the
+  // redirect target is settling; the later navigation is already settled.
+  let landing = { url: "https://page.example/final", settling: true };
+  t.mock.method(navigation, "load", async (_url, contents) => {
+    contents.url = landing.url;
+    if (landing.settling) {
+      contents.loading = true;
+      setTimeout(() => { contents.loading = false; contents.emit("did-stop-loading"); }, 0);
+    }
+    throw Object.assign(new Error("ERR_ABORTED (-3) loading 'https://page.example/start'"), { code: "ERR_ABORTED", errno: -3 });
+  });
+  const opening = panel.browserTask({ sessionId: "A", operation: "open", args: { url: "https://page.example/start" } });
+  await flush();
+  approve();
+  const result = await opening;
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(result.url, "https://page.example/final");
+  assert.equal(views()[0].webContents.isDestroyed(), false, "the tab must stay open: closing it mid-redirect crashes the app");
+  assert.equal(invoke("harness:browser:state").tabs.length, 1);
+  // The same tolerance applies to a later navigation of that tab.
+  landing = { url: "https://page.example/second", settling: false };
+  const moved = await panel.browserTask({ sessionId: "A", operation: "navigate", args: { tabId: result.tabId, url: "https://page.example/next" } });
+  assert.equal(moved.ok, true, JSON.stringify(moved));
+  assert.equal(moved.url, "https://page.example/second");
+});
+
+test("an aborted open that never landed on a page still fails and releases its tab", async (t) => {
+  const { invoke, panel, views, approve } = createPanel();
+  invoke("harness:browser:show", PANEL_BOUNDS, "A");
+  t.mock.method(navigation, "load", async (_url, contents) => {
+    contents.url = "about:blank";
+    throw Object.assign(new Error("ERR_ABORTED (-3)"), { code: "ERR_ABORTED", errno: -3 });
+  });
+  const opening = panel.browserTask({ sessionId: "A", operation: "open", args: { url: "https://page.example/never" } });
+  await flush();
+  approve();
+  const result = await opening;
+  assert.equal(result.ok, false, JSON.stringify(result));
+  assert.equal(views()[0].webContents.isDestroyed(), true);
+});
+
 test("a late tool-change relay after discovery still asks for consent before running a listed site tool", async () => {
   const { invoke, emit, panel, views, approve } = createPanel();
   invoke("harness:browser:show", PANEL_BOUNDS, "A");
