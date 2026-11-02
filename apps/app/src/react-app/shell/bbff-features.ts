@@ -5,6 +5,8 @@
 //   3. ONE block of English strings in `apps/app/src/i18n/locales/en.ts` (marked region).
 // The sidebar entry, the route, the optional settings section and the command-palette
 // entry then all appear, in BBFF builds only.
+// A feature that lives only in Settings is a `BbffSettingsOnlyFeature` (`sidebar: "none"`, no
+// `path`, no `component`): it gets the settings section and nothing else.
 
 import type { ComponentType, LazyExoticComponent } from "react";
 import type { LucideIcon } from "lucide-react";
@@ -35,14 +37,31 @@ export type BbffFeatureDescriptor = {
   enabled?: () => boolean;
 };
 
+/** A feature that exists only as a settings section: no sidebar entry, no route, no command-palette entry. */
+export type BbffSettingsOnlyFeature = {
+  id: string;
+  titleKey: string;
+  /** Icon of the settings tab. */
+  icon: LucideIcon;
+  sidebar: "none";
+  path?: undefined;
+  component?: undefined;
+  settingsSection: BbffFeatureSettingsSection;
+  enabled?: () => boolean;
+};
+
+/** Everything the registry can hold. */
+export type BbffRegistryEntry = BbffFeatureDescriptor | BbffSettingsOnlyFeature;
+
 // ---- BBFF feature imports: add one line per feature directly above this END marker ----
 import { personasFeature } from "./features/personas";
 import { remindersFeature } from "./features/reminders";
 import { calendarFeature } from "./features/calendar";
 import { callsFeature } from "./features/calls";
+import { phoneFeature } from "./features/phone";
 // ---- BBFF feature imports: END ----
 
-const SHIPPED_FEATURES: readonly BbffFeatureDescriptor[] = [
+const SHIPPED_FEATURES: readonly BbffRegistryEntry[] = [
 
   // ---- BBFF feature list: add `<feature>,` plus a blank line directly above this END marker ----
   personasFeature,
@@ -51,13 +70,15 @@ const SHIPPED_FEATURES: readonly BbffFeatureDescriptor[] = [
   calendarFeature,
   callsFeature,
 
+  phoneFeature,
+
   // ---- BBFF feature list: END ----
 ];
 
-let registry: readonly BbffFeatureDescriptor[] = SHIPPED_FEATURES;
+let registry: readonly BbffRegistryEntry[] = SHIPPED_FEATURES;
 
 /** Test seam: swaps the registry list and returns a function that restores it. */
-export function replaceBbffFeaturesForTests(features: readonly BbffFeatureDescriptor[]): () => void {
+export function replaceBbffFeaturesForTests(features: readonly BbffRegistryEntry[]): () => void {
   const previous = registry;
   registry = features;
   return () => {
@@ -65,12 +86,12 @@ export function replaceBbffFeaturesForTests(features: readonly BbffFeatureDescri
   };
 }
 
-export function listBbffFeatures(): readonly BbffFeatureDescriptor[] {
+export function listBbffFeatures(): readonly BbffRegistryEntry[] {
   return registry;
 }
 
-/** Features visible right now: BBFF build AND the descriptor's own `enabled()`. */
-export function enabledBbffFeatures(): BbffFeatureDescriptor[] {
+/** Every entry visible right now (page or settings-only): BBFF build AND the descriptor's own `enabled()`. */
+function visibleBbffFeatures(): BbffRegistryEntry[] {
   if (!isBbffManagedBuild()) return [];
   return registry.filter((feature) => {
     try {
@@ -79,6 +100,11 @@ export function enabledBbffFeatures(): BbffFeatureDescriptor[] {
       return false;
     }
   });
+}
+
+/** Page features visible right now. Settings-only features are left out: they have no route or palette entry. */
+export function enabledBbffFeatures(): BbffFeatureDescriptor[] {
+  return visibleBbffFeatures().filter((feature): feature is BbffFeatureDescriptor => feature.sidebar !== "none");
 }
 
 export function bbffSidebarFeatures(): BbffFeatureDescriptor[] {
@@ -99,13 +125,13 @@ export function findBbffFeatureForPath(pathname: string): BbffFeatureDescriptor 
 }
 
 export function bbffFeatureSettingsTabs(): BbffFeatureSettingsTab[] {
-  return enabledBbffFeatures().flatMap((feature) => (feature.settingsSection ? [feature.settingsSection.id] : []));
+  return visibleBbffFeatures().flatMap((feature) => (feature.settingsSection ? [feature.settingsSection.id] : []));
 }
 
 export function findBbffFeatureSettings(
   tab: string,
-): { feature: BbffFeatureDescriptor; section: BbffFeatureSettingsSection } | null {
-  for (const feature of enabledBbffFeatures()) {
+): { feature: BbffRegistryEntry; section: BbffFeatureSettingsSection } | null {
+  for (const feature of visibleBbffFeatures()) {
     if (feature.settingsSection?.id === tab) return { feature, section: feature.settingsSection };
   }
   return null;
