@@ -28,7 +28,7 @@
     "test:local-file-path": "node scripts/local-file-path.mjs",
     "test:browser-entry": "node scripts/browser-entry.mjs",
     "test:e2e": "pnpm test:local-file-path && node scripts/e2e.mjs && node scripts/session-switch.mjs && node scripts/fs-engine.mjs && node scripts/browser-entry.mjs",
-    "test:core": "bun test --isolate tests/provider-api-key-vault.test.ts tests/preactivation-egress.test.ts tests/engine-auto-reload.test.tsx tests/session-admission-terminal-invariant.test.ts tests/session-sync-lifecycle.test.ts tests/session-sync-permissions.test.ts tests/session-sync-run-status.test.ts tests/session-sync-stream-generation-restart.test.ts tests/session-sync-token-rotation.test.ts tests/session-sync-tool-parts.test.ts tests/session-transition-controller.test.ts tests/session-management-store.test.ts tests/opencode-stream-timeout.test.ts tests/safe-edit-resend.test.ts tests/attachment-file-part.test.ts tests/attachment-artifacts.test.ts tests/cloud-provider-credentials.test.ts tests/cloud-provider-sync-gateway.test.ts tests/connect-link-parse.test.ts tests/den-session-offline-resilience.test.ts tests/ndjson-stream-parser.test.ts tests/bbff-stream-client.test.ts tests/bbff-chat-store.test.ts tests/supabase-config.test.ts tests/supabase-auth.test.ts tests/bbff-session.test.ts tests/bbff-gateway-sync.test.ts tests/bbff-gateway-token-sync.test.tsx tests/bbff-chat-state.test.ts tests/bbff-auth-state.test.ts tests/bbff-signin-form.test.tsx tests/bbff-route-and-sidebar.test.ts tests/bbff-chat-send.test.tsx tests/bbff-mode.test.ts tests/bbff-data.test.ts tests/bbff-realtime.test.ts tests/bbff-features.test.ts tests/bbff-personas.test.tsx && bun test tests/gateway-model-selection.test.tsx && bun test tests/memory-audit-settings.test.tsx && bun test tests/opencode-engine-controls.test.tsx && bun test tests/workspace-run-mode-menu.test.tsx && bun test tests/bbff-chat-page.test.tsx tests/bbff-chat-composer.test.tsx"
+    "test:core": "bun test --isolate tests/provider-api-key-vault.test.ts tests/preactivation-egress.test.ts tests/engine-auto-reload.test.tsx tests/session-admission-terminal-invariant.test.ts tests/session-sync-lifecycle.test.ts tests/session-sync-permissions.test.ts tests/session-sync-run-status.test.ts tests/session-sync-stream-generation-restart.test.ts tests/session-sync-token-rotation.test.ts tests/session-sync-tool-parts.test.ts tests/session-transition-controller.test.ts tests/session-management-store.test.ts tests/opencode-stream-timeout.test.ts tests/safe-edit-resend.test.ts tests/attachment-file-part.test.ts tests/attachment-artifacts.test.ts tests/cloud-provider-credentials.test.ts tests/cloud-provider-sync-gateway.test.ts tests/connect-link-parse.test.ts tests/den-session-offline-resilience.test.ts tests/ndjson-stream-parser.test.ts tests/bbff-stream-client.test.ts tests/bbff-chat-store.test.ts tests/supabase-config.test.ts tests/supabase-auth.test.ts tests/bbff-session.test.ts tests/bbff-gateway-sync.test.ts tests/bbff-gateway-token-sync.test.tsx tests/bbff-chat-state.test.ts tests/bbff-auth-state.test.ts tests/bbff-signin-form.test.tsx tests/bbff-route-and-sidebar.test.ts tests/bbff-chat-send.test.tsx tests/bbff-mode.test.ts tests/bbff-data.test.ts tests/bbff-realtime.test.ts tests/bbff-features.test.ts tests/bbff-personas.test.tsx tests/calendar-recurrence.test.ts tests/calendar-view.test.ts tests/calendar-ics.test.ts tests/calendar-store.test.ts && bun test tests/gateway-model-selection.test.tsx && bun test tests/memory-audit-settings.test.tsx && bun test tests/opencode-engine-controls.test.tsx && bun test tests/workspace-run-mode-menu.test.tsx && bun test tests/bbff-chat-page.test.tsx tests/bbff-chat-composer.test.tsx"
   },
   "dependencies": {
     "@ai-sdk/react": "^3.0.148",
@@ -40,17 +40,17 @@
     "@codemirror/view": "^6.38.0",
     "@fontsource-variable/geist": "^5.2.8",
     "@fontsource-variable/ibm-plex-sans": "^5.2.8",
-    "@heroicons/react": "^2.2.0",
-    "@lexical/react": "^0.35.0",
-    "@modelcontextprotocol/ext-apps": "^1.7.5",
-    "@modelcontextprotocol/sdk": "^1.29.0",
-    "@opencode-ai/sdk": "^1.18.15",
     "@harness/browser-logins": "workspace:*",
     "@harness/browser-tabs": "workspace:*",
     "@harness/install-config": "workspace:*",
     "@harness/types": "workspace:*",
     "@harness/ui": "workspace:*",
     "@harness/workbook": "workspace:*",
+    "@heroicons/react": "^2.2.0",
+    "@lexical/react": "^0.35.0",
+    "@modelcontextprotocol/ext-apps": "^1.7.5",
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@opencode-ai/sdk": "^1.18.15",
     "@paper-design/shaders-react": "0.0.72",
     "@pierre/diffs": "1.3.5",
     "@pierre/trees": "1.0.0-beta.6",
@@ -68,6 +68,7 @@
     "dompurify": "^3.4.12",
     "emojilib": "^4.0.3",
     "fuzzysort": "^3.1.0",
+    "ical.js": "2.2.1",
     "jsonc-parser": "^3.2.1",
     "katex": "^0.18.1",
     "lexical": "^0.35.0",
@@ -88,8 +89,8 @@
     "sonner": "^2.0.7",
     "tailwind-merge": "^3.6.0",
     "tw-animate-css": "^1.4.0",
-    "zustand": "^5.0.12",
-    "zod": "^4.3.6"
+    "zod": "^4.3.6",
+    "zustand": "^5.0.12"
   },
   "devDependencies": {
     "@happy-dom/global-registrator": "20.12.0",

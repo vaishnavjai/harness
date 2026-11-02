@@ -124,6 +124,49 @@ describe("bbff data client: requests", () => {
     expect(url.searchParams.get("limit")).toBe("50");
   });
 
+  test("select supports additive filters: neq, lt, gt, not.is.null and or expression", async () => {
+    const { data, calls } = client([json([{ id: 2 }])]);
+    const rows = await data.select("calendar_events", {
+      columns: ["id", "title"],
+      filters: {
+        kind: { neq: "ics" },
+        starts_at: { lt: "2026-11-01T00:00:00.000Z", gt: "2026-10-01T00:00:00.000Z" },
+        rrule: { not: { is: null } },
+      },
+      or: "rrule.not.is.null,ends_at.gte.2026-10-01T00:00:00.000Z",
+    });
+    expect(rows).toEqual([{ id: 2 }]);
+    expect(calls).toHaveLength(1);
+    const url = new URL(calls[0].url);
+    expect(url.searchParams.get("kind")).toBe("neq.ics");
+    expect(url.searchParams.getAll("starts_at")).toEqual(["gt.2026-10-01T00:00:00.000Z", "lt.2026-11-01T00:00:00.000Z"]);
+    expect(url.searchParams.get("rrule")).toBe("not.is.null");
+    expect(url.searchParams.get("or")).toBe("(rrule.not.is.null,ends_at.gte.2026-10-01T00:00:00.000Z)");
+  });
+
+  test("maybeSingle and single return the single row or null/throw", async () => {
+    const { data: dataHit } = client([json([{ id: 10, title: "Hit" }])]);
+    const hit = await dataHit.maybeSingle<{ id: number; title: string }>("events", {
+      filters: { id: { eq: 10 } },
+    });
+    expect(hit).toEqual({ id: 10, title: "Hit" });
+
+    const { data: dataMiss, calls: missCalls } = client([json([])]);
+    const miss = await dataMiss.maybeSingle("events", {
+      filters: { id: { eq: 999 } },
+    });
+    expect(miss).toBeNull();
+    expect(new URL(missCalls[0].url).searchParams.get("limit")).toBe("1");
+
+    const { data: dataSingle } = client([json([{ id: 11, title: "Single" }])]);
+    expect(await dataSingle.single("events", { filters: { id: { eq: 11 } } })).toEqual({ id: 11, title: "Single" });
+
+    const { data: dataSingleEmpty } = client([json([])]);
+    const error = await rejection(dataSingleEmpty.single("events", { filters: { id: { eq: 999 } } }));
+    expect(error.kind).toBe("not_found");
+    expect(error.status).toBe(404);
+  });
+
   test("insert returns the created rows", async () => {
     const { data, calls } = client([json([{ id: 7, title: "x" }], 201)]);
     const rows = await data.insert("events", { title: "x" });
