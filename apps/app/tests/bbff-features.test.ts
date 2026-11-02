@@ -152,11 +152,12 @@ function expectNothingRegistered() {
 }
 
 describe("BBFF feature registry", () => {
-  test("ships the BBFFs (personas) and reminders features; an empty registry changes nothing in a BBFF build", () => {
+  test("ships the BBFFs (personas), reminders and calendar features; an empty registry changes nothing in a BBFF build", () => {
     stubBuild(true);
     expect(listBbffFeatures().map((feature) => [feature.id, feature.path, feature.titleKey])).toEqual([
       ["personas", "/personas", "bbff_feature.personas.title"],
       ["reminders", "/reminders", "bbff_feature.reminders.title"],
+      ["calendar", "/calendar", "bbff_feature.calendar.title"],
     ]);
     restoreRegistry = replaceBbffFeaturesForTests([]);
     expectNothingRegistered();
