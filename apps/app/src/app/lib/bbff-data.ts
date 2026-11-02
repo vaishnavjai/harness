@@ -42,10 +42,19 @@ export type BbffScalar = string | number | boolean;
 /** PostgREST filters for one column; several operators on one column are ANDed. */
 export type BbffColumnFilter = {
   eq?: BbffScalar;
+  neq?: BbffScalar;
   in?: BbffScalar[];
   gte?: BbffScalar;
   lte?: BbffScalar;
+  gt?: BbffScalar;
+  lt?: BbffScalar;
   is?: null | boolean;
+  isNot?: null | boolean;
+  not?: {
+    is?: null | boolean;
+    eq?: BbffScalar;
+    in?: BbffScalar[];
+  };
 };
 
 export type BbffFilters = Record<string, BbffColumnFilter>;
@@ -55,6 +64,7 @@ export type BbffOrder = { column: string; ascending?: boolean };
 export type BbffSelectOptions = {
   columns?: string | string[];
   filters?: BbffFilters;
+  or?: string;
   order?: BbffOrder | BbffOrder[];
   limit?: number;
   /** Inclusive row range, e.g. `{ from: 0, to: 49 }` for the first 50 rows. Overrides `limit`. */
@@ -63,7 +73,7 @@ export type BbffSelectOptions = {
 };
 
 export type BbffWriteOptions = { columns?: string | string[]; signal?: AbortSignal };
-export type BbffFilteredWriteOptions = BbffWriteOptions & { filters: BbffFilters };
+export type BbffFilteredWriteOptions = BbffWriteOptions & { filters: BbffFilters; or?: string };
 export type BbffUpsertOptions = BbffWriteOptions & { onConflict?: string | string[] };
 
 export type BbffFunctionOptions = {
@@ -77,6 +87,8 @@ type Row = Record<string, unknown>;
 
 export type BbffDataClient = {
   select<T = Row>(table: string, options?: BbffSelectOptions): Promise<T[]>;
+  maybeSingle<T = Row>(table: string, options?: BbffSelectOptions): Promise<T | null>;
+  single<T = Row>(table: string, options?: BbffSelectOptions): Promise<T>;
   insert<T = Row>(table: string, rows: Row | Row[], options?: BbffWriteOptions): Promise<T[]>;
   update<T = Row>(table: string, values: Row, options: BbffFilteredWriteOptions): Promise<T[]>;
   delete<T = Row>(table: string, options: BbffFilteredWriteOptions): Promise<T[]>;
@@ -154,16 +166,38 @@ function appendFilters(params: URLSearchParams, filters: BbffFilters | undefined
   for (const [column, filter] of Object.entries(filters ?? {})) {
     if (!filter) continue;
     if (filter.eq !== undefined) { params.append(column, `eq.${filter.eq}`); count++; }
+    if (filter.neq !== undefined) { params.append(column, `neq.${filter.neq}`); count++; }
     if (filter.in !== undefined) { params.append(column, `in.(${filter.in.map(quoteListValue).join(",")})`); count++; }
     if (filter.gte !== undefined) { params.append(column, `gte.${filter.gte}`); count++; }
     if (filter.lte !== undefined) { params.append(column, `lte.${filter.lte}`); count++; }
+    if (filter.gt !== undefined) { params.append(column, `gt.${filter.gt}`); count++; }
+    if (filter.lt !== undefined) { params.append(column, `lt.${filter.lt}`); count++; }
     if (filter.is !== undefined) { params.append(column, `is.${filter.is}`); count++; }
+    if (filter.isNot !== undefined) { params.append(column, `not.is.${filter.isNot}`); count++; }
+    if (filter.not?.is !== undefined) { params.append(column, `not.is.${filter.not.is}`); count++; }
+    if (filter.not?.eq !== undefined) { params.append(column, `not.eq.${filter.not.eq}`); count++; }
+    if (filter.not?.in !== undefined) { params.append(column, `not.in.(${filter.not.in.map(quoteListValue).join(",")})`); count++; }
   }
   return count;
 }
 
-function requireFilters(params: URLSearchParams, filters: BbffFilters | undefined, action: string) {
-  if (appendFilters(params, filters) === 0) {
+function appendOr(params: URLSearchParams, orExpr: string | undefined): number {
+  if (!orExpr) return 0;
+  const trimmed = orExpr.trim();
+  if (!trimmed) return 0;
+  const wrapped = trimmed.startsWith("(") && trimmed.endsWith(")") ? trimmed : `(${trimmed})`;
+  params.append("or", wrapped);
+  return 1;
+}
+
+function requireFilters(
+  params: URLSearchParams,
+  options: { filters?: BbffFilters; or?: string } | undefined,
+  action: string,
+) {
+  let count = appendFilters(params, options?.filters);
+  if (options?.or) count += appendOr(params, options.or);
+  if (count === 0) {
     throw new BbffDataError("bad_request", undefined, `Refusing to ${action} without a filter.`);
   }
 }
@@ -263,6 +297,7 @@ export function createBbffDataClient(deps?: BbffDataDeps): BbffDataClient {
       const params = new URLSearchParams();
       params.set("select", list(options?.columns) ?? "*");
       appendFilters(params, options?.filters);
+      if (options?.or) appendOr(params, options.or);
       const order = options?.order ? ([] as BbffOrder[]).concat(options.order) : [];
       if (order.length > 0) {
         params.set("order", order.map((o) => `${o.column}.${o.ascending === false ? "desc" : "asc"}`).join(","));
@@ -276,6 +311,37 @@ export function createBbffDataClient(deps?: BbffDataDeps): BbffDataClient {
       return rows<T>(tablePath(table, params), { method: "GET", signal: options?.signal });
     },
 
+    async maybeSingle<T>(table: string, options?: BbffSelectOptions) {
+      const params = new URLSearchParams();
+      params.set("select", list(options?.columns) ?? "*");
+      appendFilters(params, options?.filters);
+      if (options?.or) appendOr(params, options.or);
+      const order = options?.order ? ([] as BbffOrder[]).concat(options.order) : [];
+      if (order.length > 0) {
+        params.set("order", order.map((o) => `${o.column}.${o.ascending === false ? "desc" : "asc"}`).join(","));
+      }
+      params.set("limit", "1");
+      const listRows = await rows<T>(tablePath(table, params), { method: "GET", signal: options?.signal });
+      return listRows[0] ?? null;
+    },
+
+    async single<T>(table: string, options?: BbffSelectOptions) {
+      const params = new URLSearchParams();
+      params.set("select", list(options?.columns) ?? "*");
+      appendFilters(params, options?.filters);
+      if (options?.or) appendOr(params, options.or);
+      const order = options?.order ? ([] as BbffOrder[]).concat(options.order) : [];
+      if (order.length > 0) {
+        params.set("order", order.map((o) => `${o.column}.${o.ascending === false ? "desc" : "asc"}`).join(","));
+      }
+      params.set("limit", "1");
+      const listRows = await rows<T>(tablePath(table, params), { method: "GET", signal: options?.signal });
+      if (listRows.length === 0) {
+        throw new BbffDataError("not_found", 404, "No row found.");
+      }
+      return listRows[0];
+    },
+
     async insert<T>(table: string, values: Row | Row[], options?: BbffWriteOptions) {
       return rows<T>(tablePath(table, returning(options)), {
         method: "POST",
@@ -287,7 +353,7 @@ export function createBbffDataClient(deps?: BbffDataDeps): BbffDataClient {
 
     async update<T>(table: string, values: Row, options: BbffFilteredWriteOptions) {
       const params = returning(options);
-      requireFilters(params, options?.filters, "update");
+      requireFilters(params, options, "update");
       return rows<T>(tablePath(table, params), {
         method: "PATCH",
         body: JSON.stringify(values),
@@ -298,7 +364,7 @@ export function createBbffDataClient(deps?: BbffDataDeps): BbffDataClient {
 
     async delete<T>(table: string, options: BbffFilteredWriteOptions) {
       const params = returning(options);
-      requireFilters(params, options?.filters, "delete");
+      requireFilters(params, options, "delete");
       return rows<T>(tablePath(table, params), {
         method: "DELETE",
         prefer: "return=representation",
