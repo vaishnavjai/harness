@@ -48,6 +48,7 @@ import { HarnessContextPublisher } from "./harness-context-publisher";
 import { SessionRoute } from "./session-route";
 import { bbffFeatureRoutePaths } from "./bbff-features";
 import { BbffGatewayTokenSync } from "./use-bbff-gateway-token-sync";
+import { BbffReminderListener } from "../domains/reminders/bbff-reminder-listener";
 import { DesktopUpdaterProvider } from "../domains/settings/state/desktop-updater-provider";
 import { SettingsRoute } from "./settings-route";
 import { ShellConfigProvider } from "./shell-config";
@@ -347,6 +348,7 @@ export function AppRoot() {
           <DenAuthControlActions />
           <BrandThemeControlActions />
           <BbffGatewayTokenSync />
+          <BbffReminderListener />
           <EnterpriseActivationGate>
             <DenSigninGate>
               <HarnessWebAccessGate>
