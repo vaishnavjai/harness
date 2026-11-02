@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MessageSquare, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -7,10 +7,13 @@ import {
   MessageAvatar,
   MessageContent,
 } from "@/components/ui/message";
+import { artifactEntries } from "@/app/lib/bbff-artifacts";
 import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
+import { t } from "@/i18n";
 import { useBbffPersonas } from "../bbff-personas/use-bbff-personas";
 import { BbffVoiceOverlay } from "../bbff-voice/bbff-voice-overlay";
 import { useBbffVoice } from "../bbff-voice/use-bbff-voice";
+import { BbffArtifactPanel } from "./bbff-artifact-panel";
 import { BbffChatComposer } from "./bbff-chat-composer";
 import { useBbffChat, type UseBbffChatOptions } from "./use-bbff-chat";
 
@@ -69,6 +72,24 @@ export function BbffChatPage({
     tokenProvider: chatOptions?.tokenProvider,
   });
 
+  // Artifacts: code, tables and long answers of finished assistant messages. The panel never opens by
+  // itself (on a desktop window it would cover the chat) and starts closed again in every chat.
+  const showArtifacts = isBbffManagedBuild();
+  const artifacts = useMemo(
+    // ponytail: rescans every finished message per streamed token; cache per message if histories get huge
+    () => (showArtifacts ? artifactEntries(messages, streaming) : []),
+    [messages, showArtifacts, streaming],
+  );
+  const artifactIds = useMemo(() => new Set(artifacts.map((entry) => entry.id)), [artifacts]);
+  const [panelChatId, setPanelChatId] = useState(currentChatId);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [panelActiveId, setPanelActiveId] = useState<string | null>(null);
+  if (panelChatId !== currentChatId) {
+    setPanelChatId(currentChatId);
+    setPanelOpen(false);
+    setPanelActiveId(null);
+  }
+
   const scrollRef = useRef<HTMLDivElement>(null);
   const isAtBottomRef = useRef(true);
 
@@ -114,8 +135,8 @@ export function BbffChatPage({
 
   const lastUserMessage = [...messages].reverse().find((m) => m.role === "user");
 
-  return (
-    <div className="relative flex h-full w-full flex-col bg-background text-foreground" data-testid="bbff-chat-page">
+  const chatColumn = (
+    <div className="relative flex h-full min-w-0 flex-1 flex-col bg-background text-foreground">
       {/* Header bar */}
       <header className="flex h-14 shrink-0 items-center justify-between border-b border-border/50 px-4">
         <div className="flex items-center gap-2">
@@ -124,6 +145,20 @@ export function BbffChatPage({
         </div>
 
         <div className="flex items-center gap-2">
+          {artifacts.length > 0 && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-pressed={panelOpen}
+              onClick={() => setPanelOpen((open) => !open)}
+              className="rounded-xl text-xs"
+              data-testid="bbff-artifacts-toggle"
+            >
+              {t("bbff_feature.artifacts.toggle", { n: artifacts.length })}
+            </Button>
+          )}
+
           {showPersonas && (
             <select
               value={personaId ?? ""}
@@ -236,7 +271,7 @@ export function BbffChatPage({
 
               if (isAssistant) {
                 return (
-                  <Message key={msg.id} className="justify-start gap-3">
+                  <Message key={msg.id} className="flex-wrap justify-start gap-x-3 gap-y-1">
                     <MessageAvatar
                       src=""
                       alt="Assistant"
@@ -250,6 +285,22 @@ export function BbffChatPage({
                     >
                       {msg.content}
                     </MessageContent>
+                    {artifactIds.has(msg.id) && (
+                      <div className="w-full pl-11">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          onClick={() => {
+                            setPanelActiveId(msg.id);
+                            setPanelOpen(true);
+                          }}
+                          data-testid="bbff-artifact-open"
+                        >
+                          {t("bbff_feature.artifacts.open")}
+                        </Button>
+                      </div>
+                    )}
                   </Message>
                 );
               }
@@ -312,6 +363,20 @@ export function BbffChatPage({
           avatarText={selectedPersona?.emoji ?? null}
           onExit={voice.exitVoice}
           onRetry={voice.canRetry ? () => void voice.enterVoice() : undefined}
+        />
+      )}
+    </div>
+  );
+
+  return (
+    <div className="flex h-full w-full" data-testid="bbff-chat-page">
+      {chatColumn}
+      {panelOpen && artifacts.length > 0 && (
+        <BbffArtifactPanel
+          entries={artifacts}
+          activeId={panelActiveId}
+          onSelect={setPanelActiveId}
+          onClose={() => setPanelOpen(false)}
         />
       )}
     </div>

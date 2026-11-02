@@ -2533,6 +2533,16 @@ export default {
   "bbff_feature.location.error_bad_request": "That request was not accepted.",
   "bbff_feature.location.error_not_configured": "BBFF cloud is not set up in this build.",
 
+  "bbff_feature.artifacts.title": "Artifacts",
+  "bbff_feature.artifacts.toggle": "Artifacts ({n})",
+  "bbff_feature.artifacts.open": "Open in panel",
+  "bbff_feature.artifacts.close": "Close",
+  "bbff_feature.artifacts.copy": "Copy",
+  "bbff_feature.artifacts.copied": "Copied",
+  "bbff_feature.artifacts.title_code": "Code",
+  "bbff_feature.artifacts.title_table": "Table",
+  "bbff_feature.artifacts.title_longform": "Long answer",
+
   // ---- BBFF feature strings: END ----
 } as const;
 
