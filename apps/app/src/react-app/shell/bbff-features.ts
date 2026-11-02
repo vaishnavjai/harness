@@ -37,12 +37,14 @@ export type BbffFeatureDescriptor = {
 
 // ---- BBFF feature imports: add one line per feature directly above this END marker ----
 import { personasFeature } from "./features/personas";
+import { remindersFeature } from "./features/reminders";
 // ---- BBFF feature imports: END ----
 
 const SHIPPED_FEATURES: readonly BbffFeatureDescriptor[] = [
 
   // ---- BBFF feature list: add `<feature>,` plus a blank line directly above this END marker ----
   personasFeature,
+  remindersFeature,
 
   // ---- BBFF feature list: END ----
 ];
