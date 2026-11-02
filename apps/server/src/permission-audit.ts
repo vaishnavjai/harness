@@ -8,6 +8,7 @@ import { buildEngineAuthProbeHeader } from "./engine-registry.js";
 import { loopbackFetch } from "./server-fetch.js";
 import type { ServerConfig } from "./types.js";
 import { recordGlobalAudit } from "./audit.js";
+import { autoModeStore, classifyAutoModeRequest, type AutoModeStore } from "./auto-mode.js";
 import { openRuntimeSqliteDatabase, runtimeDbPath } from "./runtime-db.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -43,6 +44,11 @@ export interface PermissionAuditRecorderOptions {
   fetchImpl?: typeof loopbackFetch;
   maxSessions?: number;
   maxIdsPerSession?: number;
+  /** Auto mode sessions; defaults to the process-wide store the routes write. */
+  autoMode?: AutoModeStore;
+  /** Engine directories to list waiting requests from after each (re)connect (the engine does not replay events). */
+  directories?: () => string[];
+  autoModeRetryMs?: number;
 }
 
 export interface PermissionAuditRecorder {
@@ -52,17 +58,21 @@ export interface PermissionAuditRecorder {
 
 const DEFAULT_MAX_SESSIONS = 500;
 const DEFAULT_MAX_IDS_PER_SESSION = 50;
+const MAX_AUTO_HANDLED = 1_000;
 
 /**
  * Follow the engine's global event stream and record permission lifecycle
  * events (asked, replied, abandoned) into the global audit log.
- * Never answers on the user's behalf.
+ * Answers on the user's behalf only for a chat in auto mode, only "once", and
+ * only for requests `classifyAutoModeRequest` approves.
  */
 export function startPermissionAuditRecorder(options: PermissionAuditRecorderOptions): PermissionAuditRecorder {
   const fetchImpl = options.fetchImpl ?? loopbackFetch;
   const reconnectMs = options.reconnectMs ?? 1_000;
   const maxSessions = options.maxSessions ?? DEFAULT_MAX_SESSIONS;
   const maxIdsPerSession = options.maxIdsPerSession ?? DEFAULT_MAX_IDS_PER_SESSION;
+  const autoMode = options.autoMode ?? autoModeStore;
+  const autoModeRetryMs = options.autoModeRetryMs ?? 1_000;
 
   // Drop legacy table on start if present in the runtime database
   const readyPromise = openRuntimeSqliteDatabase(runtimeDbPath(options.config))
@@ -135,7 +145,89 @@ export function startPermissionAuditRecorder(options: PermissionAuditRecorderOpt
     return { workspaceId: entry.workspaceId, requestIds: ids };
   };
 
-  const onAsked = async (directory: string, properties: Record<string, unknown>) => {
+  // requestId -> answered by auto mode; each request is classified once.
+  const autoHandled = new Map<string, boolean>();
+
+  const replyOnce = async (connection: EnginePoolConnection, directory: string, requestId: string): Promise<boolean> => {
+    const url = new URL(`/permission/${encodeURIComponent(requestId)}/reply`, connection.baseUrl);
+    url.searchParams.set("directory", directory);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (attempt > 0) await sleep(autoModeRetryMs);
+      try {
+        const response = await fetchImpl(url.toString(), {
+          method: "POST",
+          headers: {
+            Authorization: buildEngineAuthProbeHeader(connection.username, connection.password),
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ reply: "once" }),
+          signal: AbortSignal.timeout(5_000),
+        });
+        if (response.ok) return true;
+      } catch {
+        // one retry, then the user answers
+      }
+    }
+    options.logger?.log("warn", "Auto mode could not answer a permission request; the user will be asked instead.");
+    return false;
+  };
+
+  const autoAnswer = async (
+    connection: EnginePoolConnection,
+    directory: string,
+    request: Record<string, unknown>,
+    workspaceId: string | null,
+  ) => {
+    const requestId = typeof request.id === "string" ? request.id : "";
+    const sessionId = typeof request.sessionID === "string" ? request.sessionID : typeof request.sessionId === "string" ? request.sessionId : "";
+    const permission = typeof request.permission === "string" ? request.permission : "";
+    if (!requestId || !sessionId || !permission || autoHandled.has(requestId) || !autoMode.get(sessionId)) return;
+    if (autoHandled.size >= MAX_AUTO_HANDLED) autoHandled.delete(autoHandled.keys().next().value!);
+    autoHandled.set(requestId, false);
+
+    const patterns = stringList(request.patterns);
+    const command = isRecord(request.metadata) && typeof request.metadata.command === "string" ? request.metadata.command : undefined;
+    const verdict = classifyAutoModeRequest(permission, patterns, command);
+    const detail = { sessionId, permission, pattern: (patterns[0] ?? "").slice(0, 200), workspaceId };
+    if (!verdict.approve) {
+      recordGlobalAudit({ kind: "permission.auto_skipped", actor: "harness", subject: requestId, detail: { ...detail, reason: verdict.reason } });
+      return;
+    }
+    if (!(await replyOnce(connection, directory, requestId))) return;
+    autoHandled.set(requestId, true);
+    recordGlobalAudit({ kind: "permission.auto_approved", actor: "harness", subject: requestId, detail });
+  };
+
+  /** The engine does not replay events: list what already waits and answer it for chats in auto mode. */
+  const catchUp = async (connection: EnginePoolConnection) => {
+    for (const directory of options.directories?.() ?? []) {
+      let pending: unknown;
+      try {
+        const url = new URL("/permission", connection.baseUrl);
+        url.searchParams.set("directory", directory);
+        const response = await fetchImpl(url.toString(), {
+          headers: { Authorization: buildEngineAuthProbeHeader(connection.username, connection.password) },
+          signal: AbortSignal.timeout(5_000),
+        });
+        if (!response.ok) continue;
+        pending = await response.json();
+      } catch {
+        continue;
+      }
+      if (!Array.isArray(pending)) continue;
+      const workspaceId = await options.workspaceIdForDirectory(directory);
+      for (const request of pending) {
+        if (isRecord(request)) await autoAnswer(connection, directory, request, workspaceId);
+      }
+    }
+  };
+
+  const unsubscribeAutoMode = autoMode.onEnabled(() => {
+    const connection = options.primary();
+    if (connection) void catchUp(connection).catch(() => undefined);
+  });
+
+  const onAsked = async (directory: string, properties: Record<string, unknown>, connection: EnginePoolConnection) => {
     const requestId = typeof properties.id === "string" ? properties.id : "";
     const sessionId =
       typeof properties.sessionID === "string"
@@ -163,6 +255,7 @@ export function startPermissionAuditRecorder(options: PermissionAuditRecorderOpt
     });
 
     addUnanswered(sessionId, requestId, workspaceId);
+    void autoAnswer(connection, directory, properties, workspaceId).catch(() => undefined);
   };
 
   const onReplied = async (directory: string, properties: Record<string, unknown>) => {
@@ -193,7 +286,7 @@ export function startPermissionAuditRecorder(options: PermissionAuditRecorderOpt
 
     recordGlobalAudit({
       kind: "permission.replied",
-      actor: "user",
+      actor: autoHandled.get(requestId) ? "harness" : "user",
       subject: requestId,
       detail: {
         sessionId,
@@ -229,7 +322,7 @@ export function startPermissionAuditRecorder(options: PermissionAuditRecorderOpt
     }
   };
 
-  const handleFrame = async (frame: string) => {
+  const handleFrame = async (frame: string, connection: EnginePoolConnection) => {
     if (
       !frame.includes("permission.asked") &&
       !frame.includes("permission.replied") &&
@@ -243,7 +336,7 @@ export function startPermissionAuditRecorder(options: PermissionAuditRecorderOpt
     const properties = isRecord(event.properties) ? event.properties : {};
 
     if (event.type === "permission.asked") {
-      await onAsked(payload.directory, properties);
+      await onAsked(payload.directory, properties, connection);
     } else if (event.type === "permission.replied") {
       await onReplied(payload.directory, properties);
     } else if (event.type === "session.idle" || event.type === "session.error") {
@@ -251,7 +344,7 @@ export function startPermissionAuditRecorder(options: PermissionAuditRecorderOpt
     }
   };
 
-  const consume = async (body: ReadableStream<Uint8Array>, signal: AbortSignal) => {
+  const consume = async (body: ReadableStream<Uint8Array>, signal: AbortSignal, connection: EnginePoolConnection) => {
     const reader = body.getReader();
     const frames = new BoundedSseFrameBuffer();
     try {
@@ -259,7 +352,7 @@ export function startPermissionAuditRecorder(options: PermissionAuditRecorderOpt
         const chunk = await reader.read();
         if (chunk.done) return;
         const parsed = frames.push(chunk.value);
-        for (const frame of parsed.frames) await handleFrame(frame);
+        for (const frame of parsed.frames) await handleFrame(frame, connection);
         if (parsed.overflow) return;
       }
     } finally {
@@ -291,7 +384,10 @@ export function startPermissionAuditRecorder(options: PermissionAuditRecorderOpt
           headers: { Authorization: buildEngineAuthProbeHeader(connection.username, connection.password) },
           signal: controller.signal,
         });
-        if (response.ok && response.body) await consume(response.body, controller.signal);
+        if (response.ok && response.body) {
+          void catchUp(connection).catch(() => undefined);
+          await consume(response.body, controller.signal, connection);
+        }
       } catch {
         // Stream drops reconnect below
       } finally {
@@ -309,6 +405,7 @@ export function startPermissionAuditRecorder(options: PermissionAuditRecorderOpt
   return {
     stop: () => {
       stopped = true;
+      unsubscribeAutoMode();
       active?.abort();
     },
     ready: readyPromise,

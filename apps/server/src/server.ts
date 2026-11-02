@@ -70,6 +70,7 @@ import {
   setProviderKey,
 } from "./provider-key-vault.js";
 import { gatewaySession, isValidGatewayAccessToken } from "./gateway-session.js";
+import { autoModeStore, isValidAutoModeSessionId } from "./auto-mode.js";
 import { ReloadEventStore } from "./events.js";
 import { computeReloadFingerprint } from "./reload-fingerprint.js";
 import { startReloadWatchers } from "./reload-watcher.js";
@@ -2987,6 +2988,40 @@ function createRoutes(
     return new Response(null, { status: 204 });
   });
 
+  // Auto mode for one chat: in memory only, see auto-mode.ts. Viewers may read it, not change it.
+  const autoModeSessionId = (ctx: RequestContext) => {
+    const sessionId = ctx.params.sessionId;
+    if (!isValidAutoModeSessionId(sessionId)) throw new ApiError(400, "invalid_session_id", "Invalid session id");
+    return sessionId;
+  };
+  const autoModeResponse = (sessionId: string) => {
+    const state = autoModeStore.get(sessionId);
+    return jsonResponse({ enabled: state !== null, expiresAt: state?.expiresAt ?? null });
+  };
+  const autoModeOff = (sessionId: string) => {
+    if (autoModeStore.disable(sessionId)) recordGlobalAudit({ kind: "auto_mode.off", actor: "user", detail: { sessionId } });
+    return autoModeResponse(sessionId);
+  };
+
+  addRoute(routes, "GET", "/session-auto-mode/:sessionId", "client", async (ctx) => autoModeResponse(autoModeSessionId(ctx)));
+
+  addRoute(routes, "PUT", "/session-auto-mode/:sessionId", "client", async (ctx) => {
+    requireClientScope(ctx, "collaborator");
+    const sessionId = autoModeSessionId(ctx);
+    const body = await readJsonBody(ctx.request);
+    if (!isRecord(body) || typeof body.enabled !== "boolean") throw new ApiError(400, "invalid_payload", "enabled must be true or false");
+    if (!body.enabled) return autoModeOff(sessionId);
+    ensureWritable(config);
+    const { expiresAt } = autoModeStore.enable(sessionId);
+    recordGlobalAudit({ kind: "auto_mode.on", actor: "user", detail: { sessionId, expiresAt } });
+    return autoModeResponse(sessionId);
+  });
+
+  addRoute(routes, "DELETE", "/session-auto-mode/:sessionId", "client", async (ctx) => {
+    requireClientScope(ctx, "collaborator");
+    return autoModeOff(autoModeSessionId(ctx));
+  });
+
   addRoute(routes, "GET", "/runtime-config/providers", "host-token", async () => {
     const runtime = await readGlobalRuntimeOpencodeConfig(config);
     return jsonResponse({ provider: runtimeProviderMap(runtime) });
@@ -5537,6 +5572,7 @@ export function createEnginePoolForConfig(input: {
       }
       return null;
     },
+    directories: () => config.workspaces.flatMap((workspace) => (workspace.workspaceType === "remote" ? [] : resolveOpencodeDirectory(workspace) ?? [])),
     logger,
   });
   return pool;
