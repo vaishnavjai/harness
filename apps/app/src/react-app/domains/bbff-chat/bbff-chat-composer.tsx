@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUp, Square } from "lucide-react";
+import { ArrowUp, Mic, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 export type BbffChatComposerProps = {
@@ -9,6 +10,8 @@ export type BbffChatComposerProps = {
   onStop?: () => void;
   streaming?: boolean;
   disabled?: boolean;
+  /** Starts a voice session. The microphone button shows only when this is given. */
+  onVoice?: () => void;
   placeholder?: string;
   className?: string;
 };
@@ -20,6 +23,7 @@ export function BbffChatComposer({
   onStop,
   streaming = false,
   disabled = false,
+  onVoice,
   placeholder = "Send a message...",
   className,
 }: BbffChatComposerProps) {
@@ -71,6 +75,21 @@ export function BbffChatComposer({
           rows={1}
           className="flex-1 max-h-60 resize-none bg-transparent px-2 py-1 text-sm outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
         />
+        {onVoice && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            onClick={onVoice}
+            disabled={disabled || streaming}
+            className="shrink-0 rounded-xl"
+            title={t("bbff_voice.start")}
+            aria-label={t("bbff_voice.start")}
+            data-testid="bbff-voice-mic"
+          >
+            <Mic className="h-4 w-4" />
+          </Button>
+        )}
         {streaming ? (
           <Button
             type="button"

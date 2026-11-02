@@ -9,6 +9,8 @@ import {
 } from "@/components/ui/message";
 import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
 import { useBbffPersonas } from "../bbff-personas/use-bbff-personas";
+import { BbffVoiceOverlay } from "../bbff-voice/bbff-voice-overlay";
+import { useBbffVoice } from "../bbff-voice/use-bbff-voice";
 import { BbffChatComposer } from "./bbff-chat-composer";
 import { useBbffChat, type UseBbffChatOptions } from "./use-bbff-chat";
 
@@ -36,6 +38,7 @@ export function BbffChatPage({
     selectPersona,
     sendMessage,
     stopStreaming,
+    subscribeAssistantText,
     retryLast,
     selectChat,
     newChat,
@@ -56,6 +59,15 @@ export function BbffChatPage({
   const showPersonas = isBbffManagedBuild();
   const selectedPersona = personas.personas.find((p) => p.id === personaId) ?? null;
   const greeting = showPersonas ? selectedPersona?.greeting.trim() ?? "" : "";
+
+  // Voice is a BBFF feature; a persona with voice turned off hides it (no persona, or one still loading, keeps it).
+  const voiceAllowed = showPersonas && selectedPersona?.voice_enabled !== false;
+  const voice = useBbffVoice({
+    chat: { sendMessage, stopStreaming, subscribeAssistantText, streaming, authStatus },
+    chatErrorText: error?.text ?? null,
+    speakEnabled: voiceAllowed,
+    tokenProvider: chatOptions?.tokenProvider,
+  });
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const isAtBottomRef = useRef(true);
@@ -103,7 +115,7 @@ export function BbffChatPage({
   const lastUserMessage = [...messages].reverse().find((m) => m.role === "user");
 
   return (
-    <div className="flex h-full w-full flex-col bg-background text-foreground" data-testid="bbff-chat-page">
+    <div className="relative flex h-full w-full flex-col bg-background text-foreground" data-testid="bbff-chat-page">
       {/* Header bar */}
       <header className="flex h-14 shrink-0 items-center justify-between border-b border-border/50 px-4">
         <div className="flex items-center gap-2">
@@ -285,9 +297,23 @@ export function BbffChatPage({
             onStop={stopStreaming}
             streaming={streaming}
             disabled={authStatus !== "signed_in"}
+            onVoice={voiceAllowed ? () => void voice.enterVoice() : undefined}
           />
         </div>
       </div>
+
+      {voiceAllowed && voice.active && (
+        <BbffVoiceOverlay
+          mode={voice.mode}
+          userSpeaking={voice.userSpeaking}
+          interimText={voice.interimText}
+          analyser={voice.analyser}
+          notice={voice.notice}
+          avatarText={selectedPersona?.emoji ?? null}
+          onExit={voice.exitVoice}
+          onRetry={voice.canRetry ? () => void voice.enterVoice() : undefined}
+        />
+      )}
     </div>
   );
 }
