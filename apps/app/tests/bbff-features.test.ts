@@ -156,6 +156,7 @@ describe("BBFF feature registry", () => {
     stubBuild(true);
     expect(listBbffFeatures().map((feature) => [feature.id, feature.path, feature.titleKey])).toEqual([
       ["personas", "/personas", "bbff_feature.personas.title"],
+      ["calendar", "/calendar", "bbff_feature.calendar.title"],
     ]);
     restoreRegistry = replaceBbffFeaturesForTests([]);
     expectNothingRegistered();
