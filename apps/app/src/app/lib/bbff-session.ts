@@ -42,6 +42,11 @@ export function describeBbffError(kind: BbffStreamErrorKind): BbffUiError {
         text: "Could not reach the service. Check your connection and try again.",
         needsSignIn: false,
       };
+    case "persona_not_found":
+      return {
+        text: "That BBFF no longer exists, so this chat now uses no persona. Try again to resend your message.",
+        needsSignIn: false,
+      };
     default:
       return {
         text: "The assistant had a problem. Please try again.",

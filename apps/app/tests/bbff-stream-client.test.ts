@@ -478,4 +478,50 @@ describe("bbff stream client", () => {
     expect(reportedKind).toBe("network");
     expect(fetchCalled).toBe(false);
   });
+
+  test("bbffId is added to the body only when given, and nothing else about the persona is sent", async () => {
+    const bodies: unknown[] = [];
+    const fetchImpl: typeof fetch = async (_input, init) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return new Response('{"type":"end"}\n', { status: 200 });
+    };
+    const base = {
+      endpoint: "https://api.example.com/chat",
+      getToken: async () => "tok",
+      message: "m",
+      sessionId: "s",
+      fetchImpl,
+      onItem: () => {},
+      onDone: () => {},
+      onError: () => {},
+    };
+    await streamBbffChat({ ...base, bbffId: "0b6f3c1e-2d4a-4e5f-8a9b-1c2d3e4f5a6b" });
+    await streamBbffChat({ ...base, bbffId: undefined });
+    await streamBbffChat({ ...base, bbffId: "" });
+    expect(bodies).toEqual([
+      { message: "m", sessionId: "s", bbffId: "0b6f3c1e-2d4a-4e5f-8a9b-1c2d3e4f5a6b" },
+      { message: "m", sessionId: "s" },
+      { message: "m", sessionId: "s" },
+    ]);
+  });
+
+  test("a 404 saying persona_not_found is its own kind; any other 404 stays a server error", async () => {
+    const kinds: BbffStreamErrorKind[] = [];
+    for (const body of ['{"error":"persona_not_found"}', '{"error":"something_else"}', "not json"]) {
+      await streamBbffChat({
+        endpoint: "https://api.example.com/chat",
+        getToken: async () => "tok",
+        message: "m",
+        sessionId: "s",
+        bbffId: "0b6f3c1e-2d4a-4e5f-8a9b-1c2d3e4f5a6b",
+        fetchImpl: async () => new Response(body, { status: 404 }),
+        onItem: () => {},
+        onDone: () => {},
+        onError: (kind) => {
+          kinds.push(kind);
+        },
+      });
+    }
+    expect(kinds).toEqual(["persona_not_found", "server", "server"]);
+  });
 });

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   type BbffChat,
+  chatPersonaId,
   createBbffChatStore,
 } from "../src/app/lib/bbff-chat-store";
 
@@ -249,5 +250,83 @@ describe("bbff chat store", () => {
 
     expect(result).toBeNull();
     expect(memory.store.size).toBe(0);
+  });
+});
+
+describe("bbff chat store: personas", () => {
+  const PERSONA = "0b6f3c1e-2d4a-4e5f-8a9b-1c2d3e4f5a6b";
+  const OTHER = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
+
+  // Exactly what the store wrote before personas existed.
+  const OLD_INDEX = '[{"id":"old-1","title":"Old chat","createdAt":1000,"updatedAt":2000}]';
+  const OLD_CHAT =
+    '{"id":"old-1","title":"Old chat","createdAt":1000,"updatedAt":2000,"messages":[' +
+    '{"id":"m1","role":"user","content":"hi","createdAt":1500},' +
+    '{"id":"m2","role":"assistant","content":"hello","createdAt":2000}]}';
+
+  test("an old-format stored chat loads unchanged and has no persona", () => {
+    const memory = createMemoryStorage();
+    memory.setItem("bbff.chat_index", OLD_INDEX);
+    memory.setItem("bbff.chat.old-1", OLD_CHAT);
+    const store = createBbffChatStore({ storage: memory, now: () => 3000, newId: () => "m3" });
+
+    const chat = store.getChat("old-1");
+    expect(chat).toEqual(JSON.parse(OLD_CHAT));
+    expect(chatPersonaId(chat)).toBeNull();
+    expect(store.listChats()).toEqual(JSON.parse(OLD_INDEX));
+    expect(store.getLastPersona()).toBeNull();
+
+    // Appending keeps the old shape: no persona field is invented.
+    store.appendMessage("old-1", { role: "user", content: "again" });
+    const after = JSON.parse(memory.getItem("bbff.chat.old-1")!);
+    expect(Object.keys(after).sort()).toEqual(["createdAt", "id", "messages", "title", "updatedAt"]);
+    expect(after.messages).toHaveLength(3);
+  });
+
+  test("the persona is remembered per chat, survives appends, and can be cleared", () => {
+    const memory = createMemoryStorage();
+    let id = 0;
+    const store = createBbffChatStore({ storage: memory, now: () => 5000, newId: () => `id-${++id}` });
+
+    const withPersona = store.createChat({ bbffId: PERSONA });
+    const without = store.createChat();
+    expect(withPersona.bbffId).toBe(PERSONA);
+    expect("bbffId" in without).toBe(false);
+
+    store.appendMessage(withPersona.id, { role: "user", content: "hi" });
+    expect(chatPersonaId(store.getChat(withPersona.id))).toBe(PERSONA);
+    expect(chatPersonaId(store.getChat(without.id))).toBeNull();
+
+    const index = memory.getItem("bbff.chat_index");
+    store.setChatPersona(without.id, OTHER);
+    expect(chatPersonaId(store.getChat(without.id))).toBe(OTHER);
+    expect(memory.getItem("bbff.chat_index")).toBe(index); // not chat activity
+
+    store.setChatPersona(withPersona.id, null);
+    expect("bbffId" in store.getChat(withPersona.id)!).toBe(false);
+    expect(store.setChatPersona("missing", PERSONA)).toBeNull();
+  });
+
+  test("non-UUID persona ids are never stored or returned", () => {
+    const memory = createMemoryStorage();
+    const store = createBbffChatStore({ storage: memory, newId: () => "c1" });
+    const chat = store.createChat({ bbffId: "not-a-uuid" });
+    expect("bbffId" in chat).toBe(false);
+
+    memory.setItem("bbff.chat.c1", JSON.stringify({ ...chat, bbffId: "<script>" }));
+    expect(chatPersonaId(store.getChat("c1"))).toBeNull();
+
+    memory.setItem("bbff.last_persona", "garbage");
+    expect(store.getLastPersona()).toBeNull();
+  });
+
+  test("last-used persona is stored and cleared", () => {
+    const memory = createMemoryStorage();
+    const store = createBbffChatStore({ storage: memory });
+    store.setLastPersona(PERSONA);
+    expect(store.getLastPersona()).toBe(PERSONA);
+    store.setLastPersona(null);
+    expect(store.getLastPersona()).toBeNull();
+    expect(memory.store.has("bbff.last_persona")).toBe(false);
   });
 });

@@ -1,3 +1,5 @@
+import { isPersonaId } from "./bbff-personas";
+
 export type BbffMessage = {
   id: string;
   role: "user" | "assistant";
@@ -11,7 +13,15 @@ export type BbffChat = {
   createdAt: number;
   updatedAt: number;
   messages: BbffMessage[];
+  /** Persona chosen for this chat. Absent in chats stored before personas existed (= no persona). */
+  bbffId?: string;
 };
+
+/** The chat's persona id, or null when it has none (or the stored value is not a UUID). */
+export function chatPersonaId(chat: BbffChat | null | undefined): string | null {
+  const id = chat?.bbffId;
+  return isPersonaId(id) ? id : null;
+}
 
 export type BbffChatSummary = {
   id: string;
@@ -22,6 +32,7 @@ export type BbffChatSummary = {
 
 const INDEX_KEY = "bbff.chat_index";
 const CHAT_KEY_PREFIX = "bbff.chat.";
+const LAST_PERSONA_KEY = "bbff.last_persona";
 const MAX_CHATS = 200;
 
 function resolveStorage(
@@ -164,12 +175,15 @@ export function createBbffChatStore(opts?: {
 }): {
   listChats(): BbffChatSummary[];
   getChat(id: string): BbffChat | null;
-  createChat(): BbffChat;
+  createChat(opts?: { bbffId?: string | null }): BbffChat;
   appendMessage(
     chatId: string,
     message: Omit<BbffMessage, "id" | "createdAt"> & Partial<Pick<BbffMessage, "id" | "createdAt">>,
   ): BbffChat | null;
   deleteChat(id: string): void;
+  setChatPersona(chatId: string, bbffId: string | null): BbffChat | null;
+  getLastPersona(): string | null;
+  setLastPersona(bbffId: string | null): void;
 } {
   const storage = resolveStorage(opts?.storage);
   const now = opts?.now ?? (() => Date.now());
@@ -185,15 +199,17 @@ export function createBbffChatStore(opts?: {
       return readChat(storage, id);
     },
 
-    createChat(): BbffChat {
+    createChat(createOpts?: { bbffId?: string | null }): BbffChat {
       const id = newId();
       const timestamp = now();
+      const bbffId = createOpts?.bbffId;
       const chat: BbffChat = {
         id,
         title: "New chat",
         createdAt: timestamp,
         updatedAt: timestamp,
         messages: [],
+        ...(isPersonaId(bbffId) ? { bbffId } : {}),
       };
 
       const summary: BbffChatSummary = {
@@ -274,6 +290,32 @@ export function createBbffChatStore(opts?: {
       safeRemoveItem(storage, `${CHAT_KEY_PREFIX}${id}`);
       const summaries = readIndex(storage).filter((s) => s.id !== id);
       writeIndex(storage, summaries);
+    },
+
+    /** Picking a persona is not chat activity, so `updatedAt` and the index stay as they are. */
+    setChatPersona(chatId: string, bbffId: string | null): BbffChat | null {
+      const chat = readChat(storage, chatId);
+      if (!chat) return null;
+      if (isPersonaId(bbffId)) {
+        chat.bbffId = bbffId;
+      } else {
+        delete chat.bbffId;
+      }
+      writeChat(storage, chat);
+      return chat;
+    },
+
+    getLastPersona(): string | null {
+      const raw = safeGetItem(storage, LAST_PERSONA_KEY);
+      return isPersonaId(raw) ? raw : null;
+    },
+
+    setLastPersona(bbffId: string | null): void {
+      if (isPersonaId(bbffId)) {
+        safeSetItem(storage, LAST_PERSONA_KEY, bbffId);
+      } else {
+        safeRemoveItem(storage, LAST_PERSONA_KEY);
+      }
     },
   };
 }

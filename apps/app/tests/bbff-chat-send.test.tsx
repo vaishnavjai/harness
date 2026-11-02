@@ -311,3 +311,153 @@ describe("bbff-chat-send", () => {
     container.remove();
   });
 });
+
+describe("bbff-chat-send: persona", () => {
+  const PERSONA = "0b6f3c1e-2d4a-4e5f-8a9b-1c2d3e4f5a6b";
+  const originalFetch = globalThis.fetch;
+  let requests: Array<{ url: string; body: Record<string, unknown> }> = [];
+  let replies: Array<() => Response> = [];
+
+  beforeEach(() => {
+    requests = [];
+    replies = [];
+    globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      requests.push({ url: String(input), body: JSON.parse(String(init?.body)) });
+      const next = replies.shift();
+      return next ? next() : new Response(createFakeNdjsonStream(0), { status: 200 });
+    };
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  async function mountHook(store: ReturnType<typeof createBbffChatStore>, extra?: { chatId?: string; onPersonaMissing?: () => void }) {
+    const ref: { current: UseBbffChatResult } = { current: null as unknown as UseBbffChatResult };
+    function TestHarness() {
+      ref.current = useBbffChat({ store, tokenProvider: createFakeTokenProvider(), ...extra });
+      return null;
+    }
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(<TestHarness />);
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    return {
+      ref,
+      async send(text: string) {
+        await act(async () => {
+          await ref.current.sendMessage(text);
+        });
+      },
+      async unmount() {
+        await act(async () => {
+          root.unmount();
+        });
+        container.remove();
+      },
+    };
+  }
+
+  test("without a persona the request body is exactly { message, sessionId } as before", async () => {
+    const store = createBbffChatStore({ storage: mockStorage() });
+    const hook = await mountHook(store);
+    expect(hook.ref.current.personaId).toBeNull();
+    await hook.send("hi");
+    expect(requests).toHaveLength(1);
+    expect(requests[0]!.url).toBe("https://example.test/functions/v1/bbff-n8n-chat");
+    expect(requests[0]!.body).toEqual({ message: "hi", sessionId: hook.ref.current.currentChatId });
+    expect("bbffId" in store.getChat(hook.ref.current.currentChatId!)!).toBe(false);
+    await hook.unmount();
+  });
+
+  test("a chosen persona is sent as bbffId only, remembered on the chat, and preselected for the next new chat", async () => {
+    const store = createBbffChatStore({ storage: mockStorage() });
+    const hook = await mountHook(store);
+    await act(async () => {
+      hook.ref.current.selectPersona(PERSONA);
+    });
+    await hook.send("hello coach");
+
+    const chatId = hook.ref.current.currentChatId!;
+    expect(Object.keys(requests[0]!.body).sort()).toEqual(["bbffId", "message", "sessionId"]);
+    expect(requests[0]!.body).toEqual({ message: "hello coach", sessionId: chatId, bbffId: PERSONA });
+    expect(store.getChat(chatId)!.bbffId).toBe(PERSONA);
+    expect(store.getChat(chatId)!.messages.map((m) => m.role)).toEqual(["user", "assistant"]);
+    expect(store.getLastPersona()).toBe(PERSONA);
+
+    // A new chat starts on the last-used persona.
+    await act(async () => {
+      hook.ref.current.newChat();
+    });
+    expect(hook.ref.current.personaId).toBe(PERSONA);
+
+    // An existing chat without a persona shows none, and sends none.
+    const plain = store.createChat();
+    await act(async () => {
+      hook.ref.current.selectChat(plain.id);
+    });
+    expect(hook.ref.current.personaId).toBeNull();
+    await hook.send("plain question");
+    expect(requests[1]!.body).toEqual({ message: "plain question", sessionId: plain.id });
+
+    // Going back to the persona chat restores its persona.
+    await act(async () => {
+      hook.ref.current.selectChat(chatId);
+    });
+    expect(hook.ref.current.personaId).toBe(PERSONA);
+    await hook.unmount();
+  });
+
+  test("an old-format stored chat opens with no persona and sends no bbffId", async () => {
+    const storage = mockStorage();
+    storage.setItem("bbff.chat_index", '[{"id":"old-1","title":"Old","createdAt":1,"updatedAt":2}]');
+    storage.setItem(
+      "bbff.chat.old-1",
+      '{"id":"old-1","title":"Old","createdAt":1,"updatedAt":2,"messages":[{"id":"m1","role":"user","content":"hi","createdAt":1}]}',
+    );
+    storage.setItem("bbff.last_persona", PERSONA);
+    const store = createBbffChatStore({ storage });
+    const hook = await mountHook(store, { chatId: "old-1" });
+    expect(hook.ref.current.personaId).toBeNull();
+    expect(hook.ref.current.messages.map((m) => m.content)).toEqual(["hi"]);
+    await hook.send("follow-up");
+    expect(requests[0]!.body).toEqual({ message: "follow-up", sessionId: "old-1" });
+    await hook.unmount();
+  });
+
+  test("persona_not_found clears the selection, keeps the typed message, says so in one line, and retry sends without it", async () => {
+    const store = createBbffChatStore({ storage: mockStorage() });
+    let missing = 0;
+    const hook = await mountHook(store, { onPersonaMissing: () => missing++ });
+    await act(async () => {
+      hook.ref.current.selectPersona(PERSONA);
+    });
+    replies.push(() => new Response('{"error":"persona_not_found"}', { status: 404 }));
+    await hook.send("my long typed question");
+
+    const chatId = hook.ref.current.currentChatId!;
+    expect(requests[0]!.body.bbffId).toBe(PERSONA);
+    expect(hook.ref.current.personaId).toBeNull();
+    expect(store.getChat(chatId)!.bbffId).toBeUndefined();
+    expect(store.getLastPersona()).toBeNull();
+    expect(missing).toBe(1);
+    expect(hook.ref.current.error?.text).toBe(
+      "That BBFF no longer exists, so this chat now uses no persona. Try again to resend your message.",
+    );
+    expect(hook.ref.current.messages.map((m) => [m.role, m.content])).toEqual([["user", "my long typed question"]]);
+    expect(store.getChat(chatId)!.messages.map((m) => m.content)).toEqual(["my long typed question"]);
+
+    await act(async () => {
+      await hook.ref.current.retryLast();
+    });
+    expect(requests[1]!.body).toEqual({ message: "my long typed question", sessionId: chatId });
+    expect(hook.ref.current.error).toBeNull();
+    expect(hook.ref.current.messages.at(-1)?.content).toBe("Hello there");
+    await hook.unmount();
+  });
+});

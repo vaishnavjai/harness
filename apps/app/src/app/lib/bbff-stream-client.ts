@@ -5,13 +5,15 @@ export type BbffStreamErrorKind =
   | "rate_limited"
   | "too_large"
   | "server"
-  | "network";
+  | "network"
+  | "persona_not_found";
 
 export type StreamBbffChatArgs = {
   endpoint: string;                       // full URL
   getToken: () => Promise<string | null>; // called once per request
   message: string;
   sessionId: string;
+  bbffId?: string;                        // persona id; sent only when set (the server looks up its text)
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;               // default globalThis.fetch
   onItem: (content: string) => void;
@@ -29,6 +31,15 @@ function isAbortError(err: unknown): boolean {
     return err.name === "AbortError";
   }
   return false;
+}
+
+async function errorCode(response: Response): Promise<string | null> {
+  try {
+    const body = await response.json();
+    return typeof body?.error === "string" ? body.error : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function streamBbffChat(args: StreamBbffChatArgs): Promise<void> {
@@ -66,6 +77,7 @@ export async function streamBbffChat(args: StreamBbffChatArgs): Promise<void> {
       body: JSON.stringify({
         message: args.message,
         sessionId: args.sessionId,
+        ...(args.bbffId ? { bbffId: args.bbffId } : {}),
       }),
       signal: args.signal,
     });
@@ -89,6 +101,8 @@ export async function streamBbffChat(args: StreamBbffChatArgs): Promise<void> {
       kind = "too_large";
     } else if (response.status === 429) {
       kind = "rate_limited";
+    } else if (response.status === 404 && (await errorCode(response)) === "persona_not_found") {
+      kind = "persona_not_found";
     }
     args.onError(kind, response.status);
     return;

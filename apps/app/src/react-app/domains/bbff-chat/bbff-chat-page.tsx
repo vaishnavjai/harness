@@ -7,6 +7,8 @@ import {
   MessageAvatar,
   MessageContent,
 } from "@/components/ui/message";
+import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
+import { useBbffPersonas } from "../bbff-personas/use-bbff-personas";
 import { BbffChatComposer } from "./bbff-chat-composer";
 import { useBbffChat, type UseBbffChatOptions } from "./use-bbff-chat";
 
@@ -21,6 +23,7 @@ export function BbffChatPage({
   chatOptions,
   onNavigateChat,
 }: BbffChatPageProps) {
+  const personas = useBbffPersonas({ tokenProvider: chatOptions?.tokenProvider });
   const {
     messages,
     streaming,
@@ -29,6 +32,8 @@ export function BbffChatPage({
     currentChatId,
     authStatus,
     authNotice,
+    personaId,
+    selectPersona,
     sendMessage,
     stopStreaming,
     retryLast,
@@ -42,7 +47,15 @@ export function BbffChatPage({
       chatOptions?.onChatCreated?.(newId);
       onNavigateChat?.(newId);
     },
+    onPersonaMissing: () => {
+      chatOptions?.onPersonaMissing?.();
+      personas.reload();
+    },
   });
+
+  const showPersonas = isBbffManagedBuild();
+  const selectedPersona = personas.personas.find((p) => p.id === personaId) ?? null;
+  const greeting = showPersonas ? selectedPersona?.greeting.trim() ?? "" : "";
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const isAtBottomRef = useRef(true);
@@ -99,6 +112,27 @@ export function BbffChatPage({
         </div>
 
         <div className="flex items-center gap-2">
+          {showPersonas && (
+            <select
+              value={personaId ?? ""}
+              onChange={(e) => selectPersona(e.target.value || null)}
+              disabled={streaming}
+              className="h-8 max-w-[180px] truncate rounded-lg border border-input bg-background px-2 text-xs text-foreground outline-none focus:ring-1 focus:ring-ring"
+              aria-label="Choose a persona"
+              data-testid="bbff-persona-picker"
+            >
+              <option value="">No persona</option>
+              {personaId && !selectedPersona && (
+                <option value={personaId}>{personas.status === "loading" ? "Loading..." : "Unavailable BBFF"}</option>
+              )}
+              {personas.personas.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {`${p.emoji} ${p.name}`}
+                </option>
+              ))}
+            </select>
+          )}
+
           {chats.length > 0 && (
             <div className="flex items-center gap-1.5">
               <select
@@ -157,7 +191,20 @@ export function BbffChatPage({
         className="flex-1 overflow-y-auto px-4 py-6"
       >
         <div className="mx-auto flex max-w-3xl flex-col gap-4">
-          {messages.length === 0 ? (
+          {messages.length === 0 && greeting ? (
+            // Display only: the greeting is never stored and never sent to the model.
+            <Message className="justify-start gap-3" data-testid="bbff-persona-greeting">
+              <MessageAvatar
+                src=""
+                alt={selectedPersona?.name ?? "Assistant"}
+                fallback={selectedPersona?.emoji ?? "AI"}
+                className="bg-muted text-xs text-muted-foreground"
+              />
+              <MessageContent className="max-w-[85%] rounded-2xl bg-muted/40 px-3.5 py-2.5 text-sm">
+                {greeting}
+              </MessageContent>
+            </Message>
+          ) : messages.length === 0 ? (
             <div
               className="flex min-h-[300px] flex-col items-center justify-center p-8 text-center"
               data-testid="bbff-empty-state"

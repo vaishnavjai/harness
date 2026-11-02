@@ -1,10 +1,12 @@
 /** @jsxImportSource react */
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
+  chatPersonaId,
   createBbffChatStore,
   type BbffChatSummary,
   type BbffMessage,
 } from "@/app/lib/bbff-chat-store";
+import { isPersonaId } from "@/app/lib/bbff-personas";
 import {
   bbffChatEndpoint,
   describeBbffError,
@@ -12,7 +14,7 @@ import {
   type AccessTokenProvider,
   type BbffUiError,
 } from "@/app/lib/bbff-session";
-import { streamBbffChat } from "@/app/lib/bbff-stream-client";
+import { streamBbffChat, type BbffStreamErrorKind } from "@/app/lib/bbff-stream-client";
 import { isSupabaseConfigured, readSupabaseConfig } from "@/app/lib/supabase-config";
 import {
   bbffChatReducer,
@@ -25,6 +27,8 @@ export type UseBbffChatOptions = {
   onChatCreated?: (chatId: string) => void;
   store?: ReturnType<typeof createBbffChatStore>;
   tokenProvider?: AccessTokenProvider;
+  /** Called when the server says the selected persona no longer exists (e.g. to reload the picker list). */
+  onPersonaMissing?: () => void;
 };
 
 export type BbffAuthStatus = "loading" | "signed_in" | "not_signed_in" | "not_configured";
@@ -37,6 +41,9 @@ export type UseBbffChatResult = {
   currentChatId: string | null;
   authStatus: BbffAuthStatus;
   authNotice: string | null;
+  /** Persona of the current chat (or of the next new chat); null = no persona. */
+  personaId: string | null;
+  selectPersona: (bbffId: string | null) => void;
   sendMessage: (text: string) => Promise<void>;
   stopStreaming: () => void;
   retryLast: () => Promise<void>;
@@ -71,6 +78,10 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
       }
       return createInitialBbffChatState();
     },
+  );
+
+  const [personaId, setPersonaId] = useState<string | null>(() =>
+    currentChatId ? chatPersonaId(store.getChat(currentChatId)) : store.getLastPersona(),
   );
 
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -152,10 +163,38 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
     if (currentChatId) {
       const loaded = store.getChat(currentChatId);
       dispatch({ type: "load", messages: loaded ? loaded.messages : [] });
+      setPersonaId(chatPersonaId(loaded));
     } else {
       dispatch({ type: "load", messages: [] });
+      setPersonaId(store.getLastPersona());
     }
   }, [currentChatId, store]);
+
+  const selectPersona = useCallback(
+    (bbffId: string | null) => {
+      const next = isPersonaId(bbffId) ? bbffId : null;
+      setPersonaId(next);
+      store.setLastPersona(next);
+      const chatId = activeChatIdRef.current;
+      if (chatId) store.setChatPersona(chatId, next);
+    },
+    [store],
+  );
+
+  const handleStreamError = useCallback(
+    (kind: BbffStreamErrorKind, chatId: string, sentPersonaId: string | null) => {
+      if (kind === "persona_not_found" && sentPersonaId) {
+        // The persona was deleted (or is not this user's): drop it everywhere it is remembered.
+        if (chatPersonaId(store.getChat(chatId)) === sentPersonaId) store.setChatPersona(chatId, null);
+        if (store.getLastPersona() === sentPersonaId) store.setLastPersona(null);
+        setPersonaId((current) => (current === sentPersonaId ? null : current));
+        options?.onPersonaMissing?.();
+      }
+      dispatch({ type: "error", error: describeBbffError(kind) });
+      abortControllerRef.current = null;
+    },
+    [options, store],
+  );
 
   const stopStreaming = useCallback(() => {
     if (abortControllerRef.current) {
@@ -208,9 +247,10 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
         return;
       }
 
+      const sentPersonaId = personaId;
       let targetChatId = currentChatId;
       if (!targetChatId) {
-        const newChat = store.createChat();
+        const newChat = store.createChat({ bbffId: sentPersonaId });
         targetChatId = newChat.id;
         selfCreatedChatIdRef.current = targetChatId;
         setInternalChatId(targetChatId);
@@ -223,6 +263,7 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
         role: "user",
         content: trimmed,
       });
+      store.setLastPersona(sentPersonaId);
       refreshChats();
 
       dispatch({ type: "send", userMessage: trimmed });
@@ -237,6 +278,7 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
           getToken: () => tokenProvider.getToken(),
           message: trimmed,
           sessionId: targetChatId,
+          ...(sentPersonaId ? { bbffId: sentPersonaId } : {}),
           signal: controller.signal,
           onItem: (chunk) => {
             accumulatedTextRef.current += chunk;
@@ -255,9 +297,7 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
             abortControllerRef.current = null;
           },
           onError: (kind) => {
-            const uiError = describeBbffError(kind);
-            dispatch({ type: "error", error: uiError });
-            abortControllerRef.current = null;
+            handleStreamError(kind, targetChatId, sentPersonaId);
           },
         });
       } catch {
@@ -266,7 +306,7 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
         abortControllerRef.current = null;
       }
     },
-    [currentChatId, options, refreshChats, state.streaming, store, tokenProvider],
+    [currentChatId, handleStreamError, options, personaId, refreshChats, state.streaming, store, tokenProvider],
   );
 
   const retryLast = useCallback(async () => {
@@ -315,6 +355,7 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
     const controller = new AbortController();
     abortControllerRef.current = controller;
     accumulatedTextRef.current = "";
+    const sentPersonaId = personaId;
 
     try {
       await streamBbffChat({
@@ -322,6 +363,7 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
         getToken: () => tokenProvider.getToken(),
         message: lastUserMessage.content,
         sessionId: targetChatId,
+        ...(sentPersonaId ? { bbffId: sentPersonaId } : {}),
         signal: controller.signal,
         onItem: (chunk) => {
           accumulatedTextRef.current += chunk;
@@ -340,9 +382,7 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
           abortControllerRef.current = null;
         },
         onError: (kind) => {
-          const uiError = describeBbffError(kind);
-          dispatch({ type: "error", error: uiError });
-          abortControllerRef.current = null;
+          handleStreamError(kind, targetChatId, sentPersonaId);
         },
       });
     } catch {
@@ -350,7 +390,7 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
       dispatch({ type: "error", error: uiError });
       abortControllerRef.current = null;
     }
-  }, [currentChatId, refreshChats, state.messages, state.streaming, store, tokenProvider]);
+  }, [currentChatId, handleStreamError, personaId, refreshChats, state.messages, state.streaming, store, tokenProvider]);
 
   const selectChat = useCallback((chatId: string) => {
     setInternalChatId(chatId);
@@ -363,7 +403,8 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
     }
     setInternalChatId(null);
     dispatch({ type: "load", messages: [] });
-  }, []);
+    setPersonaId(store.getLastPersona());
+  }, [store]);
 
   const deleteChat = useCallback(
     (chatId: string) => {
@@ -384,6 +425,8 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
     currentChatId,
     authStatus,
     authNotice,
+    personaId,
+    selectPersona,
     sendMessage,
     stopStreaming,
     retryLast,
