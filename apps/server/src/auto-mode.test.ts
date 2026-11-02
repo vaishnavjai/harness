@@ -15,7 +15,9 @@ import {
   autoModeStore,
   classifyAutoModeRequest,
   createAutoModeStore,
+  type AutoModeStopReason,
   type AutoModeStore,
+  type AutoModeVerdict,
 } from "./auto-mode.js";
 import type { EnginePoolConnection } from "./engine-pool.js";
 import { startPermissionAuditRecorder } from "./permission-audit.js";
@@ -70,9 +72,9 @@ async function settle(predicate: () => boolean | Promise<boolean>, timeoutMs = 5
 const audit = async (path: string, kind: string) => (await readAuditTail(path, 200)).reverse().filter((record) => record.kind === kind);
 
 describe("auto mode classifier", () => {
-  const approve = { approve: true };
-  const stop = (reason: string) => ({ approve: false, reason });
-  const rows: Array<[permission: string, pattern: string, expected: unknown]> = [
+  const approve: AutoModeVerdict = { approve: true };
+  const stop = (reason: AutoModeStopReason): AutoModeVerdict => ({ approve: false, reason });
+  const rows: Array<[permission: string, pattern: string, expected: AutoModeVerdict]> = [
     // bash the owner wants answered
     ["bash", "curl https://x", approve],
     ["bash", "CURL http://x", approve],
