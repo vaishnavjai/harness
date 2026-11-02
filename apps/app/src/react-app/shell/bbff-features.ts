@@ -59,6 +59,7 @@ import { remindersFeature } from "./features/reminders";
 import { calendarFeature } from "./features/calendar";
 import { callsFeature } from "./features/calls";
 import { locationFeature } from "./features/location";
+import { phoneFeature } from "./features/phone";
 // ---- BBFF feature imports: END ----
 
 const SHIPPED_FEATURES: readonly BbffRegistryEntry[] = [
@@ -71,6 +72,7 @@ const SHIPPED_FEATURES: readonly BbffRegistryEntry[] = [
   callsFeature,
 
   locationFeature,
+  phoneFeature,
 
   // ---- BBFF feature list: END ----
 ];
