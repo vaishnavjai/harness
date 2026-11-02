@@ -33,6 +33,13 @@ export type UseBbffChatOptions = {
 
 export type BbffAuthStatus = "loading" | "signed_in" | "not_signed_in" | "not_configured";
 
+/** What a listener of the assistant's streamed reply is told, in order: start, delta..., then end or abort. */
+export type BbffAssistantTextEvent =
+  | { type: "start" }
+  | { type: "delta"; text: string }
+  | { type: "end" }
+  | { type: "abort" };
+
 export type UseBbffChatResult = {
   messages: BbffMessage[];
   streaming: boolean;
@@ -46,6 +53,8 @@ export type UseBbffChatResult = {
   selectPersona: (bbffId: string | null) => void;
   sendMessage: (text: string) => Promise<void>;
   stopStreaming: () => void;
+  /** Hears each streamed piece of the reply to a message sent with sendMessage (used by voice). Returns the unsubscribe. */
+  subscribeAssistantText: (listener: (event: BbffAssistantTextEvent) => void) => () => void;
   retryLast: () => Promise<void>;
   selectChat: (chatId: string) => void;
   newChat: () => void;
@@ -83,6 +92,23 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
   const [personaId, setPersonaId] = useState<string | null>(() =>
     currentChatId ? chatPersonaId(store.getChat(currentChatId)) : store.getLastPersona(),
   );
+
+  const assistantListenersRef = useRef(new Set<(event: BbffAssistantTextEvent) => void>());
+  const emitAssistant = useCallback((event: BbffAssistantTextEvent) => {
+    for (const listener of Array.from(assistantListenersRef.current)) {
+      try {
+        listener(event);
+      } catch {
+        // A listener that throws must not break the chat.
+      }
+    }
+  }, []);
+  const subscribeAssistantText = useCallback((listener: (event: BbffAssistantTextEvent) => void) => {
+    assistantListenersRef.current.add(listener);
+    return () => {
+      assistantListenersRef.current.delete(listener);
+    };
+  }, []);
 
   const abortControllerRef = useRef<AbortController | null>(null);
   const accumulatedTextRef = useRef<string>("");
@@ -159,6 +185,7 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
+      emitAssistant({ type: "abort" });
     }
     if (currentChatId) {
       const loaded = store.getChat(currentChatId);
@@ -168,7 +195,7 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
       dispatch({ type: "load", messages: [] });
       setPersonaId(store.getLastPersona());
     }
-  }, [currentChatId, store]);
+  }, [currentChatId, emitAssistant, store]);
 
   const selectPersona = useCallback(
     (bbffId: string | null) => {
@@ -192,16 +219,19 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
       }
       dispatch({ type: "error", error: describeBbffError(kind) });
       abortControllerRef.current = null;
+      emitAssistant({ type: "abort" });
     },
-    [options, store],
+    [emitAssistant, options, store],
   );
 
   const stopStreaming = useCallback(() => {
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
+      emitAssistant({ type: "abort" });
     }
     const accumulated = accumulatedTextRef.current.trim();
+    accumulatedTextRef.current = "";
     const targetChatId = activeChatIdRef.current;
     if (accumulated.length > 0 && targetChatId) {
       store.appendMessage(targetChatId, {
@@ -211,7 +241,7 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
       refreshChats();
     }
     dispatch({ type: "stop" });
-  }, [refreshChats, store]);
+  }, [emitAssistant, refreshChats, store]);
 
   const sendMessage = useCallback(
     async (text: string) => {
@@ -271,6 +301,7 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
       const controller = new AbortController();
       abortControllerRef.current = controller;
       accumulatedTextRef.current = "";
+      emitAssistant({ type: "start" });
 
       try {
         await streamBbffChat({
@@ -283,9 +314,11 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
           onItem: (chunk) => {
             accumulatedTextRef.current += chunk;
             dispatch({ type: "item", content: chunk });
+            emitAssistant({ type: "delta", text: chunk });
           },
           onDone: () => {
             const accumulated = accumulatedTextRef.current.trim();
+            accumulatedTextRef.current = "";
             if (accumulated.length > 0 && targetChatId) {
               store.appendMessage(targetChatId, {
                 role: "assistant",
@@ -295,6 +328,7 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
             }
             dispatch({ type: "done" });
             abortControllerRef.current = null;
+            emitAssistant({ type: "end" });
           },
           onError: (kind) => {
             handleStreamError(kind, targetChatId, sentPersonaId);
@@ -304,9 +338,10 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
         const uiError = describeBbffError("network");
         dispatch({ type: "error", error: uiError });
         abortControllerRef.current = null;
+        emitAssistant({ type: "abort" });
       }
     },
-    [currentChatId, handleStreamError, options, personaId, refreshChats, state.streaming, store, tokenProvider],
+    [currentChatId, emitAssistant, handleStreamError, options, personaId, refreshChats, state.streaming, store, tokenProvider],
   );
 
   const retryLast = useCallback(async () => {
@@ -371,6 +406,7 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
         },
         onDone: () => {
           const accumulated = accumulatedTextRef.current.trim();
+          accumulatedTextRef.current = "";
           if (accumulated.length > 0 && targetChatId) {
             store.appendMessage(targetChatId, {
               role: "assistant",
@@ -400,11 +436,12 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
+      emitAssistant({ type: "abort" });
     }
     setInternalChatId(null);
     dispatch({ type: "load", messages: [] });
     setPersonaId(store.getLastPersona());
-  }, [store]);
+  }, [emitAssistant, store]);
 
   const deleteChat = useCallback(
     (chatId: string) => {
@@ -429,6 +466,7 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
     selectPersona,
     sendMessage,
     stopStreaming,
+    subscribeAssistantText,
     retryLast,
     selectChat,
     newChat,

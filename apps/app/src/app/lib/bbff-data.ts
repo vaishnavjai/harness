@@ -217,7 +217,19 @@ async function readJson(response: Response): Promise<unknown> {
   }
 }
 
-export function createBbffDataClient(deps?: BbffDataDeps): BbffDataClient {
+export type BbffAuthorizedRequest = { method: string; body?: string; prefer?: string; signal?: AbortSignal };
+
+/**
+ * Sends one request with the signed-in user's token and the anon `apikey`. On a 401 it forces
+ * one token refresh and retries once. Every other status is handed back as a plain Response,
+ * so the caller can read an error body. It throws only when the build is not configured, when
+ * nobody is signed in, when the refresh after a 401 fails (`unauthorized`), and when the
+ * request could not be sent (`network`). The data client and the voice calls share it, so the
+ * refresh rule exists once.
+ */
+export function createBbffAuthorizedFetch(
+  deps?: BbffDataDeps,
+): (path: string, init: BbffAuthorizedRequest) => Promise<Response> {
   const fetchFn = (...args: Parameters<typeof fetch>) => (deps?.fetchImpl ?? globalThis.fetch)(...args);
   const provider = () => deps?.tokenProvider ?? getSharedAccessTokenProvider();
 
@@ -229,11 +241,7 @@ export function createBbffDataClient(deps?: BbffDataDeps): BbffDataClient {
     return { supabaseUrl: config.supabaseUrl.trim().replace(/\/+$/, ""), supabaseAnonKey: config.supabaseAnonKey.trim() };
   }
 
-  /** Sends one authenticated request; on 401 it forces one token refresh and retries once. */
-  async function send(
-    path: string,
-    init: { method: string; body?: string; prefer?: string; signal?: AbortSignal },
-  ): Promise<Response> {
+  return async function authorizedFetch(path, init) {
     const config = resolveConfig();
     const tokens = provider();
     let token: string | null;
@@ -269,6 +277,16 @@ export function createBbffDataClient(deps?: BbffDataDeps): BbffDataClient {
       if (!fresh) throw new BbffDataError("unauthorized", 401);
       response = await attempt(fresh);
     }
+    return response;
+  };
+}
+
+export function createBbffDataClient(deps?: BbffDataDeps): BbffDataClient {
+  const authorizedFetch = createBbffAuthorizedFetch(deps);
+
+  /** Sends one authenticated request; on 401 it forces one token refresh and retries once. */
+  async function send(path: string, init: BbffAuthorizedRequest): Promise<Response> {
+    const response = await authorizedFetch(path, init);
     if (!response.ok) {
       throw new BbffDataError(bbffDataErrorKindForStatus(response.status), response.status);
     }
