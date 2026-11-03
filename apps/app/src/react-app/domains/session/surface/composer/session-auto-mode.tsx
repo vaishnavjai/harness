@@ -47,14 +47,14 @@ function AutoModeToggle(props: ReadyProps) {
       <span
         role="status"
         data-testid="auto-mode-badge"
-        className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-red-9 pl-2.5 pr-1 text-[12px] font-medium text-white"
+        className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-amber-7 bg-amber-3 pl-2.5 pr-1 text-[12px] font-medium text-amber-11"
       >
         <ShieldAlert className="size-3.5" aria-hidden />
         {t("bbff_feature.auto_mode.badge")}
         <button
           type="button"
           data-testid="auto-mode-off"
-          className="rounded-full bg-white/20 px-2 py-0.5 hover:bg-white/30 disabled:opacity-60"
+          className="rounded-full bg-amber-5 px-2 py-0.5 hover:bg-amber-6 disabled:opacity-60"
           disabled={mutation.isPending}
           onClick={() => mutation.mutate(false)}
         >
@@ -79,7 +79,7 @@ function AutoModeToggle(props: ReadyProps) {
       </button>
       <ConfirmModal
         open={confirming}
-        variant="danger"
+        variant="warning"
         title={t("bbff_feature.auto_mode.confirm_title")}
         message={t("bbff_feature.auto_mode.confirm_body")}
         confirmLabel={t("bbff_feature.auto_mode.confirm")}
@@ -104,7 +104,7 @@ function PermissionHint(props: ReadyProps) {
   const state = useSessionAutoMode(props);
   if (!state.data?.enabled) return null;
   return (
-    <p data-testid="auto-mode-permission-hint" className="border-b border-dls-border px-4 py-2 text-[12px] leading-5 text-red-11">
+    <p data-testid="auto-mode-permission-hint" className="border-b border-dls-border px-4 py-2 text-[12px] leading-5 text-amber-11">
       {t("bbff_feature.auto_mode.permission_hint")}
     </p>
   );

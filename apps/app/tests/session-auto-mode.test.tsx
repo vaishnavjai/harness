@@ -144,7 +144,8 @@ describe("session auto mode control", () => {
     expect(fake.puts()).toEqual([{ method: "PUT", path: `/session-auto-mode/${SESSION}`, body: { enabled: true }, authorization: "Bearer fake-client-token" }]);
     const badge = document.querySelector<HTMLElement>('[data-testid="auto-mode-badge"]');
     expect(badge?.textContent).toContain("Auto mode on");
-    expect(badge?.className).toContain("bg-red-9");
+    expect(badge?.className).toContain("bg-amber-3");
+    expect(badge?.className).not.toContain("red");
     expect(button("Turn off")).toBeDefined();
     expect(button(t("bbff_feature.auto_mode.button"))).toBeUndefined();
   });
