@@ -194,7 +194,7 @@ const RESET_SEQUENCE = [
   { method: "Emulation.clearDeviceMetricsOverride", params: undefined },
 ];
 
-function createPanel(checkPolicy = async (_request) => {}, remoteDebugPort = 0) {
+function createPanel(checkPolicy = async (_request) => {}, remoteDebugPort = 0, autoMode = undefined) {
   effects.length = 0;
   controls.focusedContents = null;
   controls.confirm = async () => 0;
@@ -237,7 +237,7 @@ function createPanel(checkPolicy = async (_request) => {}, remoteDebugPort = 0) 
     on(channel, handler) { handlers.set(channel, handler); },
   };
   const panel = createBrowserPanel({
-    getWindow: () => mainWindow, remoteDebugPort, onDeepLink: () => {},
+    getWindow: () => mainWindow, remoteDebugPort, onDeepLink: () => {}, autoMode,
     checkPolicy: async (request) => { policies.push(request); await checkPolicy(request); },
     showNativeContextMenu: (request) => new Promise((resolve, reject) => {
       menus.push({ request, choose: resolve, fail: reject, closed: false });
@@ -2153,6 +2153,74 @@ test("thread control reuses navigation and reading consent across origins and ta
   assert.equal((await panel.browserTask({ sessionId: "A", operation: "observe", args: { tabId: sibling.tabId } })).ok, true);
   assert.deepEqual(views()[1].webContents.destinations, ["https://sibling.example/"]);
   assert.ok(invoke("harness:browser:state").tabs.every(tab => !tab.browserApproval));
+});
+
+test("auto mode skips the thread card and the action card for a safe named control, and money, delete and checkout still ask", async () => {
+  const { invoke, panel, views, approve } = createPanel(undefined, 0, async (sessionId) => sessionId === "A");
+  invoke("harness:browser:show", PANEL_BOUNDS, "A");
+  const { tabId } = await panel.browserTask({ sessionId: "A", operation: "open", args: { url: "https://shop.example/products" } });
+  const review = () => invoke("harness:browser:state").tabs[0].browserApproval;
+  assert.equal(review(), null, "auto mode grants the thread without a card");
+  const page = mockPage(views()[0].webContents);
+  const observe = () => panel.browserTask({ sessionId: "A", operation: "observe", args: { tabId } });
+  const actWith = (observed, action) => panel.browserTask({ sessionId: "A", operation: "act", args: { tabId, observationId: observed.observationId, action } });
+
+  // A named field, a safe button and Enter in a named field go straight through.
+  assert.equal((await actWith(await observe(), { type: "fill", ref: "e1", text: "shoes" })).dispatched, true);
+  assert.deepEqual(page.inputs.at(-1), { type: "text", text: "shoes" });
+  assert.equal((await actWith(await observe(), { type: "click", ref: "e1" })).dispatched, true);
+  assert.equal((await actWith(await observe(), { type: "key", key: "Enter" })).dispatched, true);
+  assert.equal(review(), null, "none of those needed a card");
+
+  // A money or delete name, in a click or in the focused control of a key press, still asks.
+  for (const action of [{ type: "click", ref: "e1" }, { type: "key", key: "Enter" }]) {
+    for (const name of ["Place order", "Delete account"]) {
+      page.element.innerText = name;
+      const pending = actWith(await observe(), action);
+      await flush();
+      assert.equal(review()?.title, "Allow browser action?", `${action.type} ${name}`);
+      approve(false);
+      assert.equal((await pending).code, "user_denied", `${action.type} ${name}`);
+    }
+  }
+  page.element.innerText = "Search";
+
+  // Image coordinates cannot be judged, so they ask.
+  const withImage = await panel.browserTask({ sessionId: "A", operation: "observe", args: { tabId, includeImage: true } });
+  const byPoint = actWith(withImage, { type: "click", x: 30, y: 30 });
+  await flush();
+  assert.equal(review()?.title, "Allow browser action?");
+  approve(false);
+  assert.equal((await byPoint).code, "user_denied");
+
+  // A checkout page asks for everything, even a safe name.
+  assert.equal((await panel.browserTask({ sessionId: "A", operation: "navigate", args: { tabId, url: "https://shop.example/checkout" } })).ok, true);
+  const atCheckout = actWith(await observe(), { type: "fill", ref: "e1", text: "x" });
+  await flush();
+  assert.equal(review()?.title, "Allow browser action?");
+  approve(false);
+  assert.equal((await atCheckout).code, "user_denied");
+  panel.destroy();
+});
+
+test("without auto mode, or when the auto mode check fails, the thread card and the action card still appear", async () => {
+  for (const autoMode of [undefined, async () => false, async () => { throw new Error("server down"); }, async () => "yes"]) {
+    const { invoke, panel, views, approve } = createPanel(undefined, 0, autoMode);
+    invoke("harness:browser:show", PANEL_BOUNDS, "A");
+    const opening = panel.browserTask({ sessionId: "A", operation: "open", args: { url: "https://shop.example/products" } });
+    await flush();
+    assert.equal(invoke("harness:browser:state").tabs[0].browserApproval?.title, "Allow browser control for this thread?");
+    approve();
+    const { tabId } = await opening;
+    mockPage(views()[0].webContents);
+    const observed = await panel.browserTask({ sessionId: "A", operation: "observe", args: { tabId } });
+    const acting = panel.browserTask({ sessionId: "A", operation: "act", args: { tabId, observationId: observed.observationId, action: { type: "fill", ref: "e1", text: "x" } } });
+    await flush();
+    assert.equal(invoke("harness:browser:state").tabs[0].browserApproval?.title, "Allow browser action?");
+    approve(false);
+    assert.equal((await acting).code, "user_denied");
+    panel.destroy();
+  }
 });
 
 test("cross-origin redirects reuse thread control but remain fenced by policy, cancellation and closure", async (t) => {

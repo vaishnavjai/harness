@@ -1170,6 +1170,20 @@ browserPanel = createBrowserPanel({
   remoteDebugPort,
   getWindow: () => mainWindow,
   onDeepLink: (urls) => queueDeepLinks(urls),
+  // Auto mode is kept by the Harness server, per chat. Any failure answers "not in auto mode".
+  autoMode: async (sessionId) => {
+    try {
+      if (typeof sessionId !== "string" || !/^[A-Za-z0-9_-]{1,200}$/.test(sessionId)) return false;
+      const server = await runtimeManager.harnessServerInfo();
+      const token = server.clientToken ?? server.ownerToken;
+      if (!server.baseUrl || !token) return false;
+      // loopback-fetch: the auto mode state is held by the locally managed Harness server.
+      const response = await fetch(`${server.baseUrl}/session-auto-mode/${sessionId}`, {
+        headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(5_000),
+      });
+      return response.ok && (await response.json())?.enabled === true;
+    } catch { return false; }
+  },
   checkPolicy: async (input) => {
     if (!DESKTOP_POLICY_ENFORCEMENT_ENABLED) return;
     let code = "policy_unavailable";

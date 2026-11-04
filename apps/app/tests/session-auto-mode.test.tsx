@@ -111,7 +111,8 @@ describe("session auto mode control", () => {
     await flush();
     expect(dialog()?.textContent).toContain("Turn on auto mode for this chat?");
     expect(dialog()?.textContent).toContain("It will still ask before it deletes things or spends money");
-    expect(dialog()?.textContent).toContain("from the name of the tool and the text of the command, so it can miss things");
+    expect(dialog()?.textContent).toContain("click and type in the browser");
+    expect(dialog()?.textContent).toContain("from the name of the tool, the text of the command or the label on the button, so it can miss things");
     expect(dialog()?.textContent).toContain("after 8 hours");
     expect(button("Turn on auto mode")).toBeDefined();
     expect(document.activeElement?.textContent?.trim()).toBe("Cancel");

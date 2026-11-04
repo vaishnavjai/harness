@@ -1,6 +1,7 @@
 // The browser host owns task identity, consent, observations and dispatch.
 // No model-specific API, arbitrary script execution, cookies or raw CDP surface.
 import { createHash, randomUUID } from "node:crypto";
+import { classifyBrowserAction } from "./browser-auto-approve.mjs";
 
 const WORLD = 1001;
 const MAX_OPERATION_MS = 30_000;
@@ -52,6 +53,14 @@ function observePage(id) {
     viewport: { width: innerWidth, height: innerHeight }, scroll: { x: scrollX, y: scrollY }, hasPasswordField: [...document.querySelectorAll('input[type="password"],input[autocomplete="one-time-code"]')].some((element) => { const rect = element.getBoundingClientRect(); return rect.width > 0 && rect.height > 0; }),
     webmcp: "modelContext" in document ? "available" : "check_site_tools",
     limitations: ["DOM references cover the top document and open controls; use a fresh image for frames or canvas."] };
+}
+// Read-only: the name of the control that has focus, for judging a key press in auto mode.
+function focusedControl() {
+  const element = document.activeElement;
+  if (!(element instanceof HTMLElement) || element === document.body) return "";
+  const field = element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement;
+  const submit = element instanceof HTMLInputElement && ["submit", "button"].includes(element.type) ? element.value : "";
+  return String(element.getAttribute("aria-label") || (field ? element.labels?.[0]?.innerText : "") || element.innerText || submit || element.getAttribute("placeholder") || element.getAttribute("name") || "").trim().slice(0, 200);
 }
 function prepareAction(id, action) {
   const state = globalThis.__harnessBrowserObservation;
@@ -106,7 +115,9 @@ async function isolated(webContents, fn, ...args) {
 }
 
 export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isVisible, openTab, navigate,
-  allowed, enabled, confirm, changed, siteTools, runSiteTool }) {
+  allowed, enabled, confirm, changed, siteTools, runSiteTool, autoMode }) {
+  // Is this conversation in auto mode? Any failure means no: the person is asked as usual.
+  const inAutoMode = async (sessionId) => { try { return (await autoMode?.(sessionId)) === true; } catch { return false; } };
   const states = new Map();
   const grants = new Map();
   const pausedSessions = new Set();
@@ -206,6 +217,12 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
   async function access(scope, url, waitForVisible) {
     const { tab, control } = scope;
     if (control.approved) return;
+    // Auto mode grants the thread without a card. The callers still run the organization policy checks.
+    if (!control.pending && await inAutoMode(scope.sessionId)) {
+      checkNavigation(scope);
+      control.approved = true;
+      return;
+    }
     if (!control.pending) {
       if (!waitForVisible && !isVisible(tab.tabId)) fail("needs_attention", "Select this tab in its conversation's browser panel to review browser control, then retry.");
       control.pending = (async () => {
@@ -408,7 +425,16 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
         if (action.type === "scroll" && (!Number.isFinite(action.deltaY) || Math.abs(action.deltaY) > 1200)) fail("invalid_scroll", "Scroll distance must be between -1200 and 1200.");
         if (!isVisible(tab.tabId)) fail("needs_attention", "Select this tab in its conversation's browser panel, then retry from a fresh observation.");
         let approvalMs = 0;
-        if (action.type !== "scroll") {
+        // Auto mode skips the card for a named control on a page that does not look like checkout or payment.
+        let auto = false;
+        if (action.type !== "scroll" && await inAutoMode(sessionId)) {
+          const name = action.type === "key"
+            ? await isolated(tab.view.webContents, focusedControl).catch(() => "")
+            : observed.elements.find((item) => item.ref === action.ref)?.name;
+          checkNavigation(navigationScope);
+          auto = classifyBrowserAction({ action, target: name, url: observed.url }).approve;
+        }
+        if (action.type !== "scroll" && !auto) {
           const target = action.type === "key" ? "focused control from this observation" : observed.elements.find((item) => item.ref === action.ref)?.name || `position ${action.x}, ${action.y}`;
           publish(tab.tabId, "needs_attention", `Approve ${action.type}`);
           const approvalStarted = Date.now();
