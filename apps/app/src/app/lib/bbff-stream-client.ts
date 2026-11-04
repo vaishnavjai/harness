@@ -113,17 +113,28 @@ export async function streamBbffChat(args: StreamBbffChatArgs): Promise<void> {
     return;
   }
 
+  // The reply ends at an explicit `done` or when the stream closes, never at the first `end`:
+  // n8n sends an empty begin/end for the model's tool call before the real answer.
   let doneCalled = false;
+  let gotText = false;
+  let segmentEnded = false;
+  const finish = () => {
+    if (doneCalled) return;
+    doneCalled = true;
+    // A stream that ends without any text is a failed reply, not an empty one.
+    if (gotText) args.onDone();
+    else args.onError("server");
+  };
   const parser = createNdjsonStreamParser({
     onItem: (content) => {
+      if (content.trim() !== "") gotText = true;
+      segmentEnded = false;
       args.onItem(content);
     },
-    onDone: () => {
-      if (!doneCalled) {
-        doneCalled = true;
-        args.onDone();
-      }
+    onSegmentEnd: () => {
+      segmentEnded = true;
     },
+    onDone: finish,
   });
 
   const reader = response.body.getReader();
@@ -166,16 +177,19 @@ export async function streamBbffChat(args: StreamBbffChatArgs): Promise<void> {
     parser.push(decoder.decode());
     parser.end();
 
-    if (!doneCalled && !args.signal?.aborted) {
-      doneCalled = true;
-      args.onDone();
-    }
+    if (!args.signal?.aborted) finish();
   } catch (err) {
     if (args.signal?.aborted || isAbortError(err)) {
       await reader.cancel().catch(() => undefined);
       return;
     }
     if (doneCalled) {
+      return;
+    }
+    // The connection dropped after a finished segment that had text (for example during
+    // n8n's wind-down): the answer is complete, so do not turn it into an error.
+    if (gotText && segmentEnded) {
+      finish();
       return;
     }
     args.onError("network");

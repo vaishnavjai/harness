@@ -438,7 +438,7 @@ describe("bbff stream client", () => {
       },
     });
 
-    mock.push('{"type":"end"}\n');
+    mock.push('{"type":"item","content":"all of it"}\n{"type":"end"}\n');
     await new Promise((r) => setTimeout(r, 10));
 
     mock.error(new Error("socket closed after end"));
@@ -446,6 +446,103 @@ describe("bbff stream client", () => {
 
     expect(doneCalls).toBe(1);
     expect(errorCalls).toBe(0);
+  });
+
+  describe("n8n tool-call streams (empty first segment, answer in the second)", () => {
+    const begin = (run: number) => `{"type":"begin","metadata":{"nodeName":"Orchestrator Agent (Frontend)","runIndex":${run}}}\n`;
+    const end = (run: number) => `{"type":"end","metadata":{"nodeName":"Orchestrator Agent (Frontend)","runIndex":${run}}}\n`;
+    const item = (text: string) => `{"type":"item","content":${JSON.stringify(text)}}\n`;
+
+    function run(onEvent: (e: string) => void) {
+      const mock = createMockStream();
+      const fetchImpl: typeof fetch = async () => new Response(mock.stream, { status: 200 });
+      const promise = streamBbffChat({
+        endpoint: "https://api.example.com/chat",
+        getToken: async () => "token",
+        message: "m",
+        sessionId: "s",
+        fetchImpl,
+        onItem: (c) => onEvent(`item:${c}`),
+        onDone: () => onEvent("done"),
+        onError: (kind) => onEvent(`error:${kind}`),
+      });
+      return { mock, promise };
+    }
+    const tick = () => new Promise((r) => setTimeout(r, 10));
+
+    test("the answer after an empty first segment is delivered, and done waits for the stream to close", async () => {
+      const events: string[] = [];
+      const { mock, promise } = run((e) => events.push(e));
+
+      mock.push(begin(0) + end(0));
+      await tick();
+      expect(events).toEqual([]);
+
+      mock.push(begin(1) + item("Here are ") + item("three places.") + end(1));
+      await tick();
+      expect(events).toEqual(["item:Here are ", "item:three places."]);
+
+      mock.close();
+      await promise;
+      expect(events).toEqual(["item:Here are ", "item:three places.", "done"]);
+    });
+
+    test("text before the tool call and the answer after it both arrive", async () => {
+      const events: string[] = [];
+      const { mock, promise } = run((e) => events.push(e));
+
+      mock.push(begin(0) + item("Let me look. ") + end(0) + begin(1) + item("Found it.") + end(1));
+      mock.close();
+      await promise;
+
+      expect(events).toEqual(["item:Let me look. ", "item:Found it.", "done"]);
+    });
+
+    test("a stream with no text at all is an error, not a silent empty reply", async () => {
+      const events: string[] = [];
+      const { mock, promise } = run((e) => events.push(e));
+
+      mock.push(begin(0) + end(0) + item("  ") + begin(1) + end(1));
+      mock.close();
+      await promise;
+
+      expect(events).toEqual(["item:  ", "error:server"]);
+    });
+
+    test("an explicit done with no text is an error too", async () => {
+      const events: string[] = [];
+      const { mock, promise } = run((e) => events.push(e));
+
+      mock.push('{"type":"done"}\n');
+      mock.close();
+      await promise;
+
+      expect(events).toEqual(["error:server"]);
+    });
+
+    test("the connection dropping after the empty first segment is a network error", async () => {
+      const events: string[] = [];
+      const { mock, promise } = run((e) => events.push(e));
+
+      mock.push(begin(0) + end(0));
+      await tick();
+      mock.error(new Error("socket closed"));
+      await promise;
+
+      expect(events).toEqual(["error:network"]);
+    });
+
+    test("the connection dropping in the middle of the answer is a network error", async () => {
+      const events: string[] = [];
+      const { mock, promise } = run((e) => events.push(e));
+
+      mock.push(begin(0) + end(0) + begin(1) + item("Here are "));
+      await tick();
+      mock.error(new Error("socket closed"));
+      await promise;
+
+      expect(events).toEqual(["item:Here are ", "error:network"]);
+    });
   });
 
   test("getToken that rejects calls onError network and never calls fetch", async () => {

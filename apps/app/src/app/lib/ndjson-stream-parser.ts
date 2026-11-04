@@ -1,7 +1,14 @@
 export type NdjsonHandlers = {
   onItem: (content: string) => void;
+  /** An explicit `{"type":"done"}` line. Nothing after it is read. */
   onDone: () => void;
   onMalformed?: (line: string) => void;
+  /**
+   * One n8n node run finished (`{"type":"end"}`). It is NOT the end of the reply: when the
+   * model calls a tool, n8n sends an empty begin/end pair, runs the tool, then streams the
+   * answer in a second begin/items/end. The reply is over when the stream closes or `done` arrives.
+   */
+  onSegmentEnd?: () => void;
 };
 
 export function createNdjsonStreamParser(handlers: NdjsonHandlers): {
@@ -34,7 +41,9 @@ export function createNdjsonStreamParser(handlers: NdjsonHandlers): {
       if (!doneCalled && typeof payload.content === "string") {
         handlers.onItem(payload.content);
       }
-    } else if (payload.type === "end" || payload.type === "done") {
+    } else if (payload.type === "end") {
+      if (!doneCalled) handlers.onSegmentEnd?.();
+    } else if (payload.type === "done") {
       if (!doneCalled) {
         doneCalled = true;
         handlers.onDone();
