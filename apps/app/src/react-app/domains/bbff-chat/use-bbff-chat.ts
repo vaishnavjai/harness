@@ -16,6 +16,7 @@ import {
 } from "@/app/lib/bbff-session";
 import { streamBbffChat, type BbffStreamErrorKind } from "@/app/lib/bbff-stream-client";
 import { isSupabaseConfigured, readSupabaseConfig } from "@/app/lib/supabase-config";
+import { bbffChatSync } from "@/app/lib/bbff-chat-sync";
 import {
   bbffChatReducer,
   createInitialBbffChatState,
@@ -71,7 +72,7 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
   const [internalChatId, setInternalChatId] = useState<string | null>(options?.chatId ?? null);
   const currentChatId = options?.chatId !== undefined ? options.chatId : internalChatId;
 
-  const [chats, setChats] = useState<BbffChatSummary[]>(() => store.listChats());
+  const [chats, setChats] = useState<BbffChatSummary[]>(() => store.listChats().filter((summary) => (store.getChat(summary.id)?.messages.length ?? 0) > 0));
   const [authStatus, setAuthStatus] = useState<BbffAuthStatus>("loading");
   const [authNotice, setAuthNotice] = useState<string | null>(null);
 
@@ -117,8 +118,28 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
   activeChatIdRef.current = currentChatId;
 
   const refreshChats = useCallback(() => {
-    setChats(store.listChats());
+    setChats(store.listChats().filter((summary) => (store.getChat(summary.id)?.messages.length ?? 0) > 0));
   }, [store]);
+
+  useEffect(() => {
+    if (authStatus !== "signed_in") return;
+    const refresh = () => { void bbffChatSync.pull().then(refreshChats); };
+    refresh();
+    let last = 0;
+    const onFocus = () => {
+      if (Date.now() - last < 15_000) return;
+      last = Date.now();
+      refresh();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [authStatus, refreshChats]);
+
+  useEffect(() => {
+    if (authStatus === "signed_in" && currentChatId) {
+      void bbffChatSync.fetchMessages(currentChatId).then(refreshChats);
+    }
+  }, [authStatus, currentChatId, refreshChats]);
 
   // Auth checking and subscription
   useEffect(() => {
@@ -204,6 +225,7 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
       store.setLastPersona(next);
       const chatId = activeChatIdRef.current;
       if (chatId) store.setChatPersona(chatId, next);
+      if (chatId) void bbffChatSync.syncChat(chatId);
     },
     [store],
   );
@@ -238,6 +260,7 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
         role: "assistant",
         content: accumulated,
       });
+      void bbffChatSync.syncChat(targetChatId);
       refreshChats();
     }
     dispatch({ type: "stop" });
@@ -293,6 +316,7 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
         role: "user",
         content: trimmed,
       });
+      void bbffChatSync.syncChat(targetChatId);
       store.setLastPersona(sentPersonaId);
       refreshChats();
 
@@ -324,6 +348,7 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
                 role: "assistant",
                 content: accumulated,
               });
+              void bbffChatSync.syncChat(targetChatId);
               refreshChats();
             }
             dispatch({ type: "done" });
@@ -412,6 +437,7 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
               role: "assistant",
               content: accumulated,
             });
+            void bbffChatSync.syncChat(targetChatId);
             refreshChats();
           }
           dispatch({ type: "done" });
@@ -430,7 +456,8 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
 
   const selectChat = useCallback((chatId: string) => {
     setInternalChatId(chatId);
-  }, []);
+    void bbffChatSync.fetchMessages(chatId).then(refreshChats);
+  }, [refreshChats]);
 
   const newChat = useCallback(() => {
     if (abortControllerRef.current) {
@@ -446,6 +473,7 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
   const deleteChat = useCallback(
     (chatId: string) => {
       store.deleteChat(chatId);
+      bbffChatSync.markDeleted(chatId);
       refreshChats();
       if (currentChatId === chatId) {
         newChat();

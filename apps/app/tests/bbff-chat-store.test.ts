@@ -130,8 +130,8 @@ describe("bbff chat store", () => {
     });
 
     const retrievedLong = longStore.getChat(chatLong.id);
-    expect(retrievedLong?.title).toBe(`${longText.slice(0, 50)}...`);
-    expect(retrievedLong?.title.length).toBe(53);
+    expect(retrievedLong?.title).toBe(`${longText.slice(0, 50).trimEnd()}…`);
+    expect(retrievedLong?.title.length).toBe(`${longText.slice(0, 50).trimEnd()}…`.length);
 
     // Assistant message first does NOT set title
     const chatAssistant = longStore.createChat();

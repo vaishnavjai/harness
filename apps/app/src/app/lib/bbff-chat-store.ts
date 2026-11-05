@@ -163,7 +163,7 @@ function writeChat(
 function formatTitle(content: string): string {
   const collapsed = content.trim().replace(/\s+/g, " ");
   if (collapsed.length > 50) {
-    return `${collapsed.slice(0, 50)}...`;
+    return `${collapsed.slice(0, 50).trimEnd()}…`;
   }
   return collapsed;
 }
@@ -184,6 +184,8 @@ export function createBbffChatStore(opts?: {
   setChatPersona(chatId: string, bbffId: string | null): BbffChat | null;
   getLastPersona(): string | null;
   setLastPersona(bbffId: string | null): void;
+  importChat(chat: BbffChat): void;
+  mergeMessages(chatId: string, messages: BbffMessage[]): BbffChat | null;
 } {
   const storage = resolveStorage(opts?.storage);
   const now = opts?.now ?? (() => Date.now());
@@ -224,7 +226,9 @@ export function createBbffChatStore(opts?: {
       summaries.sort((a, b) => b.updatedAt - a.updatedAt);
 
       while (summaries.length > MAX_CHATS) {
-        const evicted = summaries.pop();
+        const evictedIndex = summaries.findLastIndex((summary) => (readChat(storage, summary.id)?.messages.length ?? 0) === 0);
+        if (evictedIndex < 0) break;
+        const [evicted] = summaries.splice(evictedIndex, 1);
         if (evicted) {
           safeRemoveItem(storage, `${CHAT_KEY_PREFIX}${evicted.id}`);
         }
@@ -316,6 +320,30 @@ export function createBbffChatStore(opts?: {
       } else {
         safeRemoveItem(storage, LAST_PERSONA_KEY);
       }
+    },
+
+    importChat(chat: BbffChat): void {
+      const summaries = readIndex(storage).filter((item) => item.id !== chat.id);
+      summaries.push({ id: chat.id, title: chat.title, createdAt: chat.createdAt, updatedAt: chat.updatedAt });
+      summaries.sort((a, b) => b.updatedAt - a.updatedAt);
+      while (summaries.length > MAX_CHATS) {
+        const evictedIndex = summaries.findLastIndex((summary) => (readChat(storage, summary.id)?.messages.length ?? 0) === 0);
+        if (evictedIndex < 0) break;
+        const [evicted] = summaries.splice(evictedIndex, 1);
+        if (evicted) safeRemoveItem(storage, `${CHAT_KEY_PREFIX}${evicted.id}`);
+      }
+      writeChat(storage, chat);
+      writeIndex(storage, summaries);
+    },
+
+    mergeMessages(chatId: string, messages: BbffMessage[]): BbffChat | null {
+      const chat = readChat(storage, chatId);
+      if (!chat) return null;
+      const byId = new Map(chat.messages.map((message) => [message.id, message]));
+      for (const message of messages) byId.set(message.id, message);
+      chat.messages = [...byId.values()].sort((a, b) => a.createdAt - b.createdAt);
+      writeChat(storage, chat);
+      return chat;
     },
   };
 }
