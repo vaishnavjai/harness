@@ -13,6 +13,9 @@ mock.module("../src/app/lib/bbff-mode", () => ({ isBbffManagedBuild: () => manag
 mock.module("../src/react-app/domains/session/sidebar/account-status-menu", () => ({
   AccountStatusMenu: () => <button type="button" aria-label="Account menu" />,
 }));
+mock.module("../src/react-app/kernel/platform", () => ({ usePlatform: () => ({ capabilities: { revealInFileManager: true } }) }));
+mock.module("../src/react-app/domains/cloud/brand-theme", () => ({ useBrandAppName: () => "Harness", useBrandLogoUrl: () => null }));
+mock.module("../src/react-app/shell/notification-center", () => ({ NotificationBell: () => <button type="button" aria-label="Notifications" /> }));
 const { BbffPillNav } = await import("../src/react-app/domains/session/sidebar/bbff-pill-nav");
 
 GlobalRegistrator.register({ url: "http://localhost/" });
@@ -24,7 +27,8 @@ function render(path = "/bbff", overrides: { dashboard?: boolean; dashboardActiv
   const root = createRoot(container);
   roots.push(root);
   act(() => root.render(<MemoryRouter initialEntries={[path]}><><BbffPillNav
-    selectedWorkspaceId="workspace-1" newTaskDisabled={overrides.newTaskDisabled ?? false} onCreateTaskInWorkspace={overrides.callbacks?.create ?? (() => {})}
+    selectedWorkspaceId="workspace-1" workspaceSessionGroups={[]} onSelectWorkspace={() => {}} onOpenCreateWorkspace={() => {}} onOpenRenameWorkspace={() => {}} onRevealWorkspace={() => {}} onForgetWorkspace={() => {}}
+    newTaskDisabled={overrides.newTaskDisabled ?? false} onCreateTaskInWorkspace={overrides.callbacks?.create ?? (() => {})}
     onOpenSessionSearch={overrides.callbacks?.search ?? (() => {})} onOpenDashboard={overrides.dashboard === false ? undefined : overrides.callbacks?.dashboard ?? (() => {})} dashboardActive={overrides.dashboardActive} extensionsActive={overrides.extensionsActive} onOpenExtensions={overrides.callbacks?.extensions ?? (() => {})}
     onOpenSettings={overrides.callbacks?.settings ?? (() => {})} sidebarOpen={overrides.sidebarOpen ?? false} onToggleSidebar={overrides.callbacks?.toggle ?? (() => {})}
     onOpenAccountSettings={() => {}} status={{ clientConnected: true, harnessServerStatus: "connected", developerMode: false, showConnectionStatus: false, providerConnectedIds: [], mcpConnectedCount: 0 }}
@@ -43,14 +47,14 @@ describe("BBFF pill navigation", () => {
     expect(nav).toBeTruthy();
     const labels = Array.from(nav?.querySelectorAll("button[aria-label]") ?? []).map((button) => button.getAttribute("aria-label"));
     expect(labels).toEqual([
-      "New session", "Search", "Dashboard", "Library",
+      "New session", "Search", "Notifications", "Dashboard", "Library",
       ...bbffSidebarFeatures().map((feature) => ({
         "bbff_feature.personas.title": "BBFFs",
         "bbff_feature.reminders.title": "Reminders",
         "bbff_feature.calendar.title": "Calendar",
         "bbff_feature.calls.title": "Calls",
       }[feature.titleKey] ?? feature.titleKey)),
-      "Sessions", "Settings", "Account menu",
+      "Workspaces", "Expand menu", "Settings", "Account menu",
     ]);
     expect(nav?.querySelector('[aria-label="BBFF Chat"]')).toBeNull();
   });
@@ -72,14 +76,14 @@ describe("BBFF pill navigation", () => {
     expect(container.querySelector('[aria-label="BBFF Chat"]')).toBeNull();
     expect(container.querySelector('[aria-label="Settings"]')?.getAttribute("aria-current")).toBeNull();
     expect(container.querySelector('[aria-label="BBFFs"]')?.getAttribute("aria-current")).toBe("page");
-    expect(container.querySelector('[aria-label="Sessions"]')?.getAttribute("aria-pressed")).toBe("false");
+    expect(container.querySelector('[aria-label="Expand menu"]')?.getAttribute("aria-pressed")).toBe("false");
     const button = (name: string) => container.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
     act(() => button("New session")?.click());
     act(() => button("Search")?.click());
     act(() => button("Dashboard")?.click());
     act(() => button("Library")?.click());
     act(() => button("Settings")?.click());
-    act(() => button("Sessions")?.click());
+    act(() => button("Expand menu")?.click());
     expect(callbacks.create).not.toHaveBeenCalled();
     expect(callbacks.search).toHaveBeenCalledTimes(1);
     expect(callbacks.dashboard).toHaveBeenCalledTimes(1);
@@ -89,7 +93,7 @@ describe("BBFF pill navigation", () => {
     expect(container.querySelector('[data-testid="location"]')?.textContent).toBe("/personas");
     cleanup();
     const openDrawer = render("/", { sidebarOpen: true });
-    expect(openDrawer.querySelector('[aria-label="Sessions"]')?.getAttribute("aria-pressed")).toBe("true");
+    expect(openDrawer.querySelector('[aria-label="Collapse menu"]')?.getAttribute("aria-pressed")).toBe("true");
   });
 
   test("outside pointer dismissal ignores body portaled menus and dialogs", () => {

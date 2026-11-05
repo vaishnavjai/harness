@@ -730,6 +730,27 @@ function isSessionActivityStatus(status: string | undefined): status is SessionA
   return status === "idle" || status === "thinking" || status === "responding" || status === "error" || status === "compacting" || status === "waiting";
 }
 
+export function useSidebarSessionEffects(props: Pick<AppSidebarProps, "selectedWorkspaceId" | "selectedSessionId" | "sessionStatusById">) {
+  const expandWorkspace = useUiStateStore((state) => state.expandWorkspace);
+  const previousSessionStatusRef = React.useRef<Record<string, string>>({});
+  React.useEffect(() => {
+    const statuses = props.sessionStatusById ?? {};
+    const previous = previousSessionStatusRef.current;
+    const selectedId = props.selectedSessionId;
+    const store = useSessionManagementStore.getState();
+    for (const [sessionId, status] of Object.entries(statuses)) {
+      if (sessionId === selectedId) { store.clearUnread(sessionId); continue; }
+      if (isActiveWorkSessionStatus(previous[sessionId]) && status === "idle") store.markUnread(sessionId);
+    }
+    if (selectedId) store.clearUnread(selectedId);
+    previousSessionStatusRef.current = statuses;
+  }, [props.selectedSessionId, props.sessionStatusById]);
+  React.useEffect(() => {
+    const id = props.selectedWorkspaceId.trim();
+    if (id) expandWorkspace(id);
+  }, [props.selectedWorkspaceId, expandWorkspace]);
+}
+
 export function AppSidebar(props: AppSidebarProps) {
   const { open, isMobile } = useSidebar();
   const location = useLocation();
@@ -745,7 +766,6 @@ export function AppSidebar(props: AppSidebarProps) {
     [expandedWorkspaceIdList],
   );
   const [previewCountByWorkspaceId, setPreviewCountByWorkspaceId] = React.useState<Record<string, number>>({});
-  const previousSessionStatusRef = React.useRef<Record<string, string>>({});
   const sessionNumberShortcutByTarget = React.useMemo(
     () => new Map(props.sessionNumberShortcuts.targets.map((target) => [
       sessionNumberShortcutTargetKey(target.workspaceId, target.sessionId),
@@ -754,33 +774,6 @@ export function AppSidebar(props: AppSidebarProps) {
     [props.sessionNumberShortcuts.targets],
   );
 
-  // Green unread dots: agent finished while the user was on another session.
-  React.useEffect(() => {
-    const statuses = props.sessionStatusById ?? {};
-    const previous = previousSessionStatusRef.current;
-    const selectedId = props.selectedSessionId;
-    const store = useSessionManagementStore.getState();
-
-    for (const [sessionId, status] of Object.entries(statuses)) {
-      if (sessionId === selectedId) {
-        store.clearUnread(sessionId);
-        continue;
-      }
-      const prior = previous[sessionId];
-      if (isActiveWorkSessionStatus(prior) && status === "idle") {
-        store.markUnread(sessionId);
-      }
-    }
-
-    if (selectedId) store.clearUnread(selectedId);
-    previousSessionStatusRef.current = statuses;
-  }, [props.selectedSessionId, props.sessionStatusById]);
-
-  React.useEffect(() => {
-    const id = props.selectedWorkspaceId.trim();
-    if (!id) return;
-    expandWorkspace(id);
-  }, [props.selectedWorkspaceId, expandWorkspace]);
 
   const previewCount = (workspaceId: string) =>
     previewCountByWorkspaceId[workspaceId] ?? MAX_SESSIONS_PREVIEW;

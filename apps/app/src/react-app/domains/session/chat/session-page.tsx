@@ -55,7 +55,7 @@ import { useDenAuth } from "../../cloud/den-auth-provider";
 import { WorkbenchPanelGroup, PRIMARY_PANEL_ID, SECONDARY_PANEL_ID } from "./workbench-panel-group";
 import ProviderAuthModal, { type ProviderAuthModalProps } from "../../connections/provider-auth/provider-auth-modal";
 import { RenameSessionModal } from "../modals/rename-session-modal";
-import { AppSidebar } from "../sidebar/app-sidebar";
+import { AppSidebar, useSidebarSessionEffects } from "../sidebar/app-sidebar";
 import { BbffPillNav } from "../sidebar/bbff-pill-nav";
 import { BbffHistoryPill } from "../../bbff-shared/bbff-history-pill";
 import { BbffTopCluster } from "../../bbff-shared/bbff-top-cluster";
@@ -132,7 +132,6 @@ const STARTUP_SKELETON_ROWS = [
 const EMPTY_TRANSCRIPT_TARGETS: OpenTarget[] = [];
 const EMPTY_SESSION_REFERENCE_INVENTORIES: readonly SessionReferenceInventory[] = [];
 const BBFF_PILL_COLUMN_OFFSET = {
-  drawer: "**:data-[slot=sidebar-container]:left-20",
   content: "ml-20",
 };
 
@@ -469,6 +468,7 @@ export function SessionPage(props: SessionPageProps) {
   const sidebarOpen = useUiStateStore((state) => state.sidebarOpen);
   const setSidebarOpen = useUiStateStore((state) => state.setSidebarOpen);
   const bbffManagedBuild = isBbffManagedBuild();
+  useSidebarSessionEffects({ selectedWorkspaceId: props.sidebar.selectedWorkspaceId, selectedSessionId: props.sidebar.selectedSessionId, sessionStatusById: props.sidebar.sessionStatusById });
   useEffect(() => {
     if (bbffManagedBuild) setSidebarOpen(false);
   }, [bbffManagedBuild, setSidebarOpen]);
@@ -483,7 +483,7 @@ export function SessionPage(props: SessionPageProps) {
       if (!(target instanceof Element)) return;
       if (!shouldDismissBbffSidebarPointerDown(
         target,
-        document.querySelector('[data-slot="sidebar-container"]'),
+        null,
         document.querySelector("[data-bbff-pill-nav]"),
       )) return;
       setSidebarOpen(false);
@@ -1427,7 +1427,6 @@ export function SessionPage(props: SessionPageProps) {
         onOpenChange={setSidebarOpen}
         className={cn(
           "relative min-h-0 flex-1 mac:bg-transparent",
-          bbffManagedBuild && !isMobile && BBFF_PILL_COLUMN_OFFSET.drawer,
           leftSidebarResizing &&
             "**:data-[slot=sidebar-container]:transition-none **:data-[slot=sidebar-gap]:transition-none",
           !shellConfig.sidebar && "**:data-[slot=sidebar-gap]:hidden",
@@ -1436,7 +1435,7 @@ export function SessionPage(props: SessionPageProps) {
         )}
         style={sidebarProviderStyle}
       >
-        <AppSidebar
+        {!(bbffManagedBuild && !isMobile) ? <AppSidebar
           sessionNumberShortcuts={props.sessionNumberShortcuts}
           workspaceSessionGroups={props.sidebar.workspaceSessionGroups}
           selectedWorkspaceId={props.sidebar.selectedWorkspaceId}
@@ -1509,10 +1508,17 @@ export function SessionPage(props: SessionPageProps) {
             harnessConnectState: props.statusBar?.harnessConnectState,
             onSendFeedback: props.onSendFeedback,
           }}
-        />
+        /> : null}
         {bbffManagedBuild && !isMobile ? (
           <BbffPillNav
             selectedWorkspaceId={props.sidebar.selectedWorkspaceId}
+            workspaceSessionGroups={props.sidebar.workspaceSessionGroups}
+            onSelectWorkspace={props.sidebar.onSelectWorkspace}
+            onOpenCreateWorkspace={props.sidebar.onOpenCreateWorkspace}
+            onOpenRenameWorkspace={props.sidebar.onOpenRenameWorkspace}
+            onRevealWorkspace={props.sidebar.onRevealWorkspace}
+            onShareWorkspace={props.sidebar.onShareWorkspace}
+            onForgetWorkspace={props.sidebar.onForgetWorkspace}
             newTaskDisabled={props.sidebar.newTaskDisabled}
             onCreateTaskInWorkspace={props.sidebar.onCreateTaskInWorkspace}
             onOpenSessionSearch={props.sidebar.onOpenSessionSearch}
@@ -1562,7 +1568,7 @@ export function SessionPage(props: SessionPageProps) {
             )}
           >
             <div className="flex min-w-0 items-center gap-3">
-              {shellConfig.sidebar ? <MainSidebarControls onOpenSessionSearch={props.sidebar.onOpenSessionSearch} /> : null}
+              {shellConfig.sidebar ? <MainSidebarControls keepVisibleWhenOpen={bbffManagedBuild && !isMobile} onOpenSessionSearch={props.sidebar.onOpenSessionSearch} history={bbffManagedBuild && !isMobile ? { canGoBack: canGoBackInConversationHistory, canGoForward: canGoForwardInConversationHistory, onNavigate: navigateConversationHistory } : undefined} /> : null}
               {parentSessionLink && !props.primarySlot && !hasMainContentTakeover ? (
                 <Tooltip>
                   <TooltipTrigger

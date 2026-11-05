@@ -2604,6 +2604,8 @@ export default {
   "bbff_pillnav.sessions": "Sessions",
   "bbff_pillnav.account": "Account",
   "bbff_pillnav.chat": "BBFF Chat",
+  "bbff_pillnav.expand": "Expand menu",
+  "bbff_pillnav.collapse": "Collapse menu",
   // ---- BBFF pill navigation: END ----
 
   // ---- BBFF shell: START ----

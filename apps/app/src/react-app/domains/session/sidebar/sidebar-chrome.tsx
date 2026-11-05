@@ -80,13 +80,17 @@ export function SidebarActions({ onOpenSessionSearch }: { onOpenSessionSearch?: 
   );
 }
 
-export function MainSidebarControls({ onOpenSessionSearch }: { onOpenSessionSearch?: () => void }) {
+export function MainSidebarControls({ onOpenSessionSearch, keepVisibleWhenOpen = false, history }: { onOpenSessionSearch?: () => void; keepVisibleWhenOpen?: boolean; history?: ConversationHistoryControls }) {
   const { open, isMobile, openMobile } = useSidebar();
   const { config } = useShellConfig();
-  if (open && !isMobile) return null;
+  if (open && !isMobile && !keepVisibleWhenOpen) return null;
   return (
     <div className="flex shrink-0 items-center gap-1 titlebar-no-drag">
       <SidebarToggle surface="main" />
+      {history ? <div className="flex gap-0.5" role="group" aria-label="Conversation history controls">
+        <Button variant="ghost" size="icon-sm" aria-label="Back in conversation history" title="Back in conversation history" data-conversation-history-control="back" disabled={!history.canGoBack} onClick={() => history.onNavigate("back")}><ArrowLeft /></Button>
+        <Button variant="ghost" size="icon-sm" aria-label="Forward in conversation history" title="Forward in conversation history" data-conversation-history-control="forward" disabled={!history.canGoForward} onClick={() => history.onNavigate("forward")}><ArrowRight /></Button>
+      </div> : null}
       {isMobile && openMobile ? (
         <div aria-hidden="true" className="flex gap-0.5">
           {onOpenSessionSearch ? <span className="size-8" /> : null}
