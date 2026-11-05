@@ -1,0 +1,92 @@
+/** @jsxImportSource react */
+import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { MemoryRouter, useLocation } from "react-router";
+import { bbffSidebarFeatures } from "../src/react-app/shell/bbff-features";
+
+let managed = true;
+mock.module("../src/app/lib/bbff-mode", () => ({ isBbffManagedBuild: () => managed }));
+mock.module("../src/react-app/domains/session/sidebar/account-status-menu", () => ({
+  AccountStatusMenu: () => <button type="button" aria-label="Account menu" />,
+}));
+const { BbffPillNav } = await import("../src/react-app/domains/session/sidebar/bbff-pill-nav");
+
+GlobalRegistrator.register({ url: "http://localhost/" });
+Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { configurable: true, value: true });
+let roots: Root[] = [];
+function render(path = "/bbff", overrides: { dashboard?: boolean; dashboardActive?: boolean; extensionsActive?: boolean; newTaskDisabled?: boolean; sidebarOpen?: boolean; callbacks?: { create?: () => void; search?: () => void; dashboard?: () => void; extensions?: () => void; settings?: () => void; toggle?: () => void } } = {}) {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  roots.push(root);
+  act(() => root.render(<MemoryRouter initialEntries={[path]}><><BbffPillNav
+    selectedWorkspaceId="workspace-1" newTaskDisabled={overrides.newTaskDisabled ?? false} onCreateTaskInWorkspace={overrides.callbacks?.create ?? (() => {})}
+    onOpenSessionSearch={overrides.callbacks?.search ?? (() => {})} onOpenDashboard={overrides.dashboard === false ? undefined : overrides.callbacks?.dashboard ?? (() => {})} dashboardActive={overrides.dashboardActive} extensionsActive={overrides.extensionsActive} onOpenExtensions={overrides.callbacks?.extensions ?? (() => {})}
+    onOpenSettings={overrides.callbacks?.settings ?? (() => {})} sidebarOpen={overrides.sidebarOpen ?? false} onToggleSidebar={overrides.callbacks?.toggle ?? (() => {})}
+    onOpenAccountSettings={() => {}} status={{ clientConnected: true, harnessServerStatus: "connected", developerMode: false, showConnectionStatus: false, providerConnectedIds: [], mcpConnectedCount: 0 }}
+  /><LocationRead /></></MemoryRouter>));
+  return container;
+}
+function LocationRead() { const location = useLocation(); return <output data-testid="location">{location.pathname}</output>; }
+function cleanup() { act(() => roots.forEach((root) => root.unmount())); roots = []; document.body.replaceChildren(); }
+afterEach(() => { cleanup(); managed = true; });
+afterAll(async () => { await GlobalRegistrator.unregister(); });
+
+describe("BBFF pill navigation", () => {
+  test("renders a labeled nav and every registered destination in order", () => {
+    const container = render();
+    const nav = container.querySelector("nav[aria-label='Main navigation']");
+    expect(nav).toBeTruthy();
+    const labels = Array.from(nav?.querySelectorAll("button[aria-label]") ?? []).map((button) => button.getAttribute("aria-label"));
+    expect(labels).toEqual([
+      "New session", "Search", "Dashboard", "Library", "BBFF Chat",
+      ...bbffSidebarFeatures().map((feature) => ({
+        "bbff_feature.personas.title": "BBFFs",
+        "bbff_feature.reminders.title": "Reminders",
+        "bbff_feature.calendar.title": "Calendar",
+        "bbff_feature.calls.title": "Calls",
+      }[feature.titleKey] ?? feature.titleKey)),
+      "Sessions", "Settings", "Account menu",
+    ]);
+    expect(nav?.querySelector('[aria-label="BBFF Chat"]')?.getAttribute("aria-current")).toBe("page");
+  });
+
+  test("dashboard is omitted when its handler is absent and managed builds gate the pill", () => {
+    cleanup();
+    const container = render("/", { dashboard: false });
+    expect(container.querySelector('[aria-label="Dashboard"]')).toBeNull();
+    managed = false;
+    cleanup();
+    const hidden = render();
+    expect(hidden.querySelector("[data-bbff-pill-nav]")).toBeNull();
+  });
+
+  test("active states, click handlers, disabled new task, and Sessions pressed state work", () => {
+    const callbacks = { create: mock(() => {}), search: mock(() => {}), dashboard: mock(() => {}), extensions: mock(() => {}), settings: mock(() => {}), toggle: mock(() => {}) };
+    const container = render("/personas", { callbacks, dashboardActive: true, extensionsActive: true, newTaskDisabled: true });
+    expect(container.querySelector('[aria-label="Dashboard"]')?.getAttribute("aria-current")).toBe("page");
+    expect(container.querySelector('[aria-label="BBFF Chat"]')?.getAttribute("aria-current")).toBeNull();
+    expect(container.querySelector('[aria-label="Settings"]')?.getAttribute("aria-current")).toBeNull();
+    expect(container.querySelector('[aria-label="BBFFs"]')?.getAttribute("aria-current")).toBe("page");
+    expect(container.querySelector('[aria-label="Sessions"]')?.getAttribute("aria-pressed")).toBe("false");
+    const button = (name: string) => container.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
+    act(() => button("New session")?.click());
+    act(() => button("Search")?.click());
+    act(() => button("Dashboard")?.click());
+    act(() => button("Library")?.click());
+    act(() => button("Settings")?.click());
+    act(() => button("Sessions")?.click());
+    expect(callbacks.create).not.toHaveBeenCalled();
+    expect(callbacks.search).toHaveBeenCalledTimes(1);
+    expect(callbacks.dashboard).toHaveBeenCalledTimes(1);
+    expect(callbacks.extensions).toHaveBeenCalledTimes(1);
+    expect(callbacks.settings).toHaveBeenCalledTimes(1);
+    expect(callbacks.toggle).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[data-testid="location"]')?.textContent).toBe("/personas");
+    cleanup();
+    const openDrawer = render("/", { sidebarOpen: true });
+    expect(openDrawer.querySelector('[aria-label="Sessions"]')?.getAttribute("aria-pressed")).toBe("true");
+  });
+});
