@@ -50,6 +50,9 @@ import type {
   CloudMcpSubmissionResult,
 } from "@/react-app/domains/connections/cloud-mcp-submit-readiness";
 import { ReactSessionComposer } from "./composer/composer";
+import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { BbffModeToggle } from "@/react-app/domains/bbff-shared/bbff-mode-toggle";
 import { sessionComposerDiagnosticReasons } from "./composer/composer-diagnostics";
 import { WorkspaceRunModeMenu } from "./composer/workspace-run-mode-menu";
 import { SessionAutoModeControl, SessionAutoModePermissionHint } from "./composer/session-auto-mode";
@@ -960,6 +963,13 @@ function composerSessionHasContent(state: ComposerSessionState | undefined) {
 function hiddenMessageCount(snapshot: HarnessSessionHistory, revertMessageId: string): number {
   const index = snapshot.messages.findIndex((message) => message.info.id === revertMessageId);
   return index < 0 ? snapshot.messages.length : snapshot.messages.length - index;
+}
+
+export function ActiveSessionBbffModeToggle() {
+  const isMobile = useIsMobile();
+  return isBbffManagedBuild() && !isMobile
+    ? <div className="mt-2 flex justify-center"><BbffModeToggle mode="harness" /></div>
+    : null;
 }
 
 export function SessionSurface(props: SessionSurfaceProps) {
@@ -3649,6 +3659,7 @@ export function SessionSurface(props: SessionSurfaceProps) {
             ) : null
           }
         />
+        <ActiveSessionBbffModeToggle />
         </>}
       </div>
       {/* Error display moved inline into the session conversation area */}
