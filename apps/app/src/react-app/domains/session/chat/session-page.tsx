@@ -6,7 +6,7 @@ import type { CSSProperties } from "react";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { usePanelRef } from "react-resizable-panels";
 import { DesktopUpdateButton } from "../../settings/state/desktop-updater-provider";
-import { ArrowLeft, Cloud, FileText, Globe, Maximize2, MoreHorizontal, PanelRight, TextSearch, X, Zap } from "lucide-react";
+import { ArrowLeft, Cloud, FileText, Globe, Maximize2, MoreHorizontal, PanelRight, Plus, TextSearch, X, Zap } from "lucide-react";
 
 import { resolveExtensionIconSrc } from "@/react-app/design-system/extension-icon-src";
 import { t } from "../../../../i18n";
@@ -57,6 +57,9 @@ import ProviderAuthModal, { type ProviderAuthModalProps } from "../../connection
 import { RenameSessionModal } from "../modals/rename-session-modal";
 import { AppSidebar } from "../sidebar/app-sidebar";
 import { BbffPillNav } from "../sidebar/bbff-pill-nav";
+import { BbffHistoryPill } from "../../bbff-shared/bbff-history-pill";
+import { BbffTopCluster } from "../../bbff-shared/bbff-top-cluster";
+import { PillIconButton } from "../../../design-system/bbff";
 import { shouldDismissBbffSidebarPointerDown } from "../sidebar/bbff-sidebar-dismissal";
 import { MainSidebarControls } from "../sidebar/sidebar-chrome";
 import { MobileChatActions, MobileChatNavigation } from "./mobile-chat-navigation";
@@ -132,6 +135,26 @@ const BBFF_PILL_COLUMN_OFFSET = {
   drawer: "**:data-[slot=sidebar-container]:left-20",
   content: "ml-20",
 };
+
+function BbffHarnessHistory({ sessions, selectedSessionId, selectedWorkspaceId, newTaskDisabled, onOpenSession, onCreateTaskInWorkspace }: {
+  sessions: WorkspaceSessionGroup["sessions"];
+  selectedSessionId: string | null;
+  selectedWorkspaceId: string;
+  newTaskDisabled: boolean;
+  onOpenSession: (workspaceId: string, sessionId: string) => void;
+  onCreateTaskInWorkspace: (workspaceId: string) => void;
+}) {
+  const options = [...sessions]
+    .filter((session) => !session.time?.archived)
+    .sort((left, right) => (right.time?.updated ?? right.time?.created ?? 0) - (left.time?.updated ?? left.time?.created ?? 0))
+    .slice(0, 50)
+    .map((session) => ({ id: session.id, title: session.title.trim() || "Untitled" }));
+  const createTask = () => onCreateTaskInWorkspace(selectedWorkspaceId);
+  return <BbffTopCluster>
+    <BbffHistoryPill ariaLabel={t("bbff_shell.history_aria")} value={selectedSessionId ?? ""} options={options} placeholderLabel={t("bbff_shell.new_session")} placeholderDisabled={newTaskDisabled} onSelect={(id) => id ? onOpenSession(selectedWorkspaceId, id) : createTask()} testId="bbff-session-history" title={t("bbff_shell.history_label")} />
+    <PillIconButton icon={Plus} label={t("bbff_shell.new_session")} disabled={newTaskDisabled} onClick={createTask} data-testid="bbff-new-session" className="size-10 border-[var(--bbff-border)] bg-[var(--bbff-surface)]" />
+  </BbffTopCluster>;
+}
 
 export type OpenSessionTab = WorkbenchSessionTab;
 
@@ -1398,7 +1421,7 @@ export function SessionPage(props: SessionPageProps) {
       isReferenceCurrent={props.isSessionReferenceCurrent}
       onOpenReference={handleOpenSessionReference}
     >
-    <div data-chat-viewport className="flex h-full min-h-0 flex-col bg-[radial-gradient(circle_at_top,rgba(74,111,255,0.12),transparent_42%),var(--app-bg,#0b1020)] text-dls-text max-lg:fixed max-lg:inset-x-0 max-lg:top-[var(--chat-viewport-top,0px)] max-lg:h-[var(--chat-viewport-height,100dvh)] max-lg:overflow-hidden max-lg:pt-[env(safe-area-inset-top)] mac:bg-transparent">
+    <div data-chat-viewport data-bbff-skin={bbffManagedBuild && !isMobile ? "dark" : undefined} data-theme={bbffManagedBuild && !isMobile ? "dark" : undefined} className="flex h-full min-h-0 flex-col bg-[radial-gradient(circle_at_top,rgba(74,111,255,0.12),transparent_42%),var(--app-bg,#0b1020)] text-dls-text max-lg:fixed max-lg:inset-x-0 max-lg:top-[var(--chat-viewport-top,0px)] max-lg:h-[var(--chat-viewport-height,100dvh)] max-lg:overflow-hidden max-lg:pt-[env(safe-area-inset-top)] mac:bg-transparent">
       <SidebarProvider
         open={sidebarOpen}
         onOpenChange={setSidebarOpen}
@@ -1518,8 +1541,16 @@ export function SessionPage(props: SessionPageProps) {
         ) : null}
         <SidebarInset
           data-bbff-shell={bbffManagedBuild && !isMobile ? "true" : undefined}
-          className={cn("min-h-0 min-w-0 overflow-hidden bg-sidebar mac:bg-transparent", bbffManagedBuild && !isMobile && BBFF_PILL_COLUMN_OFFSET.content)}
+          className={cn("relative min-h-0 min-w-0 overflow-hidden bg-sidebar mac:bg-transparent", bbffManagedBuild && !isMobile && BBFF_PILL_COLUMN_OFFSET.content)}
         >
+          {bbffManagedBuild && !isMobile && !props.primarySlot && !hasMainContentTakeover && <BbffHarnessHistory
+            sessions={props.sidebar.workspaceSessionGroups.find((group) => group.workspace.id === props.sidebar.selectedWorkspaceId)?.sessions ?? []}
+            selectedSessionId={props.sidebar.selectedSessionId}
+            selectedWorkspaceId={props.sidebar.selectedWorkspaceId}
+            newTaskDisabled={props.sidebar.newTaskDisabled}
+            onOpenSession={props.sidebar.onOpenSession}
+            onCreateTaskInWorkspace={props.sidebar.onCreateTaskInWorkspace}
+          />}
           {sidebarOnlyChrome ? <MobileChatNavigation /> : <header
             data-session-header
             data-sidebar-hidden={!shellConfig.sidebar || !sidebarOpen || isMobile}

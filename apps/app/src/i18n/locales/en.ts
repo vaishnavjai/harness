@@ -2606,6 +2606,12 @@ export default {
   "bbff_pillnav.chat": "BBFF Chat",
   // ---- BBFF pill navigation: END ----
 
+  // ---- BBFF shell: START ----
+  "bbff_shell.history_label": "Session history",
+  "bbff_shell.history_aria": "Select a session",
+  "bbff_shell.new_session": "New session",
+  // ---- BBFF shell: END ----
+
   // ---- BBFF feature strings: END ----
 } as const;
 

@@ -1,10 +1,12 @@
 /** @jsxImportSource react */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useInRouterContext, useNavigate } from "react-router";
-import { Clock3, MessageSquare, Plus, Trash2, ChevronDown, PanelRight } from "lucide-react";
+import { MessageSquare, Plus, Trash2, ChevronDown, PanelRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BbffSkinScope, ChatBubble, GradientHeadline, GlassSurface, PillIconButton } from "../../design-system/bbff";
 import { BbffModeToggle } from "../bbff-shared/bbff-mode-toggle";
+import { BbffHistoryPill } from "../bbff-shared/bbff-history-pill";
+import { BbffTopCluster } from "../bbff-shared/bbff-top-cluster";
 import { MarkdownBlock } from "@/components/markdown/markdown";
 import { artifactEntries } from "@/app/lib/bbff-artifacts";
 import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
@@ -138,14 +140,12 @@ export function BbffChatPage({
   const inRouter = useInRouterContext();
   const chatColumn = (
     <BbffSkinScope className="relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-black text-white">
-      <div className="pointer-events-none absolute right-4 top-4 z-20 flex max-w-[calc(100%-2rem)] flex-wrap items-center justify-end gap-2 sm:right-6 sm:top-6">
-        <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-2">
+      <BbffTopCluster>
           {showPersonas && <GlassSurface className="relative flex h-10 items-center"><select value={personaId ?? ""} onChange={(e) => selectPersona(e.target.value || null)} disabled={streaming} className="h-full max-w-[180px] appearance-none truncate bg-transparent py-2 pl-3 pr-8 text-sm text-white outline-none" aria-label="Choose a persona" data-testid="bbff-persona-picker"><option value="">No persona</option>{personaId && !selectedPersona && <option value={personaId}>{personas.status === "loading" ? "Loading..." : "Unavailable BBFF"}</option>}{personas.personas.map((p) => <option key={p.id} value={p.id}>{`${p.emoji} ${p.name}`}</option>)}</select><ChevronDown className="pointer-events-none absolute right-3" size={14} aria-hidden="true" /></GlassSurface>}
-          {chats.length > 0 && <GlassSurface className="flex h-10 items-center gap-1 pl-3"><Clock3 size={16} aria-hidden="true" /><select value={currentChatId ?? ""} onChange={(e) => e.target.value ? handleSelectChat(e.target.value) : handleNewChat()} className="h-full max-w-[180px] appearance-none bg-transparent px-2 text-sm text-white outline-none" aria-label="Select past chat"><option value="">Current / New</option>{chats.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}</select>{currentChatId && <PillIconButton icon={Trash2} label="Delete this chat" onClick={() => handleDeleteChat(currentChatId)} />}</GlassSurface>}
+          {chats.length > 0 && <><BbffHistoryPill ariaLabel="Select past chat" value={currentChatId ?? ""} options={chats.map((chat) => ({ id: chat.id, title: chat.title }))} placeholderLabel="Current / New" onSelect={(id) => id ? handleSelectChat(id) : handleNewChat()} testId="bbff-chat-history" />{currentChatId && <PillIconButton icon={Trash2} label="Delete this chat" onClick={() => handleDeleteChat(currentChatId)} />}</>}
           {artifacts.length > 0 && <Button type="button" variant="outline" aria-pressed={panelOpen} onClick={() => setPanelOpen((open) => !open)} data-testid="bbff-artifacts-toggle" className="h-10 rounded-full border-[var(--bbff-border)] bg-[var(--bbff-surface)] text-sm text-white"><PanelRight size={16} className="mr-2" />{t("bbff_feature.artifacts.toggle", { n: artifacts.length })}</Button>}
           <PillIconButton icon={Plus} label="New chat" onClick={handleNewChat} data-testid="bbff-new-chat" className="size-10 border-[var(--bbff-border)] bg-[var(--bbff-surface)]" />
-        </div>
-      </div>
+      </BbffTopCluster>
       <div ref={scrollRef} onScroll={handleScroll} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4 pt-16 sm:px-8 sm:pt-20">
         {messages.length <= 2 && <div className="mx-auto flex min-h-[22vh] w-full max-w-4xl flex-col items-center justify-end pb-5" data-testid="bbff-empty-state">{messages.length === 0 && <div className="min-h-[clamp(100px,24vh,240px)] w-full" data-testid="bbff-avatar-slot" />}<GradientHeadline className="text-center text-[clamp(2rem,5vw,4.5rem)]">{t("bbff_chatskin.headline")}</GradientHeadline>{authNotice !== null && <p className="mt-2 text-sm text-white/60" data-testid="bbff-auth-notice">{authNotice}</p>}</div>}
         <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 py-4">
