@@ -1,27 +1,36 @@
 import { isBbffManagedBuild } from "./bbff-mode";
 import { getBbffDataClient, type BbffDataClient } from "./bbff-data";
 import { getSharedAccessTokenProvider, type AccessTokenProvider } from "./bbff-session";
-import { createBbffChatStore, type BbffChat, type BbffMessage } from "./bbff-chat-store";
+import { bbffChatVersion, createBbffChatStore, type BbffChat, type BbffMessage } from "./bbff-chat-store";
 import { isSupabaseConfigured, readSupabaseConfig } from "./supabase-config";
 
-type CloudChat = { id: string; title: string; created_at: string; updated_at: string; bbff_id: string | null };
+type CloudChat = { id: string; title: string; created_at: string; updated_at: string; bbff_id: string | null; messages?: { count: number }[] };
 type CloudMessage = { id: string; role: "user" | "assistant"; content: string; created_at: string };
-type SyncState = { synced: Record<string, string>; deleted: string[] };
+type Synced = { localVersion: string; remoteUpdatedAt: string; title?: string; bbffId?: string | null };
+type SyncState = { synced: Record<string, Synced>; deleted: string[]; localOnly: Record<string, string[]> };
 const STATE_KEY = "bbff.sync_state";
 const locks = new Map<string, Promise<void>>();
+let pullInFlight: Promise<void> | null = null;
 
 function state(): SyncState {
   try {
     const value: unknown = JSON.parse(window.localStorage.getItem(STATE_KEY) ?? "{}");
     if (typeof value === "object" && value !== null) {
       const candidate = value as Partial<SyncState>;
-      return { synced: candidate.synced ?? {}, deleted: candidate.deleted ?? [] };
+      const synced: Record<string, Synced> = {};
+      if (candidate.synced && typeof candidate.synced === "object") {
+        for (const [id, item] of Object.entries(candidate.synced)) {
+          if (typeof item === "string") synced[id] = { localVersion: item, remoteUpdatedAt: "" };
+          else if (item && typeof item === "object" && typeof item.localVersion === "string" && typeof item.remoteUpdatedAt === "string") synced[id] = item;
+        }
+      }
+      return { synced, deleted: Array.isArray(candidate.deleted) ? candidate.deleted : [], localOnly: candidate.localOnly ?? {} };
     }
-  } catch { /* unavailable or malformed local storage */ }
-  return { synced: {}, deleted: [] };
+  } catch { /* unavailable or malformed storage */ }
+  return { synced: {}, deleted: [], localOnly: {} };
 }
-function save(value: SyncState): void {
-  try { window.localStorage.setItem(STATE_KEY, JSON.stringify(value)); } catch { /* best effort */ }
+function save(value: SyncState): boolean {
+  try { window.localStorage.setItem(STATE_KEY, JSON.stringify(value)); return true; } catch { return false; }
 }
 function date(value: string): number { return Date.parse(value); }
 function cloudChat(chat: BbffChat): Record<string, unknown> {
@@ -31,12 +40,12 @@ function cloudMessage(chatId: string, owner: string, message: BbffMessage): Reco
   return { id: message.id, chat_id: chatId, user_id: owner, role: message.role, content: message.content, created_at: new Date(message.createdAt).toISOString() };
 }
 
-export function createBbffChatSync(options?: { store?: ReturnType<typeof createBbffChatStore>; client?: BbffDataClient; tokenProvider?: AccessTokenProvider; enabled?: () => boolean }) {
+export function createBbffChatSync(options?: { store?: ReturnType<typeof createBbffChatStore>; client?: BbffDataClient; tokenProvider?: AccessTokenProvider; enabled?: () => boolean; configured?: () => boolean }) {
   const store = options?.store ?? createBbffChatStore();
   const client = options?.client ?? getBbffDataClient();
   const tokens = options?.tokenProvider ?? getSharedAccessTokenProvider();
   async function userId(): Promise<string | null> {
-    if (!(options?.enabled?.() ?? isBbffManagedBuild()) || !isSupabaseConfigured(readSupabaseConfig())) return null;
+    if (!(options?.enabled?.() ?? isBbffManagedBuild()) || !(options?.configured?.() ?? isSupabaseConfigured(readSupabaseConfig()))) return null;
     const session = await tokens.getSession();
     return session?.user?.id ?? null;
   }
@@ -49,31 +58,29 @@ export function createBbffChatSync(options?: { store?: ReturnType<typeof createB
   async function syncChat(id: string): Promise<void> {
     try {
       const owner = await userId();
-      const chat = store.getChat(id);
-      if (!owner || !chat) return;
+      if (!owner) return;
       await withLock(id, async () => {
-        const current = store.getChat(id);
-        if (!current) return;
+        const chat = store.getChat(id);
+        if (!chat || chat.messages.length === 0) return;
         const syncState = state();
-        const localVersion = `${current.updatedAt}:${current.bbffId ?? ""}`;
-        if (syncState.synced[id] === localVersion) return;
+        const localVersion = bbffChatVersion(chat);
+        const prior = syncState.synced[id];
+        if (prior?.localVersion === localVersion) return;
         const existing = await client.maybeSingle("chats", { columns: "id", filters: { id: { eq: id }, user_id: { eq: owner } } });
-        if (!existing) await client.insert("chats", { ...cloudChat(current), user_id: owner });
-        const ordered = current.messages.slice().sort((a, b) => a.createdAt - b.createdAt);
-        const firstAssistant = ordered.findIndex((message) => message.role === "assistant");
-        const beforeTitle = (firstAssistant < 0 ? ordered : ordered.slice(0, firstAssistant)).map((message) => cloudMessage(id, owner, message));
-        const afterTitle = (firstAssistant < 0 ? [] : ordered.slice(firstAssistant)).map((message) => cloudMessage(id, owner, message));
-        for (let offset = 0; offset < beforeTitle.length; offset += 100) {
-          await client.upsert("messages", beforeTitle.slice(offset, offset + 100), { onConflict: "id", ignoreDuplicates: true });
+        if (!existing) await client.insert("chats", { ...cloudChat(chat), user_id: owner });
+        const omitted = new Set(syncState.localOnly[id] ?? []);
+        const messages = chat.messages.filter((message) => !omitted.has(message.id)).sort((a, b) => a.createdAt - b.createdAt);
+        const ordered = messages.filter((message) => message.role === "user");
+        const assistants = messages.filter((message) => message.role === "assistant");
+        for (let offset = 0; offset < ordered.length; offset += 100) await client.upsert("messages", ordered.slice(offset, offset + 100).map((message) => cloudMessage(id, owner, message)), { onConflict: "id", ignoreDuplicates: true });
+        if (!prior || chat.title !== prior.title || (chat.bbffId ?? null) !== (prior.bbffId ?? null)) {
+          await client.update("chats", { title: chat.title, bbff_id: chat.bbffId ?? null }, { filters: { id: { eq: id }, user_id: { eq: owner } } });
         }
-        await client.update("chats", { title: current.title, bbff_id: current.bbffId ?? null }, { filters: { id: { eq: id }, user_id: { eq: owner } } });
-        for (let offset = 0; offset < afterTitle.length; offset += 100) {
-          await client.upsert("messages", afterTitle.slice(offset, offset + 100), { onConflict: "id", ignoreDuplicates: true });
-        }
-        syncState.synced[id] = localVersion;
-        save(syncState);
+        for (let offset = 0; offset < assistants.length; offset += 100) await client.upsert("messages", assistants.slice(offset, offset + 100).map((message) => cloudMessage(id, owner, message)), { onConflict: "id", ignoreDuplicates: true });
+        syncState.synced[id] = { localVersion, remoteUpdatedAt: prior?.remoteUpdatedAt ?? "", title: chat.title, bbffId: chat.bbffId ?? null };
+        if (save(syncState)) store.setChatSyncSummary(id, { hasMessages: true, syncedVersion: localVersion });
       });
-    } catch { /* local chat remains authoritative; retry on next reconcile */ }
+    } catch { /* local data remains authoritative; retry later */ }
   }
   async function reconcile(): Promise<void> {
     try {
@@ -82,34 +89,58 @@ export function createBbffChatSync(options?: { store?: ReturnType<typeof createB
       const syncState = state();
       for (const id of syncState.deleted) {
         try {
-          await client.delete("messages", { filters: { chat_id: { eq: id }, user_id: { eq: owner } } });
           await client.delete("chats", { filters: { id: { eq: id }, user_id: { eq: owner } } });
           syncState.deleted = syncState.deleted.filter((item) => item !== id);
-          delete syncState.synced[id]; save(syncState);
-        } catch { /* retry tombstone later */ }
+          delete syncState.synced[id];
+          save(syncState);
+        } catch { /* retain tombstone and retry */ }
       }
       for (const summary of store.listChats()) if (store.getChat(summary.id)?.messages.length) await syncChat(summary.id);
-    } catch { /* cloud failures never affect local chat */ }
+    } catch { /* local chat remains authoritative */ }
   }
   async function pull(): Promise<void> {
-    try {
-      const owner = await userId();
-      if (!owner) return;
-      const rows = await client.select<CloudChat>("chats", { columns: "id,title,created_at,updated_at,bbff_id", filters: { user_id: { eq: owner } }, order: { column: "updated_at", ascending: false }, limit: 200 });
-      const known = new Set(rows.map((row) => row.id));
-      for (const row of rows) {
-        const existing = store.getChat(row.id);
-        const remote: BbffChat = { id: row.id, title: row.title, createdAt: date(row.created_at), updatedAt: date(row.updated_at), messages: [], ...(row.bbff_id ? { bbffId: row.bbff_id } : {}) };
-        if (!existing) store.importChat(remote);
-        else if (remote.updatedAt > existing.updatedAt) store.importChat({ ...existing, title: remote.title, updatedAt: remote.updatedAt, ...(remote.bbffId ? { bbffId: remote.bbffId } : {}) });
-        await fetchMessages(row.id);
-      }
-      const syncState = state();
-      if (rows.length < 200) for (const summary of store.listChats()) {
-        if (syncState.synced[summary.id] !== undefined && !known.has(summary.id) && (store.getChat(summary.id)?.updatedAt ?? 0) <= Number(syncState.synced[summary.id].split(":", 1)[0])) store.deleteChat(summary.id);
-      }
-      await reconcile();
-    } catch { /* cloud failures never affect local chat */ }
+    if (pullInFlight) return pullInFlight;
+    pullInFlight = (async () => {
+      try {
+        const owner = await userId();
+        if (!owner) return;
+        const syncState = state();
+        const rows = await client.select<CloudChat>("chats", { columns: "id,title,created_at,updated_at,bbff_id,messages(count)", filters: { user_id: { eq: owner } }, order: { column: "updated_at", ascending: false }, limit: 200 });
+        const known = new Set(rows.map((row) => row.id));
+        for (const id of [...syncState.deleted]) if (!known.has(id)) {
+          syncState.deleted = syncState.deleted.filter((item) => item !== id);
+          delete syncState.synced[id];
+        }
+        for (const row of rows) {
+          if (syncState.deleted.includes(row.id)) continue;
+          const count = row.messages?.[0]?.count ?? 0;
+          const existing = store.getChat(row.id);
+          const imported: BbffChat = existing
+            ? { ...existing, title: row.title, createdAt: date(row.created_at), updatedAt: date(row.updated_at), ...(row.bbff_id ? { bbffId: row.bbff_id } : {}) }
+            : { id: row.id, title: row.title, createdAt: date(row.created_at), updatedAt: date(row.updated_at), messages: [], ...(row.bbff_id ? { bbffId: row.bbff_id } : {}) };
+          const previous = syncState.synced[row.id];
+          const cloudChanged = previous?.remoteUpdatedAt !== row.updated_at;
+          // Do not overwrite unsynced local metadata with server-clock comparisons.
+          const importedOkay = !existing || (previous !== undefined && cloudChanged && previous.localVersion === bbffChatVersion(existing)) ? store.importChat(imported) : true;
+          if (!importedOkay) continue;
+          store.setChatSyncSummary(row.id, { hasMessages: count > 0 || (existing?.messages.length ?? 0) > 0 });
+          if ((existing?.messages.length ?? 0) > 0 && cloudChanged) await fetchMessages(row.id);
+          const current = store.getChat(row.id);
+          if (current && save({ ...syncState, synced: { ...syncState.synced, [row.id]: { localVersion: bbffChatVersion(current), remoteUpdatedAt: row.updated_at } } })) {
+            syncState.synced[row.id] = { localVersion: bbffChatVersion(current), remoteUpdatedAt: row.updated_at, title: row.title, bbffId: row.bbff_id };
+            store.setChatSyncSummary(row.id, { syncedVersion: bbffChatVersion(current) });
+          }
+        }
+        if (rows.length < 200) for (const summary of store.listChats()) {
+          const sync = syncState.synced[summary.id];
+          const local = store.getChat(summary.id);
+          if (sync && !known.has(summary.id) && local && sync.localVersion === bbffChatVersion(local)) store.deleteChat(summary.id);
+        }
+        save(syncState);
+        await reconcile();
+      } catch { /* cloud failures never affect local chat */ }
+    })().finally(() => { pullInFlight = null; });
+    return pullInFlight;
   }
   async function fetchMessages(id: string): Promise<void> {
     try {
@@ -121,14 +152,26 @@ export function createBbffChatSync(options?: { store?: ReturnType<typeof createB
         if (page.length < 1000) break;
       }
       const chat = store.getChat(id);
-      if (chat) store.mergeMessages(id, all);
+      if (chat) {
+        store.mergeMessages(id, all);
+        const current = store.getChat(id);
+        if (current?.messages.length === (chat.messages.length + all.filter((message) => !chat.messages.some((local) => local.id === message.id)).length)) {
+          store.setChatSyncSummary(id, { hasMessages: current.messages.length > 0, syncedVersion: bbffChatVersion(current) });
+          const syncState = state();
+          const prior = syncState.synced[id];
+          if (prior) { prior.localVersion = bbffChatVersion(current); save(syncState); }
+        }
+      }
     } catch { /* cached messages remain available */ }
   }
   function markDeleted(id: string): void {
     const current = state(); current.deleted = [...new Set([...current.deleted, id])]; save(current);
     void reconcile();
   }
-  return { syncChat, reconcile, pull, fetchMessages, markDeleted };
+  function markLocalOnly(id: string, messageId: string): void {
+    const current = state(); current.localOnly[id] = [...new Set([...(current.localOnly[id] ?? []), messageId])]; save(current);
+  }
+  return { syncChat, reconcile, pull, fetchMessages, markDeleted, markLocalOnly };
 }
 
 export const bbffChatSync = createBbffChatSync();

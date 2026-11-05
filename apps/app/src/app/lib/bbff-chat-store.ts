@@ -28,7 +28,14 @@ export type BbffChatSummary = {
   title: string;
   createdAt: number;
   updatedAt: number;
+  /** Cloud message count, used to list metadata-only imports without downloading their bodies. */
+  hasMessages?: boolean;
+  syncedVersion?: string;
 };
+
+export function bbffChatVersion(chat: Pick<BbffChat, "updatedAt" | "bbffId">): string {
+  return `${chat.updatedAt}:${chat.bbffId ?? ""}`;
+}
 
 const INDEX_KEY = "bbff.chat_index";
 const CHAT_KEY_PREFIX = "bbff.chat.";
@@ -67,12 +74,14 @@ function safeSetItem(
   storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null,
   key: string,
   value: string,
-): void {
-  if (!storage) return;
+): boolean {
+  if (!storage) return false;
   try {
     storage.setItem(key, value);
+    return true;
   } catch {
     // ignores write failures
+    return false;
   }
 }
 
@@ -111,6 +120,8 @@ function readIndex(
           title: item.title,
           createdAt: item.createdAt,
           updatedAt: item.updatedAt,
+          ...(typeof item.hasMessages === "boolean" ? { hasMessages: item.hasMessages } : {}),
+          ...(typeof item.syncedVersion === "string" ? { syncedVersion: item.syncedVersion } : {}),
         });
       }
     }
@@ -123,8 +134,8 @@ function readIndex(
 function writeIndex(
   storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null,
   summaries: BbffChatSummary[],
-): void {
-  safeSetItem(storage, INDEX_KEY, JSON.stringify(summaries));
+): boolean {
+  return safeSetItem(storage, INDEX_KEY, JSON.stringify(summaries));
 }
 
 function readChat(
@@ -156,8 +167,8 @@ function readChat(
 function writeChat(
   storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null,
   chat: BbffChat,
-): void {
-  safeSetItem(storage, `${CHAT_KEY_PREFIX}${chat.id}`, JSON.stringify(chat));
+): boolean {
+  return safeSetItem(storage, `${CHAT_KEY_PREFIX}${chat.id}`, JSON.stringify(chat));
 }
 
 function formatTitle(content: string): string {
@@ -184,8 +195,9 @@ export function createBbffChatStore(opts?: {
   setChatPersona(chatId: string, bbffId: string | null): BbffChat | null;
   getLastPersona(): string | null;
   setLastPersona(bbffId: string | null): void;
-  importChat(chat: BbffChat): void;
+  importChat(chat: BbffChat): boolean;
   mergeMessages(chatId: string, messages: BbffMessage[]): BbffChat | null;
+  setChatSyncSummary(id: string, values: { hasMessages?: boolean; syncedVersion?: string }): void;
 } {
   const storage = resolveStorage(opts?.storage);
   const now = opts?.now ?? (() => Date.now());
@@ -226,7 +238,7 @@ export function createBbffChatStore(opts?: {
       summaries.sort((a, b) => b.updatedAt - a.updatedAt);
 
       while (summaries.length > MAX_CHATS) {
-        const evictedIndex = summaries.findLastIndex((summary) => (readChat(storage, summary.id)?.messages.length ?? 0) === 0);
+        const evictedIndex = summaries.findLastIndex((summary) => summary.syncedVersion !== undefined && summary.syncedVersion === (readChat(storage, summary.id) ? bbffChatVersion(readChat(storage, summary.id)!) : ""));
         if (evictedIndex < 0) break;
         const [evicted] = summaries.splice(evictedIndex, 1);
         if (evicted) {
@@ -276,6 +288,7 @@ export function createBbffChatStore(opts?: {
       if (summary) {
         summary.updatedAt = updateTimestamp;
         summary.title = chat.title;
+        summary.hasMessages = (chat.messages.length > 0) || summary.hasMessages;
       } else {
         summaries.push({
           id: chat.id,
@@ -322,18 +335,21 @@ export function createBbffChatStore(opts?: {
       }
     },
 
-    importChat(chat: BbffChat): void {
+    importChat(chat: BbffChat): boolean {
       const summaries = readIndex(storage).filter((item) => item.id !== chat.id);
-      summaries.push({ id: chat.id, title: chat.title, createdAt: chat.createdAt, updatedAt: chat.updatedAt });
+      const previous = readIndex(storage).find((item) => item.id === chat.id);
+      summaries.push({ id: chat.id, title: chat.title, createdAt: chat.createdAt, updatedAt: chat.updatedAt, hasMessages: (chat.messages.length > 0) || previous?.hasMessages, ...(previous?.syncedVersion ? { syncedVersion: previous.syncedVersion } : {}) });
       summaries.sort((a, b) => b.updatedAt - a.updatedAt);
       while (summaries.length > MAX_CHATS) {
-        const evictedIndex = summaries.findLastIndex((summary) => (readChat(storage, summary.id)?.messages.length ?? 0) === 0);
+        const evictedIndex = summaries.findLastIndex((summary) => summary.syncedVersion !== undefined && summary.syncedVersion === (readChat(storage, summary.id) ? bbffChatVersion(readChat(storage, summary.id)!) : ""));
         if (evictedIndex < 0) break;
         const [evicted] = summaries.splice(evictedIndex, 1);
         if (evicted) safeRemoveItem(storage, `${CHAT_KEY_PREFIX}${evicted.id}`);
       }
-      writeChat(storage, chat);
-      writeIndex(storage, summaries);
+      const chatWritten = writeChat(storage, chat);
+      if (!chatWritten) return false;
+      if (!writeIndex(storage, summaries)) return false;
+      return readChat(storage, chat.id)?.id === chat.id;
     },
 
     mergeMessages(chatId: string, messages: BbffMessage[]): BbffChat | null {
@@ -342,8 +358,17 @@ export function createBbffChatStore(opts?: {
       const byId = new Map(chat.messages.map((message) => [message.id, message]));
       for (const message of messages) byId.set(message.id, message);
       chat.messages = [...byId.values()].sort((a, b) => a.createdAt - b.createdAt);
-      writeChat(storage, chat);
+      if (!writeChat(storage, chat)) return null;
       return chat;
+    },
+
+    setChatSyncSummary(id: string, values: { hasMessages?: boolean; syncedVersion?: string }): void {
+      const summaries = readIndex(storage);
+      const summary = summaries.find((item) => item.id === id);
+      if (!summary) return;
+      if (values.hasMessages !== undefined) summary.hasMessages = values.hasMessages;
+      if (values.syncedVersion !== undefined) summary.syncedVersion = values.syncedVersion;
+      writeIndex(storage, summaries);
     },
   };
 }

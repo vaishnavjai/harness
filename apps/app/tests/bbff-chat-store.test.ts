@@ -142,6 +142,20 @@ describe("bbff chat store", () => {
     expect(longStore.getChat(chatAssistant.id)?.title).toBe("New chat");
   });
 
+  test("title rule matches web whitespace and 50-character boundaries", () => {
+    let id = 0;
+    const store = createBbffChatStore({ storage: createMemoryStorage(), now: () => 1, newId: () => `web-title-${++id}` });
+    const exact = store.createChat();
+    store.appendMessage(exact.id, { role: "user", content: `  ${"x".repeat(25)}   ${"y".repeat(24)}  ` });
+    expect(store.getChat(exact.id)?.title).toBe(`${"x".repeat(25)} ${"y".repeat(24)}`);
+    const long = store.createChat();
+    store.appendMessage(long.id, { role: "user", content: `${"x".repeat(49)}   y` });
+    expect(store.getChat(long.id)?.title).toBe(`${"x".repeat(49)}…`);
+    const empty = store.createChat();
+    store.appendMessage(empty.id, { role: "user", content: "   \n  " });
+    expect(store.getChat(empty.id)?.title).toBe("New chat");
+  });
+
   test("delete removes both chat and index keys", () => {
     const memory = createMemoryStorage();
     const store = createBbffChatStore({
@@ -172,7 +186,8 @@ describe("bbff chat store", () => {
     });
 
     for (let i = 1; i <= 200; i++) {
-      store.createChat();
+      const chat = store.createChat();
+      store.setChatSyncSummary(chat.id, { syncedVersion: `${chat.updatedAt}:` });
     }
 
     expect(store.listChats().length).toBe(200);

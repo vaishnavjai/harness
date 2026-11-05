@@ -72,7 +72,7 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
   const [internalChatId, setInternalChatId] = useState<string | null>(options?.chatId ?? null);
   const currentChatId = options?.chatId !== undefined ? options.chatId : internalChatId;
 
-  const [chats, setChats] = useState<BbffChatSummary[]>(() => store.listChats().filter((summary) => (store.getChat(summary.id)?.messages.length ?? 0) > 0));
+  const [chats, setChats] = useState<BbffChatSummary[]>(() => store.listChats().filter((summary) => summary.hasMessages ?? (store.getChat(summary.id)?.messages.length ?? 0) > 0));
   const [authStatus, setAuthStatus] = useState<BbffAuthStatus>("loading");
   const [authNotice, setAuthNotice] = useState<string | null>(null);
 
@@ -118,14 +118,14 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
   activeChatIdRef.current = currentChatId;
 
   const refreshChats = useCallback(() => {
-    setChats(store.listChats().filter((summary) => (store.getChat(summary.id)?.messages.length ?? 0) > 0));
+    setChats(store.listChats().filter((summary) => summary.hasMessages ?? (store.getChat(summary.id)?.messages.length ?? 0) > 0));
   }, [store]);
 
   useEffect(() => {
     if (authStatus !== "signed_in") return;
+    let last = Date.now();
     const refresh = () => { void bbffChatSync.pull().then(refreshChats); };
     refresh();
-    let last = 0;
     const onFocus = () => {
       if (Date.now() - last < 15_000) return;
       last = Date.now();
@@ -256,10 +256,12 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
     accumulatedTextRef.current = "";
     const targetChatId = activeChatIdRef.current;
     if (accumulated.length > 0 && targetChatId) {
-      store.appendMessage(targetChatId, {
+      const stoppedChat = store.appendMessage(targetChatId, {
         role: "assistant",
         content: accumulated,
       });
+      const partialId = stoppedChat?.messages.at(-1)?.id;
+      if (partialId) bbffChatSync.markLocalOnly(targetChatId, partialId);
       void bbffChatSync.syncChat(targetChatId);
       refreshChats();
     }

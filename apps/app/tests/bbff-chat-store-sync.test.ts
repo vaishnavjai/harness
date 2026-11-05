@@ -23,4 +23,31 @@ describe("BBFF chat cache reconciliation", () => {
     expect(store.getChat(chat.id)?.messages.map((message) => message.id)).toEqual(["m1", "m2"]);
     expect(store.listChats()[0]?.id).toBe(chat.id);
   });
+
+  test("metadata-only summaries persist their has-messages flag", () => {
+    const memory = memoryStorage();
+    const store = createBbffChatStore({ storage: memory });
+    store.importChat({ id: "metadata", title: "Remote", createdAt: 10, updatedAt: 20, messages: [] });
+    store.setChatSyncSummary("metadata", { hasMessages: true });
+    expect(store.listChats()[0]?.hasMessages).toBe(true);
+    const reloaded = createBbffChatStore({ storage: memory });
+    expect(reloaded.listChats()[0]?.hasMessages).toBe(true);
+  });
+
+  test("cap evicts a synced chat first and temporarily exceeds cap when the rest are unsynced", () => {
+    let id = 0;
+    const store = createBbffChatStore({ storage: memoryStorage(), now: () => ++id, newId: () => `cap-${++id}` });
+    const first = store.createChat();
+    store.setChatSyncSummary(first.id, { syncedVersion: `${first.updatedAt}:` });
+    for (let index = 0; index < 200; index += 1) store.createChat();
+    expect(store.getChat(first.id)).toBeNull();
+    expect(store.listChats()).toHaveLength(200);
+  });
+
+  test("does not evict unsynced chats when all 200 existing conversations are dirty", () => {
+    let id = 0;
+    const store = createBbffChatStore({ storage: memoryStorage(), now: () => ++id, newId: () => `dirty-${++id}` });
+    for (let index = 0; index < 201; index += 1) store.createChat();
+    expect(store.listChats()).toHaveLength(201);
+  });
 });
