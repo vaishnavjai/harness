@@ -42,6 +42,23 @@ describe("BBFF chat skin", () => {
     expect(markupFor(1)).not.toContain('data-testid="bbff-avatar-slot"');
   });
 
+  test("shows the signed-out authentication notice", async () => {
+    if (!globalThis.document) GlobalRegistrator.register({ url: "http://localhost/" });
+    Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { configurable: true, value: true });
+    const { createRoot } = await import("react-dom/client");
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    await act(async () => {
+      root.render(<MemoryRouter><BbffChatPage chatOptions={{ tokenProvider: createAccessTokenProvider({ readSession: async () => null }) }} /></MemoryRouter>);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const notice = host.querySelector('[data-testid="bbff-auth-notice"]');
+    expect(["Please sign in to chat.", "Supabase is not configured."]).toContain(notice?.textContent);
+    await act(async () => root.unmount());
+    host.remove();
+  });
+
   test("remeasures the input when its container resizes", async () => {
     if (!globalThis.document) GlobalRegistrator.register({ url: "http://localhost/" });
     Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { configurable: true, value: true });
