@@ -56,6 +56,7 @@ import { WorkbenchPanelGroup, PRIMARY_PANEL_ID, SECONDARY_PANEL_ID } from "./wor
 import ProviderAuthModal, { type ProviderAuthModalProps } from "../../connections/provider-auth/provider-auth-modal";
 import { RenameSessionModal } from "../modals/rename-session-modal";
 import { AppSidebar } from "../sidebar/app-sidebar";
+import { BbffPillNav } from "../sidebar/bbff-pill-nav";
 import { MainSidebarControls } from "../sidebar/sidebar-chrome";
 import { MobileChatActions, MobileChatNavigation } from "./mobile-chat-navigation";
 import { useSessionManagementStore } from "../sidebar/session-management-store";
@@ -439,6 +440,29 @@ export function SessionPage(props: SessionPageProps) {
   const bootOverlayVisible = useBootOverlayVisible();
   const sidebarOpen = useUiStateStore((state) => state.sidebarOpen);
   const setSidebarOpen = useUiStateStore((state) => state.setSidebarOpen);
+  const bbffManagedBuild = isBbffManagedBuild();
+  useEffect(() => {
+    if (bbffManagedBuild) setSidebarOpen(false);
+  }, [bbffManagedBuild, setSidebarOpen]);
+  useEffect(() => {
+    if (!bbffManagedBuild || isMobile || !sidebarOpen) return;
+    const closeOnEscapeOrOutside = (event: KeyboardEvent | PointerEvent) => {
+      if (event instanceof KeyboardEvent) {
+        if (event.key === "Escape") setSidebarOpen(false);
+        return;
+      }
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (target.closest('[data-slot="sidebar-container"]') || target.closest("[data-bbff-pill-nav]")) return;
+      setSidebarOpen(false);
+    };
+    window.addEventListener("keydown", closeOnEscapeOrOutside);
+    document.addEventListener("pointerdown", closeOnEscapeOrOutside, true);
+    return () => {
+      window.removeEventListener("keydown", closeOnEscapeOrOutside);
+      document.removeEventListener("pointerdown", closeOnEscapeOrOutside, true);
+    };
+  }, [bbffManagedBuild, isMobile, setSidebarOpen, sidebarOpen]);
   const sidePanelSessionKey = getSidePanelSessionKey(props.selectedSessionId);
   const sessionSidePanel = useUiStateStore((state) => (
     state.sidePanelState[sidePanelSessionKey] ?? null
@@ -1371,9 +1395,11 @@ export function SessionPage(props: SessionPageProps) {
         onOpenChange={setSidebarOpen}
         className={cn(
           "relative min-h-0 flex-1 mac:bg-transparent",
+          bbffManagedBuild && !isMobile && "**:data-[slot=sidebar-container]:left-20",
           leftSidebarResizing &&
             "**:data-[slot=sidebar-container]:transition-none **:data-[slot=sidebar-gap]:transition-none",
-          !shellConfig.sidebar && "**:data-[slot=sidebar-container]:hidden **:data-[slot=sidebar-gap]:hidden",
+          !shellConfig.sidebar && "**:data-[slot=sidebar-gap]:hidden",
+          !shellConfig.sidebar && !(bbffManagedBuild && sidebarOpen) && "**:data-[slot=sidebar-container]:hidden",
         )}
         style={sidebarProviderStyle}
       >
@@ -1451,6 +1477,35 @@ export function SessionPage(props: SessionPageProps) {
             onSendFeedback: props.onSendFeedback,
           }}
         />
+        {bbffManagedBuild && !isMobile ? (
+          <BbffPillNav
+            selectedWorkspaceId={props.sidebar.selectedWorkspaceId}
+            newTaskDisabled={props.sidebar.newTaskDisabled}
+            onCreateTaskInWorkspace={props.sidebar.onCreateTaskInWorkspace}
+            onOpenSessionSearch={props.sidebar.onOpenSessionSearch}
+            dashboardActive={props.sidebar.dashboardActive}
+            onOpenDashboard={props.sidebar.onOpenDashboard}
+            extensionsActive={props.extensionsActive}
+            onOpenExtensions={props.onOpenExtensions}
+            onOpenSettings={props.onOpenSettings}
+            sidebarOpen={sidebarOpen}
+            onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
+            onOpenAccountSettings={props.onOpenSettings}
+            status={{
+              clientConnected: props.clientConnected,
+              harnessServerStatus: props.harnessServerStatus,
+              developerMode: props.developerMode,
+              showConnectionStatus: Boolean(props.selectedWorkspaceId),
+              providerConnectedIds: props.providerConnectedIds,
+              mcpConnectedCount: props.mcpConnectedCount,
+              showSettingsButton: props.statusBar?.showSettingsButton,
+              reloadBusy: props.statusBar?.reloadBusy,
+              reloadError: props.statusBar?.reloadError,
+              harnessConnectState: props.statusBar?.harnessConnectState,
+              onSendFeedback: props.onSendFeedback,
+            }}
+          />
+        ) : null}
         <SidebarInset
           className="min-h-0 min-w-0 overflow-hidden bg-sidebar mac:bg-transparent"
         >

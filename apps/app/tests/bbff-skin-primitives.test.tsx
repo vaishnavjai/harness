@@ -4,7 +4,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Plus, MessageSquare } from "lucide-react";
-import { BbffSkinScope, ChatBubble, GradientHeadline, InputPill, PillIconButton, SegmentedToggle } from "../src/react-app/design-system/bbff";
+import { BbffSkinScope, ChatBubble, GlassSurface, GradientHeadline, InputPill, PillIconButton, SegmentedToggle } from "../src/react-app/design-system/bbff";
 
 GlobalRegistrator.register({ url: "http://localhost/" });
 Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { configurable: true, value: true });
@@ -31,6 +31,26 @@ afterEach(() => cleanup());
 afterAll(async () => { await GlobalRegistrator.unregister(); });
 
 describe("BBFF skin primitives", () => {
+  test("glass surface passes native props to the selected element", () => {
+    const handler = mock(() => {});
+    const { container } = render(<GlassSurface as="nav" aria-label="Main navigation" data-testid="pill" id="main-nav" onKeyDown={handler}>content</GlassSurface>);
+    const nav = container.querySelector("nav");
+    expect(nav?.getAttribute("aria-label")).toBe("Main navigation");
+    expect(nav?.getAttribute("data-testid")).toBe("pill");
+    expect(nav?.id).toBe("main-nav");
+    act(() => nav?.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true })));
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  test("glass surface selects only the requested background", () => {
+    const { container, rerender } = render(<GlassSurface>regular</GlassSurface>);
+    expect(container.firstElementChild?.className).toContain("bg-[var(--bbff-surface)]");
+    expect(container.firstElementChild?.className).not.toContain("bg-[var(--bbff-surface-strong)]");
+    rerender(<GlassSurface strong>strong</GlassSurface>);
+    expect(container.firstElementChild?.className).toContain("bg-[var(--bbff-surface-strong)]");
+    expect(container.firstElementChild?.className).not.toContain("bg-[var(--bbff-surface)]");
+  });
+
   test("scope sets skin and dark theme and passes className", () => {
     const { container } = render(<BbffSkinScope className="extra">content</BbffSkinScope>);
     const scope = container.firstElementChild;

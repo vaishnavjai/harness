@@ -2591,6 +2591,14 @@ export default {
   "bbff_feature.auto_mode.error": "Auto mode could not be changed. Try again.",
   "bbff_feature.auto_mode.permission_hint": "Auto mode did not approve this one because it can delete things, spend money or is outside what auto mode covers.",
 
+  // ---- BBFF pill navigation: START ----
+  "bbff_pillnav.navigation": "Main navigation",
+  "bbff_pillnav.search": "Search",
+  "bbff_pillnav.sessions": "Sessions",
+  "bbff_pillnav.account": "Account",
+  "bbff_pillnav.chat": "BBFF Chat",
+  // ---- BBFF pill navigation: END ----
+
   // ---- BBFF feature strings: END ----
 } as const;
 
