@@ -1,3 +1,5 @@
+import { isBbffManagedBuild } from "./lib/bbff-mode";
+
 export type ThemeMode = "light" | "dark" | "system";
 export type ResolvedThemeMode = "light" | "dark";
 
@@ -45,8 +47,11 @@ const resolveMode = (mode: ThemeMode): ResolvedThemeMode => {
 
 const applyTheme = (mode: ThemeMode) => {
   if (typeof document === "undefined") return;
-  const resolved = resolveMode(mode);
+  const bbffManaged = isBbffManagedBuild();
+  const resolved = bbffManaged ? "dark" : resolveMode(mode);
   document.documentElement.dataset.theme = resolved;
+  if (bbffManaged) document.documentElement.dataset.bbffSkin = "";
+  else delete document.documentElement.dataset.bbffSkin;
   document.documentElement.style.colorScheme = resolved;
 };
 

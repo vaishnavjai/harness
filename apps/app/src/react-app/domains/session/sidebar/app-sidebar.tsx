@@ -899,12 +899,6 @@ export function AppSidebar(props: AppSidebarProps) {
               label={t("settings.tab_extensions")}
               onSelect={props.onOpenExtensions}
             />
-            <SidebarDestination
-              active={location.pathname.startsWith("/bbff")}
-              icon={MessageSquare}
-              label="BBFF Chat"
-              onSelect={() => navigate("/bbff")}
-            />
             {bbffSidebarFeatures().map((feature) => (
               <SidebarDestination
                 key={feature.id}

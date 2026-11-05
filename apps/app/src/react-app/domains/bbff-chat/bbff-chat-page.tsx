@@ -1,9 +1,10 @@
 /** @jsxImportSource react */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useInRouterContext, useNavigate } from "react-router";
-import { Code, Clock3, MessageSquare, Plus, Trash2, ChevronDown, PanelRight } from "lucide-react";
+import { Clock3, MessageSquare, Plus, Trash2, ChevronDown, PanelRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { BbffSkinScope, ChatBubble, GradientHeadline, GlassSurface, PillIconButton, SegmentedToggle } from "../../design-system/bbff";
+import { BbffSkinScope, ChatBubble, GradientHeadline, GlassSurface, PillIconButton } from "../../design-system/bbff";
+import { BbffModeToggle } from "../bbff-shared/bbff-mode-toggle";
 import { MarkdownBlock } from "@/components/markdown/markdown";
 import { artifactEntries } from "@/app/lib/bbff-artifacts";
 import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
@@ -15,10 +16,6 @@ import { BbffArtifactPanel } from "./bbff-artifact-panel";
 import { BbffChatComposer } from "./bbff-chat-composer";
 import { useBbffChat, type UseBbffChatOptions } from "./use-bbff-chat";
 
-function ChatModeToggle({ disabled }: { disabled: boolean }) {
-  const navigate = useNavigate();
-  return <SegmentedToggle options={[{ value: "chat", label: t("bbff_chatskin.toggle_chat"), icon: MessageSquare }, { value: "harness", label: t("bbff_chatskin.toggle_harness"), icon: Code }]} value="chat" onChange={(value) => { if (value === "harness") navigate("/session"); }} ariaLabel={t("bbff_chatskin.toggle_label")} disabled={disabled} />;
-}
 
 export type BbffChatPageProps = {
   chatId?: string;
@@ -157,7 +154,7 @@ export function BbffChatPage({
         </div>
       </div>
       {error && <div className="px-4 pb-2"><div data-testid="bbff-error-line"><GlassSurface className="mx-auto flex max-w-4xl items-center justify-between rounded-2xl border-red-400/30 bg-red-950/60 px-4 py-2 text-sm text-red-200"><span>{error.text}</span>{lastUserMessage && <Button type="button" variant="outline" size="xs" onClick={retryLast} className="ml-3 shrink-0">Try again</Button>}</GlassSurface></div></div>}
-      <div className="shrink-0 px-4 pb-3 pt-2 sm:px-6"><div className="mx-auto w-full max-w-4xl">{messages.length > 2 && authNotice !== null && <p className="mb-2 text-center text-sm text-white/60" data-testid="bbff-auth-notice">{authNotice}</p>}<BbffChatComposer onSend={sendMessage} onStop={stopStreaming} streaming={streaming} disabled={authStatus !== "signed_in"} onVoice={voiceAllowed ? () => void voice.enterVoice() : undefined} /><div className="mt-2 flex justify-center">{inRouter ? <ChatModeToggle disabled={streaming} /> : <div role="radiogroup" aria-label={t("bbff_chatskin.toggle_label")}><button type="button" role="radio" aria-checked="true" disabled={streaming}>{t("bbff_chatskin.toggle_chat")}</button><button type="button" role="radio" aria-checked="false" disabled={streaming}>{t("bbff_chatskin.toggle_harness")}</button></div>}</div></div></div>
+      <div className="shrink-0 px-4 pb-3 pt-2 sm:px-6"><div className="mx-auto w-full max-w-4xl">{messages.length > 2 && authNotice !== null && <p className="mb-2 text-center text-sm text-white/60" data-testid="bbff-auth-notice">{authNotice}</p>}<BbffChatComposer onSend={sendMessage} onStop={stopStreaming} streaming={streaming} disabled={authStatus !== "signed_in"} onVoice={voiceAllowed ? () => void voice.enterVoice() : undefined} /><div className="mt-2 flex justify-center">{inRouter ? <BbffModeToggle mode="chat" disabled={streaming} /> : <div role="radiogroup" aria-label={t("bbff_chatskin.toggle_label")}><button type="button" role="radio" aria-checked="true" disabled={streaming}>{t("bbff_chatskin.toggle_chat")}</button><button type="button" role="radio" aria-checked="false" disabled={streaming}>{t("bbff_chatskin.toggle_harness")}</button></div>}</div></div></div>
 
       {voiceAllowed && voice.active && (
         <BbffVoiceOverlay

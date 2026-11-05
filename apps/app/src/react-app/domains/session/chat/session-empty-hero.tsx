@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useInRouterContext } from "react-router";
 import { ArrowRight, X, Zap } from "lucide-react";
 
 import { DEFAULT_MODEL } from "@/app/constants";
@@ -27,6 +28,7 @@ import {
 import { consumePendingChatSeed, pendingChatSeedEvent } from "./pending-chat-seed";
 import { hideEmptyHeroIntroduction } from "./empty-hero-introduction";
 import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
+import { BbffModeToggle } from "@/react-app/domains/bbff-shared/bbff-mode-toggle";
 
 type HeroSuggestion = {
   title: string;
@@ -79,6 +81,7 @@ export type SessionEmptyHeroProps = {
  * built-in defaults otherwise.
  */
 export function SessionEmptyHero(props: SessionEmptyHeroProps) {
+  const inRouter = useInRouterContext();
   // The session is created on submit, so until then the prompt has no
   // conversation to live in. Persist it under the workspace's reserved slot so
   // opening another session (or restarting) does not lose it; the sidebar
@@ -220,6 +223,7 @@ export function SessionEmptyHero(props: SessionEmptyHeroProps) {
         busy={props.busy ?? false}
         context={props.composer ?? null}
       />
+      {isBbffManagedBuild() && inRouter ? <div className="mt-2 flex justify-center max-lg:pb-2"><BbffModeToggle mode="harness" /></div> : null}
       </div>
 
       {showModelsHint ? (

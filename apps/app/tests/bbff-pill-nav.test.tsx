@@ -43,7 +43,7 @@ describe("BBFF pill navigation", () => {
     expect(nav).toBeTruthy();
     const labels = Array.from(nav?.querySelectorAll("button[aria-label]") ?? []).map((button) => button.getAttribute("aria-label"));
     expect(labels).toEqual([
-      "New session", "Search", "Dashboard", "Library", "BBFF Chat",
+      "New session", "Search", "Dashboard", "Library",
       ...bbffSidebarFeatures().map((feature) => ({
         "bbff_feature.personas.title": "BBFFs",
         "bbff_feature.reminders.title": "Reminders",
@@ -52,7 +52,7 @@ describe("BBFF pill navigation", () => {
       }[feature.titleKey] ?? feature.titleKey)),
       "Sessions", "Settings", "Account menu",
     ]);
-    expect(nav?.querySelector('[aria-label="BBFF Chat"]')?.getAttribute("aria-current")).toBe("page");
+    expect(nav?.querySelector('[aria-label="BBFF Chat"]')).toBeNull();
   });
 
   test("dashboard is omitted when its handler is absent and managed builds gate the pill", () => {
@@ -69,7 +69,7 @@ describe("BBFF pill navigation", () => {
     const callbacks = { create: mock(() => {}), search: mock(() => {}), dashboard: mock(() => {}), extensions: mock(() => {}), settings: mock(() => {}), toggle: mock(() => {}) };
     const container = render("/personas", { callbacks, dashboardActive: true, extensionsActive: true, newTaskDisabled: true });
     expect(container.querySelector('[aria-label="Dashboard"]')?.getAttribute("aria-current")).toBe("page");
-    expect(container.querySelector('[aria-label="BBFF Chat"]')?.getAttribute("aria-current")).toBeNull();
+    expect(container.querySelector('[aria-label="BBFF Chat"]')).toBeNull();
     expect(container.querySelector('[aria-label="Settings"]')?.getAttribute("aria-current")).toBeNull();
     expect(container.querySelector('[aria-label="BBFFs"]')?.getAttribute("aria-current")).toBe("page");
     expect(container.querySelector('[aria-label="Sessions"]')?.getAttribute("aria-pressed")).toBe("false");

@@ -28,16 +28,9 @@ describe("BBFF route and sidebar entry", () => {
     expect(source).toContain('primaryTitle={bbffRouteActive ? "BBFF Chat"');
   });
 
-  test("app-sidebar.tsx registers BBFF Chat destination with MessageSquare icon next to Extensions", () => {
+  test("app-sidebar.tsx omits the BBFF Chat destination", () => {
     const source = readFileSync(appSidebarPath, "utf8");
-    expect(source).toContain("MessageSquare");
-    expect(source).toContain('label="BBFF Chat"');
-    expect(source).toContain('active={location.pathname.startsWith("/bbff")}');
-    expect(source).toContain('onSelect={() => navigate("/bbff")}');
-
-    const extensionsIndex = source.indexOf('label={t("settings.tab_extensions")}');
-    const bbffIndex = source.indexOf('label="BBFF Chat"');
-    expect(extensionsIndex).toBeGreaterThan(-1);
-    expect(bbffIndex).toBeGreaterThan(extensionsIndex);
+    expect(source).not.toContain('label="BBFF Chat"');
+    expect(source).toContain("bbffSidebarFeatures().map");
   });
 });

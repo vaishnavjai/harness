@@ -1517,6 +1517,7 @@ export function SessionPage(props: SessionPageProps) {
           />
         ) : null}
         <SidebarInset
+          data-bbff-shell={bbffManagedBuild && !isMobile ? "true" : undefined}
           className={cn("min-h-0 min-w-0 overflow-hidden bg-sidebar mac:bg-transparent", bbffManagedBuild && !isMobile && BBFF_PILL_COLUMN_OFFSET.content)}
         >
           {sidebarOnlyChrome ? <MobileChatNavigation /> : <header
@@ -1524,6 +1525,7 @@ export function SessionPage(props: SessionPageProps) {
             data-sidebar-hidden={!shellConfig.sidebar || !sidebarOpen || isMobile}
             className={cn(
               "window-titlebar flex shrink-0 items-center justify-between gap-3 border-b border-border bg-dls-surface px-3 electron:titlebar-drag @container/titlebar lg:px-4 mac:bg-transparent",
+              bbffManagedBuild && !isMobile && "border-b-0 bg-transparent text-[var(--bbff-text-muted)] [&_button]:text-[var(--bbff-text-muted)] [&_button:hover]:bg-[var(--bbff-surface-strong)] [&_button:hover]:text-[var(--bbff-text)]",
               props.mainContentHeaderActionsRef && "min-h-13",
               (!shellConfig.sidebar || !sidebarOpen || isMobile) && "mac:mac-window-controls-inset",
             )}
@@ -1705,7 +1707,7 @@ export function SessionPage(props: SessionPageProps) {
             className="min-h-0 flex-1 max-lg:rounded-none lg:rounded-[14px]"
           >
             <ResizablePanel minSize={isMobile ? "0px" : "360px"} className="min-w-0">
-              <main data-session-pane className="flex h-full min-w-0 flex-col overflow-hidden bg-dls-surface max-lg:rounded-none max-lg:border-0 max-lg:shadow-none lg:rounded-[14px] lg:border lg:border-border lg:shadow-[0_8px_24px_rgba(15,23,42,0.06)] dark:lg:shadow-[0_10px_30px_rgba(0,0,0,0.45)] mac:bg-dls-surface/85 mac:backdrop-blur-2xl mac:backdrop-saturate-150">
+              <main data-session-pane className={cn("flex h-full min-w-0 flex-col overflow-hidden bg-dls-surface max-lg:rounded-none max-lg:border-0 max-lg:shadow-none lg:rounded-[14px] lg:border lg:border-border lg:shadow-[0_8px_24px_rgba(15,23,42,0.06)] dark:lg:shadow-[0_10px_30px_rgba(0,0,0,0.45)] mac:bg-dls-surface/85 mac:backdrop-blur-2xl mac:backdrop-saturate-150", bbffManagedBuild && !isMobile && "rounded-none border-0 bg-transparent shadow-none")}>
           {showNarrowPaneSwitcher ? (
             <NarrowPaneSwitcher
               activePane={narrowPane}
@@ -1732,7 +1734,7 @@ export function SessionPage(props: SessionPageProps) {
               id="narrow-session-pane-panel"
               role="tabpanel"
               aria-labelledby="narrow-session-tab-panel"
-              className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-dls-surface"
+              className={cn("flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-dls-surface", bbffManagedBuild && !isMobile && "bg-transparent")}
             >
               {sidePanelContent}
             </div>
@@ -1745,7 +1747,7 @@ export function SessionPage(props: SessionPageProps) {
             className="min-h-0 flex-1 overflow-hidden"
           >
             <ResizablePanel minSize="180px" className="min-h-0">
-            <div className="relative h-full min-w-0 overflow-hidden bg-dls-surface mac:bg-dls-surface/85">
+            <div className={cn("relative h-full min-w-0 overflow-hidden bg-dls-surface mac:bg-dls-surface/85", bbffManagedBuild && !isMobile && "bg-transparent")}>
               {props.primarySlot ? (
                 <div className="h-full overflow-y-auto" data-workspace-primary-slot>
                   {props.primarySlot}
@@ -2034,7 +2036,7 @@ export function SessionPage(props: SessionPageProps) {
                   maxSize="70%"
                   className="min-h-0 overflow-hidden pl-2 lg:flex lg:flex-col"
                 >
-                  <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[14px] border border-border bg-dls-surface shadow-[0_8px_24px_rgba(15,23,42,0.06)] dark:shadow-[0_10px_30px_rgba(0,0,0,0.45)] mac:bg-dls-surface/85 mac:backdrop-blur-2xl mac:backdrop-saturate-150">
+                  <div className={cn("flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[14px] border border-border bg-dls-surface shadow-[0_8px_24px_rgba(15,23,42,0.06)] dark:shadow-[0_10px_30px_rgba(0,0,0,0.45)] mac:bg-dls-surface/85 mac:backdrop-blur-2xl mac:backdrop-saturate-150", bbffManagedBuild && !isMobile && "rounded-none border-0 bg-transparent shadow-none")}>
                     {sidePanelContent}
                   </div>
                 </ResizablePanel>

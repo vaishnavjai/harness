@@ -2652,7 +2652,8 @@ async function createMainWindow() {
   } else {
     Object.assign(windowAppearanceOptions, {
       titleBarStyle: "hidden",
-      titleBarOverlay: { height: 40 },
+      titleBarOverlay: { height: 40, color: "#000000", symbolColor: "#ffffff" },
+      backgroundColor: "#000000",
     });
   }
 
