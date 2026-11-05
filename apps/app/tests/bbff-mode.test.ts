@@ -1325,6 +1325,8 @@ describe("POL6: en.ts product name rebranding", () => {
     const ALLOW_LIST: Record<string, string> = {
       // Reserved environment variable prefix HARNESS_ and codebase identifier Harness/OpenCode.
       "settings.environment.validation_reserved": "HARNESS_ and OPENCODE_ names are managed by Harness/OpenCode.",
+      // The BBFF chat mode label names the destination screen in the required mode toggle.
+      "bbff_chatskin.toggle_harness": "Harness",
     };
 
     const violations: { key: string; value: string }[] = [];

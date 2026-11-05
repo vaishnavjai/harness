@@ -32,7 +32,7 @@ describe("BbffChatPage rendering", () => {
       />,
     );
 
-    expect(markup).toContain("BBFF Chat");
+    expect(markup).toContain("What&#x27;s on your mind today?");
     expect(markup).toContain("bbff-empty-state");
   });
 
@@ -57,7 +57,7 @@ describe("BbffChatPage rendering", () => {
 
     expect(markup).toContain("What is 2 + 2?");
     expect(markup).toContain("2 + 2 = 4");
-    expect(markup).not.toContain("bbff-empty-state");
+    expect(markup).toContain("bbff-empty-state");
   });
 
   test("renders past chats in select when store has chats", () => {

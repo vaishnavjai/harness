@@ -10,7 +10,7 @@ describe("BbffChatComposer rendering", () => {
     );
 
     expect(markup).toContain("textarea");
-    expect(markup).toContain("Send a message...");
+    expect(markup).toContain("Ask me anything...");
     expect(markup).toContain("Send message");
   });
 
