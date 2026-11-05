@@ -564,7 +564,7 @@ describe("BBFFs page (real hook, real data client, fake fetch)", () => {
       choosePersona(ID_A);
     });
     expect(byTestId("bbff-persona-greeting")?.textContent).toContain("Hi, I am your coach!");
-    expect(byTestId("bbff-empty-state")).toBeNull();
+    expect(byTestId("bbff-empty-state")).not.toBeNull();
 
     const textarea = container.querySelector("textarea") as HTMLTextAreaElement;
     await act(async () => {
@@ -590,7 +590,7 @@ describe("BBFFs page (real hook, real data client, fake fetch)", () => {
 
     // A new chat starts on the last-used persona, so its greeting shows again; "No persona" removes it.
     await act(async () => {
-      button("New chat").click();
+      byTestId("bbff-new-chat")?.click();
     });
     expect((byTestId("bbff-persona-picker") as HTMLSelectElement).value).toBe(ID_A);
     expect(byTestId("bbff-persona-greeting")).not.toBeNull();

@@ -2332,6 +2332,13 @@ export default {
   "session_management.archived_label": "Archived",
   "settings.group_bbff_features": "BBFF features",
 
+  // ---- BBFF chat skin strings: UI3 ----
+  "bbff_chatskin.headline": "What's on your mind today?",
+  "bbff_chatskin.placeholder": "Ask me anything...",
+  "bbff_chatskin.toggle_chat": "Chat",
+  "bbff_chatskin.toggle_harness": "Harness",
+  "bbff_chatskin.toggle_label": "Mode",
+
   // ---- BBFF feature strings: each feature adds ONE block of `bbff_feature.<id>.*` keys, plus a blank line, directly above this END marker ----
   "bbff_feature.personas.title": "BBFFs",
   "bbff_feature.personas.new": "New BBFF",

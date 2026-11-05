@@ -1,12 +1,10 @@
 /** @jsxImportSource react */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MessageSquare, Plus, Trash2 } from "lucide-react";
+import { useInRouterContext, useNavigate } from "react-router";
+import { Code, Clock3, MessageSquare, Plus, Trash2, ChevronDown, PanelRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Message,
-  MessageAvatar,
-  MessageContent,
-} from "@/components/ui/message";
+import { BbffSkinScope, ChatBubble, GradientHeadline, GlassSurface, PillIconButton, SegmentedToggle } from "../../design-system/bbff";
+import { MarkdownBlock } from "../session/surface/markdown";
 import { artifactEntries } from "@/app/lib/bbff-artifacts";
 import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
 import { t } from "@/i18n";
@@ -16,6 +14,11 @@ import { useBbffVoice } from "../bbff-voice/use-bbff-voice";
 import { BbffArtifactPanel } from "./bbff-artifact-panel";
 import { BbffChatComposer } from "./bbff-chat-composer";
 import { useBbffChat, type UseBbffChatOptions } from "./use-bbff-chat";
+
+function ChatModeToggle({ disabled }: { disabled: boolean }) {
+  const navigate = useNavigate();
+  return <SegmentedToggle options={[{ value: "chat", label: t("bbff_chatskin.toggle_chat"), icon: MessageSquare }, { value: "harness", label: t("bbff_chatskin.toggle_harness"), icon: Code }]} value="chat" onChange={(value) => { if (value === "harness") navigate("/session"); }} ariaLabel={t("bbff_chatskin.toggle_label")} disabled={disabled} />;
+}
 
 export type BbffChatPageProps = {
   chatId?: string;
@@ -135,223 +138,26 @@ export function BbffChatPage({
 
   const lastUserMessage = [...messages].reverse().find((m) => m.role === "user");
 
+  const inRouter = useInRouterContext();
   const chatColumn = (
-    <div className="relative flex h-full min-w-0 flex-1 flex-col bg-background text-foreground">
-      {/* Header bar */}
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-border/50 px-4">
-        <div className="flex items-center gap-2">
-          <MessageSquare className="h-5 w-5 text-muted-foreground" />
-          <h1 className="text-base font-semibold">BBFF Chat</h1>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {artifacts.length > 0 && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              aria-pressed={panelOpen}
-              onClick={() => setPanelOpen((open) => !open)}
-              className="rounded-xl text-xs"
-              data-testid="bbff-artifacts-toggle"
-            >
-              {t("bbff_feature.artifacts.toggle", { n: artifacts.length })}
-            </Button>
-          )}
-
-          {showPersonas && (
-            <select
-              value={personaId ?? ""}
-              onChange={(e) => selectPersona(e.target.value || null)}
-              disabled={streaming}
-              className="h-8 max-w-[180px] truncate rounded-lg border border-input bg-background px-2 text-xs text-foreground outline-none focus:ring-1 focus:ring-ring"
-              aria-label="Choose a persona"
-              data-testid="bbff-persona-picker"
-            >
-              <option value="">No persona</option>
-              {personaId && !selectedPersona && (
-                <option value={personaId}>{personas.status === "loading" ? "Loading..." : "Unavailable BBFF"}</option>
-              )}
-              {personas.personas.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {`${p.emoji} ${p.name}`}
-                </option>
-              ))}
-            </select>
-          )}
-
-          {chats.length > 0 && (
-            <div className="flex items-center gap-1.5">
-              <select
-                value={currentChatId ?? ""}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  if (val) {
-                    handleSelectChat(val);
-                  } else {
-                    handleNewChat();
-                  }
-                }}
-                className="h-8 max-w-[200px] truncate rounded-lg border border-input bg-background px-2 text-xs text-foreground outline-none focus:ring-1 focus:ring-ring"
-                aria-label="Select past chat"
-              >
-                <option value="">Current / New</option>
-                {chats.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.title}
-                  </option>
-                ))}
-              </select>
-
-              {currentChatId && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  onClick={() => handleDeleteChat(currentChatId)}
-                  title="Delete this chat"
-                  aria-label="Delete this chat"
-                >
-                  <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
-                </Button>
-              )}
-            </div>
-          )}
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleNewChat}
-            className="gap-1 rounded-xl text-xs"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>New chat</span>
-          </Button>
-        </div>
-      </header>
-
-      {/* Messages scrolling container */}
-      <div
-        ref={scrollRef}
-        onScroll={handleScroll}
-        className="flex-1 overflow-y-auto px-4 py-6"
-      >
-        <div className="mx-auto flex max-w-3xl flex-col gap-4">
-          {messages.length === 0 && greeting ? (
-            // Display only: the greeting is never stored and never sent to the model.
-            <Message className="justify-start gap-3" data-testid="bbff-persona-greeting">
-              <MessageAvatar
-                src=""
-                alt={selectedPersona?.name ?? "Assistant"}
-                fallback={selectedPersona?.emoji ?? "AI"}
-                className="bg-muted text-xs text-muted-foreground"
-              />
-              <MessageContent className="max-w-[85%] rounded-2xl bg-muted/40 px-3.5 py-2.5 text-sm">
-                {greeting}
-              </MessageContent>
-            </Message>
-          ) : messages.length === 0 ? (
-            <div
-              className="flex min-h-[300px] flex-col items-center justify-center p-8 text-center"
-              data-testid="bbff-empty-state"
-            >
-              <div className="mb-4 rounded-full bg-muted/50 p-4">
-                <MessageSquare className="h-8 w-8 text-muted-foreground/60" />
-              </div>
-              <h2 className="text-lg font-medium text-foreground">BBFF Chat</h2>
-              <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-                {authNotice ?? "Start a conversation with the assistant."}
-              </p>
-            </div>
-          ) : (
-            messages.map((msg, idx) => {
-              const isAssistant = msg.role === "assistant";
-              const isLast = idx === messages.length - 1;
-
-              if (isAssistant) {
-                return (
-                  <Message key={msg.id} className="flex-wrap justify-start gap-x-3 gap-y-1">
-                    <MessageAvatar
-                      src=""
-                      alt="Assistant"
-                      fallback="AI"
-                      className="bg-muted text-xs text-muted-foreground"
-                    />
-                    <MessageContent
-                      markdown
-                      isStreaming={streaming && isLast}
-                      className="max-w-[85%] rounded-2xl bg-muted/40 px-3.5 py-2.5 text-sm"
-                    >
-                      {msg.content}
-                    </MessageContent>
-                    {artifactIds.has(msg.id) && (
-                      <div className="w-full pl-11">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="xs"
-                          onClick={() => {
-                            setPanelActiveId(msg.id);
-                            setPanelOpen(true);
-                          }}
-                          data-testid="bbff-artifact-open"
-                        >
-                          {t("bbff_feature.artifacts.open")}
-                        </Button>
-                      </div>
-                    )}
-                  </Message>
-                );
-              }
-
-              return (
-                <Message key={msg.id} className="justify-end">
-                  <MessageContent className="max-w-[80%] rounded-2xl bg-primary px-3.5 py-2.5 text-sm text-primary-foreground">
-                    {msg.content}
-                  </MessageContent>
-                </Message>
-              );
-            })
-          )}
+    <BbffSkinScope className="relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-black text-white">
+      <div className="pointer-events-none absolute right-4 top-4 z-20 flex max-w-[calc(100%-2rem)] flex-wrap items-center justify-end gap-2 sm:right-6 sm:top-6">
+        <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-2">
+          {showPersonas && <GlassSurface className="relative flex h-10 items-center"><select value={personaId ?? ""} onChange={(e) => selectPersona(e.target.value || null)} disabled={streaming} className="h-full max-w-[180px] appearance-none truncate bg-transparent py-2 pl-3 pr-8 text-sm text-white outline-none" aria-label="Choose a persona" data-testid="bbff-persona-picker"><option value="">No persona</option>{personaId && !selectedPersona && <option value={personaId}>{personas.status === "loading" ? "Loading..." : "Unavailable BBFF"}</option>}{personas.personas.map((p) => <option key={p.id} value={p.id}>{`${p.emoji} ${p.name}`}</option>)}</select><ChevronDown className="pointer-events-none absolute right-3" size={14} aria-hidden="true" /></GlassSurface>}
+          {chats.length > 0 && <GlassSurface className="flex h-10 items-center gap-1 pl-3"><Clock3 size={16} aria-hidden="true" /><select value={currentChatId ?? ""} onChange={(e) => e.target.value ? handleSelectChat(e.target.value) : handleNewChat()} className="h-full max-w-[180px] appearance-none bg-transparent px-2 text-sm text-white outline-none" aria-label="Select past chat"><option value="">Current / New</option>{chats.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}</select>{currentChatId && <PillIconButton icon={Trash2} label="Delete this chat" onClick={() => handleDeleteChat(currentChatId)} />}</GlassSurface>}
+          {artifacts.length > 0 && <Button type="button" variant="outline" aria-pressed={panelOpen} onClick={() => setPanelOpen((open) => !open)} data-testid="bbff-artifacts-toggle" className="h-10 rounded-full border-[var(--bbff-border)] bg-[var(--bbff-surface)] text-sm text-white"><PanelRight size={16} className="mr-2" />{t("bbff_feature.artifacts.toggle", { n: artifacts.length })}</Button>}
+          <PillIconButton icon={Plus} label="New chat" onClick={handleNewChat} data-testid="bbff-new-chat" className="size-10 border-[var(--bbff-border)] bg-[var(--bbff-surface)]" />
         </div>
       </div>
-
-      {/* Error notification line */}
-      {error && (
-        <div className="px-4 pb-2">
-          <div
-            className="mx-auto flex max-w-3xl items-center justify-between rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-2 text-sm text-destructive"
-            data-testid="bbff-error-line"
-          >
-            <span>{error.text}</span>
-            {lastUserMessage && (
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                onClick={retryLast}
-                className="ml-3 shrink-0"
-              >
-                Try again
-              </Button>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Bottom Composer */}
-      <div className="border-t border-border/50 bg-background/80 p-4">
-        <div className="mx-auto max-w-3xl">
-          <BbffChatComposer
-            onSend={sendMessage}
-            onStop={stopStreaming}
-            streaming={streaming}
-            disabled={authStatus !== "signed_in"}
-            onVoice={voiceAllowed ? () => void voice.enterVoice() : undefined}
-          />
+      <div ref={scrollRef} onScroll={handleScroll} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4 pt-16 sm:px-8 sm:pt-20">
+        {messages.length <= 2 && <div className="mx-auto flex min-h-[22vh] w-full max-w-4xl flex-col items-center justify-end pb-5" data-testid="bbff-empty-state">{messages.length === 0 && <div className="min-h-[clamp(100px,24vh,240px)] w-full" data-testid="bbff-avatar-slot" />}<GradientHeadline className="text-center text-[clamp(2rem,5vw,4.5rem)]">{t("bbff_chatskin.headline")}</GradientHeadline></div>}
+        <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 py-4">
+          {messages.length === 0 && greeting && <div data-testid="bbff-persona-greeting"><ChatBubble role="assistant" className="max-w-[85%]">{greeting}</ChatBubble></div>}
+          {messages.map((msg, idx) => { const isAssistant = msg.role === "assistant"; const isLast = idx === messages.length - 1; return <div key={msg.id} className={`justify-start flex w-full flex-col gap-2 ${isAssistant ? "items-start" : "items-end"}`}><ChatBubble role={isAssistant ? "assistant" : "user"} className="max-w-[85%]">{isAssistant ? <><MarkdownBlock text={msg.content} />{streaming && isLast && <span className="ml-1 inline-block size-2 animate-pulse rounded-full bg-white/70" aria-label="Generating" />}</> : msg.content}</ChatBubble>{isAssistant && artifactIds.has(msg.id) && <Button type="button" variant="outline" size="xs" onClick={() => { setPanelActiveId(msg.id); setPanelOpen(true); }} data-testid="bbff-artifact-open">{t("bbff_feature.artifacts.open")}</Button>}</div>; })}
         </div>
       </div>
+      {error && <div className="px-4 pb-2"><div data-testid="bbff-error-line"><GlassSurface className="mx-auto flex max-w-4xl items-center justify-between rounded-2xl border-red-400/30 bg-red-950/60 px-4 py-2 text-sm text-red-200"><span>{error.text}</span>{lastUserMessage && <Button type="button" variant="outline" size="xs" onClick={retryLast} className="ml-3 shrink-0">Try again</Button>}</GlassSurface></div></div>}
+      <div className="shrink-0 px-4 pb-3 pt-2 sm:px-6"><div className="mx-auto w-full max-w-4xl"><BbffChatComposer onSend={sendMessage} onStop={stopStreaming} streaming={streaming} disabled={authStatus !== "signed_in"} onVoice={voiceAllowed ? () => void voice.enterVoice() : undefined} /><div className="mt-2 flex justify-center">{inRouter ? <ChatModeToggle disabled={streaming} /> : <div role="radiogroup" aria-label={t("bbff_chatskin.toggle_label")}><button type="button" role="radio" aria-checked="true" disabled={streaming}>{t("bbff_chatskin.toggle_chat")}</button><button type="button" role="radio" aria-checked="false" disabled={streaming}>{t("bbff_chatskin.toggle_harness")}</button></div>}</div></div></div>
 
       {voiceAllowed && voice.active && (
         <BbffVoiceOverlay
@@ -365,11 +171,11 @@ export function BbffChatPage({
           onRetry={voice.canRetry ? () => void voice.enterVoice() : undefined}
         />
       )}
-    </div>
+    </BbffSkinScope>
   );
 
   return (
-    <div className="flex h-full w-full" data-testid="bbff-chat-page">
+    <div className="flex h-full w-full bg-black" data-testid="bbff-chat-page">
       {chatColumn}
       {panelOpen && artifacts.length > 0 && (
         <BbffArtifactPanel

@@ -551,7 +551,9 @@ describe("BBFF Chat page with artifacts", () => {
     expect(toggle()?.textContent).toBe("Artifacts (2)");
 
     await click(openButtons()[0]!);
-    await click(buttonByText("New chat"));
+    const newChatButton = [...container.querySelectorAll("button")].find((button) => button.getAttribute("aria-label") === "New chat");
+    if (!newChatButton) throw new Error("New chat button not found");
+    await click(newChatButton);
     expect(panel()).toBeNull();
     expect(toggle()).toBeNull(); // the new chat has no artifacts
   });
