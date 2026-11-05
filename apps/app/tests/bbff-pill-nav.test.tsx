@@ -3,8 +3,10 @@ import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { createPortal } from "react-dom";
 import { MemoryRouter, useLocation } from "react-router";
 import { bbffSidebarFeatures } from "../src/react-app/shell/bbff-features";
+import { shouldDismissBbffSidebarPointerDown } from "../src/react-app/domains/session/sidebar/bbff-sidebar-dismissal";
 
 let managed = true;
 mock.module("../src/app/lib/bbff-mode", () => ({ isBbffManagedBuild: () => managed }));
@@ -88,5 +90,32 @@ describe("BBFF pill navigation", () => {
     cleanup();
     const openDrawer = render("/", { sidebarOpen: true });
     expect(openDrawer.querySelector('[aria-label="Sessions"]')?.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  test("outside pointer dismissal ignores body portaled menus and dialogs", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    roots.push(root);
+    act(() => root.render(createPortal(<>
+      <div role="menu"><button>Menu item</button></div>
+      <div data-slot="dropdown-menu-content"><button>Account item</button></div>
+      <div role="dialog"><button>Rename</button></div>
+    </>, document.body)));
+    const sidebar = document.createElement("aside");
+    const pill = document.createElement("nav");
+    const outside = document.createElement("main");
+    const targets = [
+      document.body.querySelector('[role="menu"] button'),
+      document.body.querySelector('[data-slot="dropdown-menu-content"] button'),
+      document.body.querySelector('[role="dialog"] button'),
+    ];
+    for (const target of targets) {
+      expect(target).toBeTruthy();
+      if (target) expect(shouldDismissBbffSidebarPointerDown(target, sidebar, pill)).toBe(false);
+    }
+    expect(shouldDismissBbffSidebarPointerDown(outside, sidebar, pill)).toBe(true);
+    expect(shouldDismissBbffSidebarPointerDown(sidebar, sidebar, pill)).toBe(false);
+    expect(shouldDismissBbffSidebarPointerDown(pill, sidebar, pill)).toBe(false);
   });
 });

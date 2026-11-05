@@ -57,6 +57,7 @@ import ProviderAuthModal, { type ProviderAuthModalProps } from "../../connection
 import { RenameSessionModal } from "../modals/rename-session-modal";
 import { AppSidebar } from "../sidebar/app-sidebar";
 import { BbffPillNav } from "../sidebar/bbff-pill-nav";
+import { shouldDismissBbffSidebarPointerDown } from "../sidebar/bbff-sidebar-dismissal";
 import { MainSidebarControls } from "../sidebar/sidebar-chrome";
 import { MobileChatActions, MobileChatNavigation } from "./mobile-chat-navigation";
 import { useSessionManagementStore } from "../sidebar/session-management-store";
@@ -127,6 +128,10 @@ const STARTUP_SKELETON_ROWS = [
 ];
 const EMPTY_TRANSCRIPT_TARGETS: OpenTarget[] = [];
 const EMPTY_SESSION_REFERENCE_INVENTORIES: readonly SessionReferenceInventory[] = [];
+const BBFF_PILL_COLUMN_OFFSET = {
+  drawer: "**:data-[slot=sidebar-container]:left-20",
+  content: "ml-20",
+};
 
 export type OpenSessionTab = WorkbenchSessionTab;
 
@@ -453,7 +458,11 @@ export function SessionPage(props: SessionPageProps) {
       }
       const target = event.target;
       if (!(target instanceof Element)) return;
-      if (target.closest('[data-slot="sidebar-container"]') || target.closest("[data-bbff-pill-nav]")) return;
+      if (!shouldDismissBbffSidebarPointerDown(
+        target,
+        document.querySelector('[data-slot="sidebar-container"]'),
+        document.querySelector("[data-bbff-pill-nav]"),
+      )) return;
       setSidebarOpen(false);
     };
     window.addEventListener("keydown", closeOnEscapeOrOutside);
@@ -1395,10 +1404,11 @@ export function SessionPage(props: SessionPageProps) {
         onOpenChange={setSidebarOpen}
         className={cn(
           "relative min-h-0 flex-1 mac:bg-transparent",
-          bbffManagedBuild && !isMobile && "**:data-[slot=sidebar-container]:left-20",
+          bbffManagedBuild && !isMobile && BBFF_PILL_COLUMN_OFFSET.drawer,
           leftSidebarResizing &&
             "**:data-[slot=sidebar-container]:transition-none **:data-[slot=sidebar-gap]:transition-none",
           !shellConfig.sidebar && "**:data-[slot=sidebar-gap]:hidden",
+          bbffManagedBuild && !isMobile && "**:data-[slot=sidebar-gap]:hidden",
           !shellConfig.sidebar && !(bbffManagedBuild && sidebarOpen) && "**:data-[slot=sidebar-container]:hidden",
         )}
         style={sidebarProviderStyle}
@@ -1507,7 +1517,7 @@ export function SessionPage(props: SessionPageProps) {
           />
         ) : null}
         <SidebarInset
-          className="min-h-0 min-w-0 overflow-hidden bg-sidebar mac:bg-transparent"
+          className={cn("min-h-0 min-w-0 overflow-hidden bg-sidebar mac:bg-transparent", bbffManagedBuild && !isMobile && BBFF_PILL_COLUMN_OFFSET.content)}
         >
           {sidebarOnlyChrome ? <MobileChatNavigation /> : <header
             data-session-header

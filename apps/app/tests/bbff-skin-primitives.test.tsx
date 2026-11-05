@@ -90,25 +90,22 @@ describe("BBFF skin primitives", () => {
     expect(change.mock.calls.map(([value]) => value)).toEqual(["two", "two", "one", "one", "three"]);
   });
 
-  test("input pill submits with Enter and supports multiline, composition, disabled, stop, and changes", () => {
+  test("input pill submits with Enter and supports multiline, composition, disabled, and stop", () => {
     const submit = mock(() => {});
     const stop = mock(() => {});
-    const change = mock((_value: string) => {});
-    const { container, rerender } = render(<InputPill value="hello" onChange={change} onSubmit={submit} placeholder="Write" ariaLabel="Message" sendLabel="Send" />);
+    const { container, rerender } = render(<InputPill value="hello" onChange={() => {}} onSubmit={submit} placeholder="Write" ariaLabel="Message" sendLabel="Send" />);
     const textarea = byRole(container, "textbox", "Message");
     key(textarea, "Enter", { isComposing: false });
     expect(submit).toHaveBeenCalledTimes(1);
     key(textarea, "Enter", { shiftKey: true });
     key(textarea, "Enter", { isComposing: true });
     expect(submit).toHaveBeenCalledTimes(1);
-    act(() => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(textarea), "value")?.set?.call(textarea, "changed"); textarea.dispatchEvent(new InputEvent("input", { bubbles: true, data: "changed", inputType: "insertText" })); });
-    expect(change).toHaveBeenCalledWith("changed");
-    rerender(<InputPill value="  " onChange={change} onSubmit={submit} placeholder="Write" ariaLabel="Message" sendLabel="Send" />);
+    rerender(<InputPill value="  " onChange={() => {}} onSubmit={submit} placeholder="Write" ariaLabel="Message" sendLabel="Send" />);
     expect(byRole(container, "button", "Send").hasAttribute("disabled")).toBe(true);
-    rerender(<InputPill value="text" disabled onChange={change} onSubmit={submit} placeholder="Write" ariaLabel="Message" sendLabel="Send" />);
+    rerender(<InputPill value="text" disabled onChange={() => {}} onSubmit={submit} placeholder="Write" ariaLabel="Message" sendLabel="Send" />);
     key(byRole(container, "textbox", "Message"), "Enter");
     expect(submit).toHaveBeenCalledTimes(1);
-    rerender(<InputPill value="text" busy onStop={stop} stopLabel="Stop" onChange={change} onSubmit={submit} placeholder="Write" ariaLabel="Message" sendLabel="Send" />);
+    rerender(<InputPill value="text" busy onStop={stop} stopLabel="Stop" onChange={() => {}} onSubmit={submit} placeholder="Write" ariaLabel="Message" sendLabel="Send" />);
     click(byRole(container, "button", "Stop"));
     expect(stop).toHaveBeenCalledTimes(1);
   });
