@@ -2590,7 +2590,7 @@ export default {
   "bbff_feature.auto_mode.button": "Auto mode",
   "bbff_feature.auto_mode.button_title": "Let BBFF act in this chat without asking first",
   "bbff_feature.auto_mode.confirm_title": "Turn on auto mode for this chat?",
-  "bbff_feature.auto_mode.confirm_body": "BBFF will run commands, use your connected tools, click and type in the browser and send messages without asking you first. It will still ask before it deletes things or spends money, but it decides that from the name of the tool, the text of the command or the label on the button, so it can miss things. Use auto mode only for work where a mistake would not be a problem. It turns off when you restart the app, or after 8 hours.",
+  "bbff_feature.auto_mode.confirm_body": "BBFF will run commands, use your connected tools, click and type in the browser, send messages and read and write files outside the workspace without asking first. Folder access excludes system folders, your home folder as a whole, password and credential folders, browser data and app data. It still asks before anything that deletes, spends money or publishes, though checks can miss things. Use auto mode only for work where a mistake would not be a problem. It turns off when you restart the app, or after 8 hours.",
   "bbff_feature.auto_mode.confirm": "Turn on auto mode",
   "bbff_feature.auto_mode.cancel": "Cancel",
   "bbff_feature.auto_mode.badge": "Auto mode on",

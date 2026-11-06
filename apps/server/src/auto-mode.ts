@@ -1,16 +1,16 @@
 /**
  * Auto mode: for ONE chat, the server answers "once" to permission requests
- * this classifier can prove are not a delete, publish or money action.
+ * this classifier can prove are safe by tool name, command text, or external-folder path.
  * Everything else, and anything it does not recognise, keeps asking.
  *
  * State lives in memory only: it ends on explicit off, on server restart, or
  * after the TTL. It never touches session rules or the client reply gate.
  *
- * Honest limit: the check is by tool NAME and command TEXT. A tool with an
- * innocent name that moves money, or a `curl` call to a payment API, is NOT
- * stopped.
+ * Honest limit: granted folders can then be edited by tools the engine allows;
+ * deletes still go through bash and tool-name checks, which can miss intent.
  */
 import { RISKY_BASH_VERBS, bashPatternsForVerb } from "./tool-risk.js";
+import { isAutoModeExternalDirectoryAllowed } from "./auto-mode-paths.js";
 
 export const AUTO_MODE_TTL_MS = 8 * 60 * 60 * 1000;
 export const AUTO_MODE_MAX_SESSIONS = 200;
@@ -90,6 +90,11 @@ const hasWord = (tokens: string[], words: readonly string[]) => {
 };
 
 export function classifyAutoModeRequest(permission: string, patterns: readonly string[], command?: string): AutoModeVerdict {
+  if (permission === "external_directory") {
+    return patterns.length > 0 && patterns.every((pattern) => isAutoModeExternalDirectoryAllowed(pattern))
+      ? { approve: true }
+      : { approve: false, reason: "not_auto_class" };
+  }
   if (permission === "bash") {
     const texts = [...patterns, ...(command ? [command] : [])].map((text) => text.replace(/\s+/g, " ")).filter((text) => text.trim());
     if (texts.length === 0 || texts.some((text) => text.length > MAX_BASH_TEXT)) return { approve: false, reason: "not_auto_class" };
