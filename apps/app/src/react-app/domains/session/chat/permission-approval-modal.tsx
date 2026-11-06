@@ -196,6 +196,7 @@ export function PermissionApprovalPanel(props: PermissionApprovalModalProps) {
 
   return (
     <div
+      data-permission-approval
       tabIndex={-1}
       onKeyDown={handleKeyDown}
       className="overflow-hidden border-b border-dls-border bg-transparent outline-none"
@@ -228,6 +229,7 @@ export function PermissionApprovalPanel(props: PermissionApprovalModalProps) {
               variant="outline"
               size="sm"
               className="border-red-7/25 text-red-11 hover:bg-red-1/40"
+              data-permission-reject
               onClick={() => props.respondPermission?.(props.permission.id, "reject")}
               disabled={props.busy || !props.respondPermission}
             >
@@ -237,6 +239,7 @@ export function PermissionApprovalPanel(props: PermissionApprovalModalProps) {
             <Button
               type="button"
               size="sm"
+              data-permission-approve
               onClick={() => props.respondPermission?.(props.permission.id, "once")}
               disabled={props.busy || !props.respondPermission}
             >
