@@ -210,6 +210,13 @@ export function SessionEmptyHero(props: SessionEmptyHeroProps) {
     window.dispatchEvent(new Event("harness:focusPrompt"));
   };
 
+  const composerDock = (
+    <div ref={composerDockRef} onFocusCapture={() => setComposing(true)} data-empty-composer-dock className={bbffDesktop ? BBFF_BOTTOM_DOCK : "max-lg:sticky max-lg:bottom-0 max-lg:order-last max-lg:mt-auto max-lg:shrink-0 max-lg:bg-dls-surface"}>
+      <NewTaskComposer draft={prompt} onDraftChange={setPrompt} onRunTask={submit} busy={props.busy ?? false} context={props.composer ?? null} />
+      {isBbffManagedBuild() && inRouter ? <div className="mt-2 flex justify-center max-lg:pb-2"><BbffModeToggle mode="harness" /></div> : null}
+    </div>
+  );
+
   return (
     <div data-chat-empty-hero data-bbff-harness-empty={bbffDesktop ? "" : undefined} className={`${bbffDesktop ? `${BBFF_CONTENT_COLUMN} min-h-0 flex-1` : "mx-auto flex w-full max-w-[640px] flex-col gap-6 px-4 max-lg:h-full max-lg:min-h-0 max-lg:gap-4 max-lg:overflow-y-auto max-lg:px-3 max-lg:pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-6"}`}>
       <div data-empty-greeting hidden={hideIntroduction} className="text-center max-lg:pt-6">
@@ -219,16 +226,7 @@ export function SessionEmptyHero(props: SessionEmptyHeroProps) {
         </> : <h2 className="text-lg font-medium tracking-tight text-foreground">What do you need done?</h2>}
       </div>
 
-      <div ref={composerDockRef} onFocusCapture={() => setComposing(true)} data-empty-composer-dock className={bbffDesktop ? BBFF_BOTTOM_DOCK : "max-lg:sticky max-lg:bottom-0 max-lg:order-last max-lg:mt-auto max-lg:shrink-0 max-lg:bg-dls-surface"}>
-      <NewTaskComposer
-        draft={prompt}
-        onDraftChange={setPrompt}
-        onRunTask={submit}
-        busy={props.busy ?? false}
-        context={props.composer ?? null}
-      />
-      {isBbffManagedBuild() && inRouter ? <div className="mt-2 flex justify-center max-lg:pb-2"><BbffModeToggle mode="harness" /></div> : null}
-      </div>
+      {!bbffDesktop ? composerDock : null}
 
       {showModelsHint ? (
         <div
@@ -283,6 +281,7 @@ export function SessionEmptyHero(props: SessionEmptyHeroProps) {
           </DescriptiveButton>
         ))}
       </div>
+      {bbffDesktop ? composerDock : null}
     </div>
   );
 }

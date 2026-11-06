@@ -14,6 +14,11 @@ describe("BBFF shared Harness and Chat geometry", () => {
     expect(chat).toContain("BBFF_BOTTOM_DOCK");
   });
 
+  test("the managed Harness DOM places suggestions before its composer dock", () => {
+    const harness = readFileSync(`${root}/react-app/domains/session/chat/session-empty-hero.tsx`, "utf8");
+    expect(harness.indexOf('data-empty-suggestions')).toBeLessThan(harness.indexOf("{bbffDesktop ? composerDock : null}"));
+  });
+
   test("the shared cluster offset and 40px titlebar token serve both cluster instances", () => {
     const cluster = readFileSync(`${root}/react-app/domains/bbff-shared/bbff-top-cluster.tsx`, "utf8");
     const skin = readFileSync(`${root}/styles/bbff-skin.css`, "utf8");
