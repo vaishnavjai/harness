@@ -218,8 +218,8 @@ export function SessionEmptyHero(props: SessionEmptyHeroProps) {
   );
 
   return (
-    <div data-chat-empty-hero data-bbff-harness-empty={bbffDesktop ? "" : undefined} className={`${bbffDesktop ? `${BBFF_CONTENT_COLUMN} min-h-0 flex-1` : "mx-auto flex w-full max-w-[640px] flex-col gap-6 px-4 max-lg:h-full max-lg:min-h-0 max-lg:gap-4 max-lg:overflow-y-auto max-lg:px-3 max-lg:pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-6"}`}>
-      <div data-empty-greeting hidden={hideIntroduction} className="text-center max-lg:pt-6">
+    <div data-chat-empty-hero data-bbff-harness-empty={bbffDesktop ? "" : undefined} className={`${bbffDesktop ? `${BBFF_CONTENT_COLUMN} flex min-h-0 flex-1 flex-col` : "mx-auto flex w-full max-w-[640px] flex-col gap-6 px-4 max-lg:h-full max-lg:min-h-0 max-lg:gap-4 max-lg:overflow-y-auto max-lg:px-3 max-lg:pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-6"}`}>
+      <div data-empty-greeting hidden={hideIntroduction} className={bbffDesktop ? "flex flex-col items-center pt-20 text-center" : "text-center max-lg:pt-6"}>
         {bbffDesktop ? <>
           <div className={BBFF_AVATAR_SLOT} data-testid="bbff-harness-avatar-slot" />
           <GradientHeadline as="h2" className={BBFF_HEADLINE}>What do you need done?</GradientHeadline>
@@ -269,7 +269,7 @@ export function SessionEmptyHero(props: SessionEmptyHeroProps) {
         </button>
       ) : null}
 
-      <div data-empty-suggestions hidden={hideIntroduction} className={hideIntroduction ? "hidden" : "grid gap-2 sm:grid-cols-2"}>
+      <div data-empty-suggestions hidden={hideIntroduction} className={`${hideIntroduction ? "hidden" : "grid gap-2 sm:grid-cols-2"} ${bbffDesktop ? "mb-6 mt-6" : ""}`}>
         {suggestions.map((suggestion) => (
           <DescriptiveButton
             key={suggestion.title}

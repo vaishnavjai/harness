@@ -974,6 +974,7 @@ export function ActiveSessionBbffModeToggle() {
 
 export function SessionSurface(props: SessionSurfaceProps) {
   const local = useLocal();
+  const isMobile = useIsMobile();
   const { config: shellConfig } = useShellConfig();
   const showThinking = local.prefs.showThinking;
   const findOpen = useSessionFindStore((state) => state.open);
@@ -3541,6 +3542,7 @@ export function SessionSurface(props: SessionSurfaceProps) {
           Preparing attachments...
         </div> : null}
         <ReactSessionComposer
+          flush={isBbffManagedBuild() && !isMobile}
           runModeControl={<>
             <WorkspaceRunModeMenu client={props.client} workspaceId={props.workspaceId} busy={chatStreaming || preparingCloudTools || Boolean(props.activePermission || props.activeQuestion)} />
             <SessionAutoModeControl client={props.client} sessionId={props.sessionId} />

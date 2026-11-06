@@ -55,7 +55,7 @@ function formatTimeAgo(timestamp: number): string {
  * Notification bell with an unread dot. Opening the panel marks entries read.
  * Shared by the sidebar brand row, collapsed titlebar and settings header.
  */
-export function NotificationBell({ align = "end" }: { align?: "start" | "end" }) {
+export function NotificationBell({ align = "end", bbffPill = false }: { align?: "start" | "end"; bbffPill?: boolean }) {
   const { config } = useShellConfig();
   const [open, setOpen] = useState(false);
   const notifications = useNotificationStore((state) => state.notifications);
@@ -137,11 +137,14 @@ export function NotificationBell({ align = "end" }: { align?: "start" | "end" })
             variant="ghost"
             size="icon-sm"
             data-notification-bell
-            className="rounded-lg text-muted-foreground transition-colors hover:bg-muted aria-expanded:bg-muted titlebar-no-drag"
+            data-bbff-pill-notification={bbffPill ? "" : undefined}
+            className={bbffPill
+              ? "-ml-2 h-10 w-10 shrink-0 rounded-full p-0 text-[var(--bbff-text-muted)] transition-colors hover:bg-[var(--bbff-surface-strong)] hover:text-[var(--bbff-text)] aria-expanded:bg-[var(--bbff-surface-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--bbff-border-focus)] titlebar-no-drag"
+              : "rounded-lg text-muted-foreground transition-colors hover:bg-muted aria-expanded:bg-muted titlebar-no-drag"}
             title={t("notifications.title")}
             aria-label={label}
           >
-            <Bell strokeWidth={1.5} />
+            <Bell className={bbffPill ? "size-6" : undefined} strokeWidth={bbffPill ? 1.75 : 1.5} />
             {unreadCount > 0 ? (
               <span data-notification-unread aria-hidden="true" className="absolute right-1 top-1 size-1.5 rounded-full bg-sidebar-primary" />
             ) : null}

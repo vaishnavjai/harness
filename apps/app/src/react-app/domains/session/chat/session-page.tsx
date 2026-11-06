@@ -1939,7 +1939,7 @@ export function SessionPage(props: SessionPageProps) {
                             {pendingSideConversation && pendingSideConversation.scope === props.newTaskComposer?.draftScope ? (
                               <PendingConversationView conversation={pendingSideConversation} composer={props.newTaskComposer ?? null} />
                             ) : splitSession.draftDestination && props.newTaskComposer ? (
-                              <div className="min-h-0 flex-1 overflow-y-auto py-6">
+                              <div className={bbffManagedBuild && !isMobile ? "flex h-full min-h-0 flex-1 justify-center overflow-y-auto" : "min-h-0 flex-1 overflow-y-auto py-6"}>
                                 <SessionEmptyHero
                                   key={splitSession.sessionId}
                                   providerCount={providerCount}
@@ -1999,7 +1999,7 @@ export function SessionPage(props: SessionPageProps) {
               ) : null}
 
               {!props.primarySlot && !hasMainContentTakeover && !showDelayedSessionLoadingState && !canRenderReactSurface && !showStartupSkeleton ? (
-                <div className={`mx-auto max-w-[800px] px-6 max-lg:h-full max-lg:min-h-0 max-lg:w-full max-lg:px-0 max-lg:pt-0 ${showWorkspaceSetupEmptyState ? "pt-20" : "pt-10"}`}>
+                <div className={`${bbffManagedBuild && !isMobile ? "flex h-full min-h-0 w-full max-w-none flex-col px-0 pt-0" : `mx-auto max-w-[800px] px-6 max-lg:h-full max-lg:min-h-0 max-lg:w-full max-lg:px-0 max-lg:pt-0 ${showWorkspaceSetupEmptyState ? "pt-20" : "pt-10"}`}`}>
                   {props.notFoundMessage ? (
                     <div className="px-6 py-16 text-center">
                       <div className="mx-auto max-w-md rounded-2xl border border-dls-border bg-dls-card px-5 py-6 shadow-[var(--dls-card-shadow)]">
@@ -2027,7 +2027,7 @@ export function SessionPage(props: SessionPageProps) {
                       {t("session.loading_detail")}
                     </div>
                   ) : (
-                    <div className="flex flex-1 items-center justify-center py-16 max-lg:h-full max-lg:min-h-0 max-lg:py-0">
+                    <div className={bbffManagedBuild && !isMobile ? "flex min-h-0 flex-1 justify-center" : "flex flex-1 items-center justify-center py-16 max-lg:h-full max-lg:min-h-0 max-lg:py-0"}>
                       <SessionEmptyHero
                         // Remount per draft owner so the hero reads that
                         // workspace's persisted new-task draft instead of

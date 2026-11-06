@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { act } from "react";
 import type { Root } from "react-dom/client";
 import { MemoryRouter, useLocation } from "react-router";
-import { Bell } from "lucide-react";
+import { AlarmClock } from "lucide-react";
 
 import type { SupabaseSession } from "../src/app/lib/supabase-auth";
 
@@ -970,7 +970,7 @@ describe("the reminders screen", () => {
 });
 
 describe("the reminders feature in the registry", () => {
-  test("it is registered (after BBFFs) with the Bell icon in BBFF builds, and absent everywhere else", () => {
+  test("it is registered (after BBFFs) with the AlarmClock icon in BBFF builds, and absent everywhere else", () => {
     // Other features are registered too (the exact list is asserted in bbff-features.test.ts).
     const ids = features.listBbffFeatures().map((f) => f.id);
     expect(ids).toContain("reminders");
@@ -978,7 +978,7 @@ describe("the reminders feature in the registry", () => {
     const feature = features.listBbffFeatures().find((f) => f.id === "reminders")!;
     expect(feature.path).toBe("/reminders");
     expect(feature.titleKey).toBe("bbff_feature.reminders.title");
-    expect(feature.icon).toBe(Bell);
+    expect(feature.icon).toBe(AlarmClock);
     expect(feature.sidebar).toBe("primary");
 
     expect(features.bbffSidebarFeatures().map((f) => f.id)).toContain("reminders");

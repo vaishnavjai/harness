@@ -1347,22 +1347,23 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
 
           <div data-composer-editor className="px-4 pt-3 pb-2">
             {/* Editor */}
-            <LexicalPromptEditor
-              ref={editorRef}
-              value={props.draft}
+            <div data-composer-input>
+              <LexicalPromptEditor
+                ref={editorRef}
+                value={props.draft}
               mentions={props.mentions}
               pastedText={pastedTextTokens}
               attachments={attachmentTokens}
               submitDisabled={props.disabled}
               placeholder={t("composer.placeholder")}
-              onChange={props.onDraftChange}
-              onMentionQueryChange={setActiveMentionQuery}
-              onSubmit={handleEditorSubmit}
-              onExpandPastedText={handleExpandPastedText}
-              onExpandAttachment={setExpandedAttachmentId}
-              onRemoveAttachment={props.onRemoveAttachment}
-              onPasteText={props.onPasteText}
-              onPaste={(event) => {
+                onChange={props.onDraftChange}
+                onMentionQueryChange={setActiveMentionQuery}
+                onSubmit={handleEditorSubmit}
+                onExpandPastedText={handleExpandPastedText}
+                onExpandAttachment={setExpandedAttachmentId}
+                onRemoveAttachment={props.onRemoveAttachment}
+                onPasteText={props.onPasteText}
+                onPaste={(event) => {
                 // Paste policy:
                 // 1. Actual files on the clipboard -> attach them.
                 // 2. Explicit text/uri-list (drag from Finder / browser) -> insert links.
@@ -1415,26 +1416,27 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
                   // Intentionally no preventDefault — the notice is advisory,
                   // the paste still goes through the editor.
                 }
-              }}
-              onDragOver={(event) => {
+                }}
+                onDragOver={(event) => {
                 if (event.dataTransfer?.files?.length) {
                   event.preventDefault();
                   if (!dropzoneActive) setDropzoneActive(true);
                 }
-              }}
-              onDragLeave={(event) => {
+                }}
+                onDragLeave={(event) => {
                 const nextTarget = event.relatedTarget;
                 if (nextTarget instanceof Node && event.currentTarget.contains(nextTarget)) return;
                 setDropzoneActive(false);
-              }}
-              onDrop={(event) => {
+                }}
+                onDrop={(event) => {
                 const files = Array.from(event.dataTransfer?.files ?? []);
                 setDropzoneActive(false);
                 if (!files.length) return;
                 event.preventDefault();
                 void addAttachments(files);
-              }}
-            />
+                }}
+              />
+            </div>
 
             {/* Respond to the pane width, including desktop split views. */}
             {props.busy && !props.stopping && escapeArmed ? (
@@ -1555,7 +1557,8 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
                   ) : null}
                 </div>
 
-                <ModelSelect
+                <div data-composer-model-control>
+                  <ModelSelect
                   open={props.modelPickerOpen}
                   value={props.selectedModel}
                   hideValue={props.organizationModelsEmpty}
@@ -1574,7 +1577,8 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
                   onBehaviorChange={(value) => {
                     if (!props.steering) props.onModelVariantChange(value);
                   }}
-                />
+                  />
+                </div>
                 {props.modelUnavailable ? props.onRefreshOrganizationModels ? (
                   <button
                     type="button"

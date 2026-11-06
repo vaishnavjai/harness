@@ -75,7 +75,7 @@ export function BbffPillNav(props: Props) {
       </div> : null}
       {row(SquarePen, label("session.new_task"), props.newTaskDisabled ? undefined : () => props.onCreateTaskInWorkspace(props.selectedWorkspaceId), false, isMacPlatform() ? "⌘N" : "Ctrl+N")}
       {row(Search, label("bbff_pillnav.search"), props.onOpenSessionSearch, false, isMacPlatform() ? "⌘⇧F" : "Ctrl+Shift+F")}
-      <div className="flex h-11 w-full shrink-0 items-center gap-3 px-2"><NotificationBell align="start" /><span className={`text-[14px] text-[var(--bbff-text-muted)] transition-opacity ${expanded ? "opacity-100" : "sr-only opacity-0"}`}>{label("notifications.title")}</span></div>
+      <div className="flex h-11 w-full shrink-0 items-center gap-1 px-2"><NotificationBell align="start" bbffPill /><span className={`text-[14px] text-[var(--bbff-text-muted)] transition-opacity ${expanded ? "opacity-100" : "sr-only opacity-0"}`}>{label("notifications.title")}</span></div>
       {props.onOpenDashboard ? row(Blocks, "Dashboard", props.onOpenDashboard, props.dashboardActive) : null}
       {row(LayoutGrid, label("settings.tab_extensions"), props.onOpenExtensions, props.extensionsActive)}
       {features.map((feature) => row(feature.icon, label(feature.titleKey), () => navigate(feature.path), isBbffFeaturePathActive(feature, location.pathname)))}

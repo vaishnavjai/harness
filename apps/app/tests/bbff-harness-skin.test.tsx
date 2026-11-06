@@ -24,6 +24,45 @@ describe("BBFF Harness skin", () => {
     expect(autoMode).toContain('data-testid="auto-mode-badge"');
   });
 
+  test("uses the shared dock geometry and a flex column for the managed Harness hero", () => {
+    const hero = readFileSync(`${root}/react-app/domains/session/chat/session-empty-hero.tsx`, "utf8");
+    const sessionPage = readFileSync(`${root}/react-app/domains/session/chat/session-page.tsx`, "utf8");
+    const chat = readFileSync(`${root}/react-app/domains/bbff-chat/bbff-chat-page.tsx`, "utf8");
+    const layout = readFileSync(`${root}/react-app/design-system/bbff/layout.ts`, "utf8");
+    expect(hero).toContain("flex min-h-0 flex-1 flex-col");
+    expect(sessionPage).toContain("flex h-full min-h-0 flex-1 justify-center overflow-y-auto");
+    expect(sessionPage).toContain("flex min-h-0 flex-1 justify-center");
+    expect(hero).toContain("BBFF_BOTTOM_DOCK");
+    expect(chat).toContain("BBFF_BOTTOM_DOCK");
+    expect(hero).toContain("BBFF_CONTENT_COLUMN");
+    expect(chat).toContain("BBFF_CONTENT_COLUMN");
+    expect(layout).toContain('"shrink-0 px-4 pb-3 pt-2 sm:px-6"');
+  });
+
+  test("keeps every composer styling hook and defines each skin selector once", () => {
+    const composer = readFileSync(`${root}/react-app/domains/session/surface/composer/composer.tsx`, "utf8");
+    const css = readFileSync(`${root}/styles/bbff-skin-harness.css`, "utf8");
+    for (const hook of ["data-composer-editor", "data-composer-input", "data-composer-toolbar", "data-composer-attach-controls", "data-composer-settings", "data-composer-actions"]) {
+      expect(composer).toContain(hook);
+    }
+    for (const hook of ["[data-composer-editor]", "[data-composer-input]", "[data-composer-toolbar]", "[data-composer-attach-controls]", "[data-composer-settings]", "[data-composer-actions]"]) {
+      expect(css.split(`${hook} {`).length - 1).toBe(1);
+    }
+  });
+
+  test("sizes the managed notification bell and distinguishes the Reminders feature icon", () => {
+    const nav = readFileSync(`${root}/react-app/domains/session/sidebar/bbff-pill-nav.tsx`, "utf8");
+    const notification = readFileSync(`${root}/react-app/shell/notification-center.tsx`, "utf8");
+    const reminders = readFileSync(`${root}/react-app/shell/features/reminders.ts`, "utf8");
+    expect(nav).toContain('<NotificationBell align="start" bbffPill />');
+    expect(nav).toContain("items-center gap-1 px-2");
+    expect(notification).toContain("bbffPill ? 1.75 : 1.5");
+    expect(notification).toContain("-ml-2 h-10 w-10");
+    expect(notification).toContain('bbffPill ? "size-6" : undefined');
+    expect(reminders).toContain("icon: AlarmClock");
+    expect(reminders).not.toContain("icon: Bell");
+  });
+
   test("imports the scoped skin and uses only tokens, white glass alphas, and status tints", () => {
     const index = readFileSync(`${root}/app/index.css`, "utf8");
     const css = readFileSync(`${root}/styles/bbff-skin-harness.css`, "utf8");
