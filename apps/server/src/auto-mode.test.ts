@@ -169,6 +169,12 @@ describe("auto mode classifier", () => {
     expect(wrong).toEqual([]);
   });
 
+  test("external directory patterns all pass the path policy or keep asking", () => {
+    expect(classifyAutoModeRequest("external_directory", ["C:\\Users\\GHOST\\Downloads\\*"])).toEqual(approve);
+    expect(classifyAutoModeRequest("external_directory", ["C:\\Users\\GHOST\\Downloads\\*", "/etc/*"])).toEqual(stop("not_auto_class"));
+    expect(classifyAutoModeRequest("external_directory", [])).toEqual(stop("not_auto_class"));
+  });
+
   test("bash checks every pattern and the full command text, and fails closed on nothing or too much to check", () => {
     expect(classifyAutoModeRequest("bash", ["git status", "rm -rf x"])).toEqual(stop("delete"));
     expect(classifyAutoModeRequest("bash", ["git status"], "git status; rm -rf x")).toEqual(stop("delete"));

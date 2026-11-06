@@ -110,9 +110,11 @@ describe("session auto mode control", () => {
     await act(async () => button(t("bbff_feature.auto_mode.button"))?.click());
     await flush();
     expect(dialog()?.textContent).toContain("Turn on auto mode for this chat?");
-    expect(dialog()?.textContent).toContain("It will still ask before it deletes things or spends money");
+    expect(dialog()?.textContent).toContain("read and write files outside the workspace");
+    expect(dialog()?.textContent).toContain("Folder access excludes system folders, your home folder as a whole, password and credential folders, browser data and app data.");
+    expect(dialog()?.textContent).toContain("It still asks before anything that deletes, spends money or publishes");
     expect(dialog()?.textContent).toContain("click and type in the browser");
-    expect(dialog()?.textContent).toContain("from the name of the tool, the text of the command or the label on the button, so it can miss things");
+    expect(dialog()?.textContent).toContain("though checks can miss things");
     expect(dialog()?.textContent).toContain("after 8 hours");
     expect(button("Turn on auto mode")).toBeDefined();
     expect(document.activeElement?.textContent?.trim()).toBe("Cancel");
