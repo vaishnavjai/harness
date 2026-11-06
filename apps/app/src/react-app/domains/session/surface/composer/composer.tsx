@@ -1320,6 +1320,7 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
       <div className={props.flush ? "" : "max-w-[800px] mx-auto"}>
         {/* Main composer panel */}
         <div
+          data-composer-multiline={props.draft.includes("\n") ? "" : undefined}
           className={`@container/composer relative overflow-visible rounded-[18px] border border-dls-border bg-dls-surface transition-all ${panelRoundedClass}`}
         >
           {props.topAccessory ? <div className="relative z-10">{props.topAccessory}</div> : null}
@@ -1344,7 +1345,7 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
             </div>
           ) : null}
 
-          <div className="px-4 pt-3 pb-2">
+          <div data-composer-editor className="px-4 pt-3 pb-2">
             {/* Editor */}
             <LexicalPromptEditor
               ref={editorRef}
@@ -1443,7 +1444,7 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
             ) : null}
             <div data-composer-toolbar className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1.5 gap-y-2 max-lg:flex @min-[560px]/composer:flex">
               <div className="contents">
-                <div className="col-start-1 row-start-2 flex shrink-0 items-center gap-1.5">
+                <div data-composer-attach-controls className="col-start-1 row-start-2 flex shrink-0 items-center gap-1.5">
                 <input
                   ref={fileInputRef}
                   type="file"

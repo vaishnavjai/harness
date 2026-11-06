@@ -1,4 +1,9 @@
 [data-theme="dark"][data-bbff-skin] {
+  --bbff-titlebar-h: 40px;
+  --bbff-radius-pill: 999px;
+  --bbff-radius-card: 16px;
+  --bbff-radius-composer-expanded: 32px;
+  --bbff-glass-blur: 24px;
   --bbff-bg: #000;
   --bbff-surface: rgba(255, 255, 255, 0.04);
   --bbff-surface-strong: rgba(255, 255, 255, 0.07);
@@ -71,3 +76,5 @@
 [data-bbff-skin] [data-session-pane] [data-browser-panel] { border-color: var(--bbff-border); }
 [data-bbff-skin] [data-session-pane] [data-right-rail] button { background: transparent; color: var(--bbff-text-muted); }
 [data-bbff-skin] [data-session-pane] [data-right-rail] button:hover { background: var(--bbff-surface-strong); color: var(--bbff-text); }
+[data-bbff-skin] [data-notification-bell] { width: 40px; height: 40px; }
+[data-bbff-skin] [data-notification-bell] svg { width: 24px; height: 24px; }

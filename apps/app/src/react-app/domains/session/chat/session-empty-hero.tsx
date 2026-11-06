@@ -30,6 +30,7 @@ import { hideEmptyHeroIntroduction } from "./empty-hero-introduction";
 import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
 import { BbffModeToggle } from "@/react-app/domains/bbff-shared/bbff-mode-toggle";
 import { GradientHeadline } from "@/react-app/design-system/bbff";
+import { BBFF_AVATAR_SLOT, BBFF_BOTTOM_DOCK, BBFF_CONTENT_COLUMN, BBFF_HEADLINE } from "@/react-app/design-system/bbff";
 
 type HeroSuggestion = {
   title: string;
@@ -102,6 +103,7 @@ export function SessionEmptyHero(props: SessionEmptyHeroProps) {
   const [composing, setComposing] = useState(false);
   const composerDockRef = useRef<HTMLDivElement>(null);
   const isMobile = useIsMobile();
+  const bbffDesktop = isBbffManagedBuild() && !isMobile;
   const hideIntroduction = hideEmptyHeroIntroduction(isMobile, composing, prompt, sendInFlight || Boolean(props.busy));
 
   useEffect(() => {
@@ -209,15 +211,15 @@ export function SessionEmptyHero(props: SessionEmptyHeroProps) {
   };
 
   return (
-    <div data-chat-empty-hero data-bbff-harness-empty={isBbffManagedBuild() ? "" : undefined} className="mx-auto flex w-full max-w-[640px] flex-col gap-6 px-4 max-lg:h-full max-lg:min-h-0 max-lg:gap-4 max-lg:overflow-y-auto max-lg:px-3 max-lg:pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-6">
+    <div data-chat-empty-hero data-bbff-harness-empty={bbffDesktop ? "" : undefined} className={`${bbffDesktop ? `${BBFF_CONTENT_COLUMN} min-h-0 flex-1` : "mx-auto flex w-full max-w-[640px] flex-col gap-6 px-4 max-lg:h-full max-lg:min-h-0 max-lg:gap-4 max-lg:overflow-y-auto max-lg:px-3 max-lg:pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-6"}`}>
       <div data-empty-greeting hidden={hideIntroduction} className="text-center max-lg:pt-6">
-        {isBbffManagedBuild() ? <>
-          <div className="min-h-[clamp(100px,24vh,240px)] w-full" data-testid="bbff-harness-avatar-slot" />
-          <GradientHeadline as="h2" className="text-center text-[clamp(2rem,5vw,4.5rem)]">What do you need done?</GradientHeadline>
+        {bbffDesktop ? <>
+          <div className={BBFF_AVATAR_SLOT} data-testid="bbff-harness-avatar-slot" />
+          <GradientHeadline as="h2" className={BBFF_HEADLINE}>What do you need done?</GradientHeadline>
         </> : <h2 className="text-lg font-medium tracking-tight text-foreground">What do you need done?</h2>}
       </div>
 
-      <div ref={composerDockRef} onFocusCapture={() => setComposing(true)} data-empty-composer-dock className="max-lg:sticky max-lg:bottom-0 max-lg:order-last max-lg:mt-auto max-lg:shrink-0 max-lg:bg-dls-surface">
+      <div ref={composerDockRef} onFocusCapture={() => setComposing(true)} data-empty-composer-dock className={bbffDesktop ? BBFF_BOTTOM_DOCK : "max-lg:sticky max-lg:bottom-0 max-lg:order-last max-lg:mt-auto max-lg:shrink-0 max-lg:bg-dls-surface"}>
       <NewTaskComposer
         draft={prompt}
         onDraftChange={setPrompt}

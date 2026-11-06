@@ -7,7 +7,8 @@ describe("BBFF Harness skin", () => {
   test("keeps the existing headline and reserves an empty avatar slot only in managed builds", () => {
     const hero = readFileSync(`${root}/react-app/domains/session/chat/session-empty-hero.tsx`, "utf8");
     expect(hero).toContain('data-testid="bbff-harness-avatar-slot"');
-    expect(hero).toContain("isBbffManagedBuild() ? <>");
+    expect(hero).toContain("const bbffDesktop = isBbffManagedBuild() && !isMobile;");
+    expect(hero).toContain("bbffDesktop ? <>");
     expect(hero).toContain("What do you need done?");
     expect(hero).toContain("GradientHeadline");
     expect(hero).toContain(": <h2 className=");

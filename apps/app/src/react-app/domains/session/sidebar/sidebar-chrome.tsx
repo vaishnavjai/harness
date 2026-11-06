@@ -80,7 +80,7 @@ export function SidebarActions({ onOpenSessionSearch }: { onOpenSessionSearch?: 
   );
 }
 
-export function MainSidebarControls({ onOpenSessionSearch, keepVisibleWhenOpen = false, history }: { onOpenSessionSearch?: () => void; keepVisibleWhenOpen?: boolean; history?: ConversationHistoryControls }) {
+export function MainSidebarControls({ onOpenSessionSearch, keepVisibleWhenOpen = false, hideActions = false, history }: { onOpenSessionSearch?: () => void; keepVisibleWhenOpen?: boolean; hideActions?: boolean; history?: ConversationHistoryControls }) {
   const { open, isMobile, openMobile } = useSidebar();
   const { config } = useShellConfig();
   if (open && !isMobile && !keepVisibleWhenOpen) return null;
@@ -91,7 +91,7 @@ export function MainSidebarControls({ onOpenSessionSearch, keepVisibleWhenOpen =
         <Button variant="ghost" size="icon-sm" aria-label="Back in conversation history" title="Back in conversation history" data-conversation-history-control="back" disabled={!history.canGoBack} onClick={() => history.onNavigate("back")}><ArrowLeft /></Button>
         <Button variant="ghost" size="icon-sm" aria-label="Forward in conversation history" title="Forward in conversation history" data-conversation-history-control="forward" disabled={!history.canGoForward} onClick={() => history.onNavigate("forward")}><ArrowRight /></Button>
       </div> : null}
-      {isMobile && openMobile ? (
+      {hideActions ? null : isMobile && openMobile ? (
         <div aria-hidden="true" className="flex gap-0.5">
           {onOpenSessionSearch ? <span className="size-8" /> : null}
           {config.notifications ? <span className="size-8" /> : null}

@@ -1568,7 +1568,7 @@ export function SessionPage(props: SessionPageProps) {
             )}
           >
             <div className="flex min-w-0 items-center gap-3">
-              {shellConfig.sidebar ? <MainSidebarControls keepVisibleWhenOpen={bbffManagedBuild && !isMobile} onOpenSessionSearch={props.sidebar.onOpenSessionSearch} history={bbffManagedBuild && !isMobile ? { canGoBack: canGoBackInConversationHistory, canGoForward: canGoForwardInConversationHistory, onNavigate: navigateConversationHistory } : undefined} /> : null}
+              {shellConfig.sidebar ? <MainSidebarControls keepVisibleWhenOpen={bbffManagedBuild && !isMobile} hideActions={bbffManagedBuild && !isMobile} onOpenSessionSearch={props.sidebar.onOpenSessionSearch} history={bbffManagedBuild && !isMobile ? { canGoBack: canGoBackInConversationHistory, canGoForward: canGoForwardInConversationHistory, onNavigate: navigateConversationHistory } : undefined} /> : null}
               {parentSessionLink && !props.primarySlot && !hasMainContentTakeover ? (
                 <Tooltip>
                   <TooltipTrigger
