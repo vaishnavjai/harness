@@ -74,7 +74,7 @@ export type BbffSelectOptions = {
 
 export type BbffWriteOptions = { columns?: string | string[]; signal?: AbortSignal };
 export type BbffFilteredWriteOptions = BbffWriteOptions & { filters: BbffFilters; or?: string };
-export type BbffUpsertOptions = BbffWriteOptions & { onConflict?: string | string[] };
+export type BbffUpsertOptions = BbffWriteOptions & { onConflict?: string | string[]; ignoreDuplicates?: boolean };
 
 export type BbffFunctionOptions = {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -405,7 +405,7 @@ export function createBbffDataClient(deps?: BbffDataDeps): BbffDataClient {
       return rows<T>(tablePath(table, params), {
         method: "POST",
         body: JSON.stringify(values),
-        prefer: "resolution=merge-duplicates,return=representation",
+        prefer: `${options?.ignoreDuplicates ? "resolution=ignore-duplicates" : "resolution=merge-duplicates"},return=representation`,
         signal: options?.signal,
       });
     },

@@ -130,8 +130,8 @@ describe("bbff chat store", () => {
     });
 
     const retrievedLong = longStore.getChat(chatLong.id);
-    expect(retrievedLong?.title).toBe(`${longText.slice(0, 50)}...`);
-    expect(retrievedLong?.title.length).toBe(53);
+    expect(retrievedLong?.title).toBe(`${longText.slice(0, 50).trimEnd()}…`);
+    expect(retrievedLong?.title.length).toBe(`${longText.slice(0, 50).trimEnd()}…`.length);
 
     // Assistant message first does NOT set title
     const chatAssistant = longStore.createChat();
@@ -140,6 +140,20 @@ describe("bbff chat store", () => {
       content: "System prompt response",
     });
     expect(longStore.getChat(chatAssistant.id)?.title).toBe("New chat");
+  });
+
+  test("title rule matches web whitespace and 50-character boundaries", () => {
+    let id = 0;
+    const store = createBbffChatStore({ storage: createMemoryStorage(), now: () => 1, newId: () => `web-title-${++id}` });
+    const exact = store.createChat();
+    store.appendMessage(exact.id, { role: "user", content: `  ${"x".repeat(25)}   ${"y".repeat(24)}  ` });
+    expect(store.getChat(exact.id)?.title).toBe(`${"x".repeat(25)} ${"y".repeat(24)}`);
+    const long = store.createChat();
+    store.appendMessage(long.id, { role: "user", content: `${"x".repeat(49)}   y` });
+    expect(store.getChat(long.id)?.title).toBe(`${"x".repeat(49)}…`);
+    const empty = store.createChat();
+    store.appendMessage(empty.id, { role: "user", content: "   \n  " });
+    expect(store.getChat(empty.id)?.title).toBe("New chat");
   });
 
   test("delete removes both chat and index keys", () => {
@@ -172,7 +186,8 @@ describe("bbff chat store", () => {
     });
 
     for (let i = 1; i <= 200; i++) {
-      store.createChat();
+      const chat = store.createChat();
+      store.setChatSyncSummary(chat.id, { syncedVersion: `${chat.updatedAt}:` });
     }
 
     expect(store.listChats().length).toBe(200);
