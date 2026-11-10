@@ -35,6 +35,8 @@ export type BbffFeatureDescriptor = {
   settingsSection?: BbffFeatureSettingsSection;
   /** Optional extra gate. Features never appear outside BBFF builds, whatever this returns. */
   enabled?: () => boolean;
+  /** Old paths that now live inside this feature: `{ "/old": "/feature/sub" }`. */
+  redirects?: Record<`/${string}`, `/${string}`>;
 };
 
 /** A feature that exists only as a settings section: no sidebar entry, no route, no command-palette entry. */
@@ -55,7 +57,7 @@ export type BbffRegistryEntry = BbffFeatureDescriptor | BbffSettingsOnlyFeature;
 
 // ---- BBFF feature imports: add one line per feature directly above this END marker ----
 import { personasFeature } from "./features/personas";
-import { remindersFeature } from "./features/reminders";
+import { scheduledFeature } from "./features/scheduled";
 import { calendarFeature } from "./features/calendar";
 import { callsFeature } from "./features/calls";
 import { locationFeature } from "./features/location";
@@ -66,7 +68,7 @@ const SHIPPED_FEATURES: readonly BbffRegistryEntry[] = [
 
   // ---- BBFF feature list: add `<feature>,` plus a blank line directly above this END marker ----
   personasFeature,
-  remindersFeature,
+  scheduledFeature,
 
   calendarFeature,
   callsFeature,
@@ -116,6 +118,11 @@ export function bbffSidebarFeatures(): BbffFeatureDescriptor[] {
 /** Route patterns for `app-root.tsx`; each renders inside the same shell as BBFF Chat. */
 export function bbffFeatureRoutePaths(): string[] {
   return enabledBbffFeatures().map((feature) => `${feature.path}/*`);
+}
+
+/** Redirects for `app-root.tsx`, rendered before the feature routes. */
+export function bbffFeatureRedirects(): Array<{ from: string; to: string }> {
+  return enabledBbffFeatures().flatMap((feature) => Object.entries(feature.redirects ?? {}).map(([from, to]) => ({ from, to })));
 }
 
 export function isBbffFeaturePathActive(feature: Pick<BbffFeatureDescriptor, "path">, pathname: string): boolean {

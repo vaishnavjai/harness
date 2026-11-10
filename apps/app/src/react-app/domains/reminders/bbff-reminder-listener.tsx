@@ -1,8 +1,10 @@
 /** @jsxImportSource react */
 import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router";
-import { remindersFeature } from "../../shell/features/reminders";
 import { startReminderLive } from "./reminder-live";
+
+/** Reminders now live in a tab of the Scheduled page. */
+export const REMINDERS_TAB_PATH = "/scheduled/reminders";
 
 /**
  * Mounted once, next to the other BBFF-only app-level hooks. Watches the signed-in user's
@@ -15,7 +17,7 @@ export function BbffReminderListener() {
   navigateRef.current = navigate;
 
   useEffect(
-    () => startReminderLive({ openReminders: () => navigateRef.current(remindersFeature.path) }),
+    () => startReminderLive({ openReminders: () => navigateRef.current(REMINDERS_TAB_PATH) }),
     [],
   );
 

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { act } from "react";
 import type { Root } from "react-dom/client";
 import { MemoryRouter, useLocation } from "react-router";
-import { AlarmClock } from "lucide-react";
+import { CalendarClock } from "lucide-react";
 
 import type { SupabaseSession } from "../src/app/lib/supabase-auth";
 
@@ -374,7 +374,7 @@ describe("the live listener: start-up", () => {
 
     expect(pathname).toBe("/chat");
     await act(async () => infos[0]!.options.action.onClick());
-    expect(pathname).toBe("/reminders");
+    expect(pathname).toBe("/scheduled/reminders");
   });
 
   test("one reminder fired away reads in the singular, and no earlier visit means no summary", async () => {
@@ -969,27 +969,30 @@ describe("the reminders screen", () => {
   });
 });
 
-describe("the reminders feature in the registry", () => {
-  test("it is registered (after BBFFs) with the AlarmClock icon in BBFF builds, and absent everywhere else", () => {
+describe("the reminders page inside the scheduled feature", () => {
+  test("the Scheduled feature takes the slot after BBFFs with the CalendarClock icon in BBFF builds, and is absent everywhere else", () => {
     // Other features are registered too (the exact list is asserted in bbff-features.test.ts).
     const ids = features.listBbffFeatures().map((f) => f.id);
-    expect(ids).toContain("reminders");
-    expect(ids.indexOf("personas")).toBeLessThan(ids.indexOf("reminders"));
-    const feature = features.listBbffFeatures().find((f) => f.id === "reminders")!;
-    expect(feature.path).toBe("/reminders");
-    expect(feature.titleKey).toBe("bbff_feature.reminders.title");
-    expect(feature.icon).toBe(AlarmClock);
+    expect(ids).toContain("scheduled");
+    expect(ids).not.toContain("reminders");
+    expect(ids.indexOf("personas")).toBeLessThan(ids.indexOf("scheduled"));
+    const feature = features.listBbffFeatures().find((f) => f.id === "scheduled")!;
+    expect(feature.path).toBe("/scheduled");
+    expect(feature.titleKey).toBe("bbff_feature.scheduled.title");
+    expect(feature.icon).toBe(CalendarClock);
     expect(feature.sidebar).toBe("primary");
 
-    expect(features.bbffSidebarFeatures().map((f) => f.id)).toContain("reminders");
-    expect(features.bbffFeatureRoutePaths()).toContain("/reminders/*");
-    expect(features.findBbffFeatureForPath("/reminders")?.id).toBe("reminders");
-    expect(features.findBbffFeatureForPath("/reminders/x")?.id).toBe("reminders");
+    expect(features.bbffSidebarFeatures().map((f) => f.id)).toContain("scheduled");
+    expect(features.bbffFeatureRoutePaths()).toContain("/scheduled/*");
+    expect(features.bbffFeatureRedirects()).toContainEqual({ from: "/reminders", to: "/scheduled/reminders" });
+    expect(features.findBbffFeatureForPath("/scheduled")?.id).toBe("scheduled");
+    expect(features.findBbffFeatureForPath("/scheduled/reminders")?.id).toBe("scheduled");
 
     installWorld({ bbff: false });
     expect(features.bbffSidebarFeatures()).toEqual([]);
     expect(features.bbffFeatureRoutePaths()).toEqual([]);
-    expect(features.findBbffFeatureForPath("/reminders")).toBeNull();
+    expect(features.bbffFeatureRedirects()).toEqual([]);
+    expect(features.findBbffFeatureForPath("/scheduled")).toBeNull();
     expect(features.bbffFeatureSettingsTabs()).toEqual([]);
   });
 });

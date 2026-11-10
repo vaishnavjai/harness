@@ -18,9 +18,11 @@ function recurrenceLabel(reminder: BbffReminder): string | null {
 
 export type BbffRemindersPageProps = {
   options?: UseBbffRemindersOptions;
+  /** Rendered inside another page (the Scheduled tab): no header and no scroll wrapper of its own. */
+  embedded?: boolean;
 };
 
-export function BbffRemindersPage({ options }: BbffRemindersPageProps) {
+export function BbffRemindersPage({ options, embedded = false }: BbffRemindersPageProps) {
   const reminders = useBbffReminders(options);
   const upcoming = reminders.reminders.filter((r) => r.active);
   const recent = reminders.reminders.filter((r) => !r.active);
@@ -128,6 +130,21 @@ export function BbffRemindersPage({ options }: BbffRemindersPageProps) {
     );
   }
 
+  const actionError = reminders.actionErrorKey && (
+    <p className="text-sm text-destructive" role="alert" data-testid="bbff-reminders-action-error">
+      {t("bbff_feature.reminders.mark_done_failed", { reason: t(reminders.actionErrorKey) })}
+    </p>
+  );
+
+  if (embedded) {
+    return (
+      <div className="flex flex-col gap-6" data-testid="bbff-reminders-page">
+        {actionError}
+        {body}
+      </div>
+    );
+  }
+
   return (
     <div className="flex h-full w-full flex-col bg-background text-foreground" data-testid="bbff-reminders-page">
       <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border/50 px-4">
@@ -136,11 +153,7 @@ export function BbffRemindersPage({ options }: BbffRemindersPageProps) {
       </header>
       <div className="flex-1 overflow-y-auto px-4 py-6">
         <div className="mx-auto flex max-w-3xl flex-col gap-6">
-          {reminders.actionErrorKey && (
-            <p className="text-sm text-destructive" role="alert" data-testid="bbff-reminders-action-error">
-              {t("bbff_feature.reminders.mark_done_failed", { reason: t(reminders.actionErrorKey) })}
-            </p>
-          )}
+          {actionError}
           {body}
         </div>
       </div>

@@ -552,7 +552,7 @@ describe("the calls feature in the registry", () => {
   test("it is registered after the other BBFF features with the Phone icon in BBFF builds, and absent everywhere else", () => {
     const ids = features.listBbffFeatures().map((f) => f.id);
     expect(ids).toContain("calls");
-    expect(ids.indexOf("reminders")).toBeLessThan(ids.indexOf("calls"));
+    expect(ids.indexOf("scheduled")).toBeLessThan(ids.indexOf("calls"));
     const feature = features.listBbffFeatures().find((f) => f.id === "calls")!;
     expect(feature.path).toBe("/calls");
     expect(feature.titleKey).toBe("bbff_feature.calls.title");

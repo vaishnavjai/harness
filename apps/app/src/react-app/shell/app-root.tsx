@@ -46,9 +46,10 @@ import {
 } from "./control/control-provider";
 import { HarnessContextPublisher } from "./harness-context-publisher";
 import { SessionRoute } from "./session-route";
-import { bbffFeatureRoutePaths } from "./bbff-features";
+import { bbffFeatureRedirects, bbffFeatureRoutePaths } from "./bbff-features";
 import { BbffGatewayTokenSync } from "./use-bbff-gateway-token-sync";
 import { BbffReminderListener } from "../domains/reminders/bbff-reminder-listener";
+import { ScheduledRunListener } from "../domains/scheduled/scheduled-run-listener";
 import { DesktopUpdaterProvider } from "../domains/settings/state/desktop-updater-provider";
 import { SettingsRoute } from "./settings-route";
 import { ShellConfigProvider } from "./shell-config";
@@ -349,6 +350,7 @@ export function AppRoot() {
           <BrandThemeControlActions />
           <BbffGatewayTokenSync />
           <BbffReminderListener />
+          <ScheduledRunListener />
           <EnterpriseActivationGate>
             <DenSigninGate>
               <HarnessWebAccessGate>
@@ -455,6 +457,9 @@ export function AppRoot() {
                   </DevProfiler>
                 }
               />
+              {bbffFeatureRedirects().map(({ from, to }) => (
+                <Route key={from} path={`${from}/*`} element={<Navigate to={to} replace />} />
+              ))}
               {bbffFeatureRoutePaths().map((path) => (
                 <Route
                   key={path}

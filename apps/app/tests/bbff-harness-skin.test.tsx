@@ -50,17 +50,17 @@ describe("BBFF Harness skin", () => {
     }
   });
 
-  test("sizes the managed notification bell and distinguishes the Reminders feature icon", () => {
+  test("sizes the managed notification bell and distinguishes the Scheduled feature icon", () => {
     const nav = readFileSync(`${root}/react-app/domains/session/sidebar/bbff-pill-nav.tsx`, "utf8");
     const notification = readFileSync(`${root}/react-app/shell/notification-center.tsx`, "utf8");
-    const reminders = readFileSync(`${root}/react-app/shell/features/reminders.ts`, "utf8");
+    const scheduled = readFileSync(`${root}/react-app/shell/features/scheduled.ts`, "utf8");
     expect(nav).toContain('<NotificationBell align="start" bbffPill />');
     expect(nav).toContain("items-center gap-1 px-2");
     expect(notification).toContain("bbffPill ? 1.75 : 1.5");
     expect(notification).toContain("-ml-2 h-10 w-10");
     expect(notification).toContain('bbffPill ? "size-6" : undefined');
-    expect(reminders).toContain("icon: AlarmClock");
-    expect(reminders).not.toContain("icon: Bell");
+    expect(scheduled).toContain("icon: CalendarClock");
+    expect(scheduled).not.toContain("icon: Bell");
   });
 
   test("imports the scoped skin and uses only tokens, white glass alphas, and status tints", () => {

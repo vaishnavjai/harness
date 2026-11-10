@@ -50,7 +50,7 @@ describe("BBFF pill navigation", () => {
       "New session", "Search", "Notifications", "Dashboard", "Library",
       ...bbffSidebarFeatures().map((feature) => ({
         "bbff_feature.personas.title": "BBFFs",
-        "bbff_feature.reminders.title": "Reminders",
+        "bbff_feature.scheduled.title": "Scheduled",
         "bbff_feature.calendar.title": "Calendar",
         "bbff_feature.calls.title": "Calls",
       }[feature.titleKey] ?? feature.titleKey)),

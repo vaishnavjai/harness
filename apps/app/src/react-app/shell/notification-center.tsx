@@ -16,10 +16,12 @@ import { t } from "@/i18n";
 import {
   useNotificationStore,
   type AppNotification,
+  type NotificationAction,
   type NotificationSeverity,
 } from "@/react-app/kernel/notification-store";
 import { useNavigate } from "react-router";
 import { requestOpenModelPicker } from "./new-providers-listener";
+import { workspaceSessionRoute } from "./workspace-routes";
 import { useControlAction, type HarnessControlAction } from "./control/control-provider";
 import { openNotificationCenterEvent } from "./notifications";
 import { useReloadCoordinator } from "./reload-coordinator";
@@ -49,6 +51,22 @@ function formatTimeAgo(timestamp: number): string {
   const days = Math.floor(hours / 24);
   if (days < 7) return `${days}d`;
   return new Date(timestamp).toLocaleDateString();
+}
+
+/** What clicking a notification's action does. */
+export function runNotificationAction(
+  action: NotificationAction,
+  deps: { navigate: (path: string) => void; reloadEngine: () => void },
+): void {
+  if (action.type === "open-model-picker") {
+    requestOpenModelPicker(action.providerIds);
+  } else if (action.type === "reload-engine") {
+    deps.reloadEngine();
+  } else if (action.type === "open-extensions-marketplace" || action.type === "install-marketplace-plugin") {
+    deps.navigate("/extensions");
+  } else if (action.type === "open-session") {
+    deps.navigate(workspaceSessionRoute(action.workspaceId, action.sessionId));
+  }
 }
 
 /**
@@ -114,15 +132,7 @@ export function NotificationBell({ align = "end", bbffPill = false }: { align?: 
       if (!action) return;
       setOpen(false);
       markAllRead();
-      if (action.type === "open-model-picker") {
-        requestOpenModelPicker(action.providerIds);
-      } else if (action.type === "reload-engine") {
-        void reloadCoordinator.reloadWorkspaceEngine();
-      } else if (action.type === "open-extensions-marketplace") {
-        navigate("/extensions");
-      } else if (action.type === "install-marketplace-plugin") {
-        navigate("/extensions");
-      }
+      runNotificationAction(action, { navigate, reloadEngine: () => void reloadCoordinator.reloadWorkspaceEngine() });
     },
     [markAllRead, navigate, reloadCoordinator],
   );
