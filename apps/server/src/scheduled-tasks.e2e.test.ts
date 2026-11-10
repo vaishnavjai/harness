@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -29,7 +29,7 @@ afterEach(async () => {
   resetGlobalAuditForTesting();
 });
 
-async function settle(check: () => boolean | Promise<boolean>, ms = 8000) {
+async function settle(check: () => boolean | Promise<boolean>, ms = 30_000) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     if (await check()) return true;
@@ -148,8 +148,9 @@ function fakeEngine(directory: string) {
     prompts,
     replies,
     aborts: () => aborts,
-    /** The model finishes its turn with a final answer. */
-    release(sessionId: string, text: string) {
+    /** The model finishes its turn with a final answer, once the prompt has reached it. */
+    async release(sessionId: string, text: string) {
+      if (!(await settle(() => prompts.some((p) => p.sessionId === sessionId)))) throw new Error(`no prompt reached ${sessionId}`);
       const session = sessions.get(sessionId)!;
       session.messages.push(textMessage(sessionId, `msg_a${session.messages.length}`, "assistant", text));
       session.busy = false;
@@ -223,6 +224,9 @@ const seedState = (config: ServerConfig, tasks: unknown[], runs: unknown[] = [])
   scheduledTasksStore.set(config, "desktop", { version: 1, tasks, runs, decisions: [] } as never);
 const HOUR = 3_600_000;
 
+// Boot and polling are slow when the machine is busy; every wait below has its own deadline.
+setDefaultTimeout(60_000);
+
 describe("scheduled tasks: saved proposal to finished run", () => {
   test("a due task starts an unattended session, refuses what would ask, and records the run", async () => {
     const t = await boot();
@@ -258,7 +262,7 @@ describe("scheduled tasks: saved proposal to finished run", () => {
     expect(await settle(() => t.engine.replies.length === 1)).toBe(true);
     expect(t.engine.replies[0]).toMatchObject({ requestId: "per_rm", body: { reply: "reject" } });
 
-    t.engine.release(created!.id, "Summarised. I could not delete the build folder.");
+    await t.engine.release(created!.id, "Summarised. I could not delete the build folder.");
     expect(await settle(async () => (await t.view()).runs[0]?.status === "succeeded")).toBe(true);
     const done = await t.view();
     expect(done.runs[0]).toMatchObject({
@@ -278,14 +282,14 @@ describe("scheduled tasks: saved proposal to finished run", () => {
       ]),
     });
     expect(await settle(() => t.engine.created.length === 1)).toBe(true);
-    await Bun.sleep(400);
+    // Observable state, not a sleep: the second task is waiting while the first runs.
+    expect(await settle(async () => (await t.view()).tasks.map((task: any) => task.state).sort().join() === "queued,running")).toBe(true);
     expect(t.engine.created).toHaveLength(1);
-    expect((await t.view()).tasks.map((task: any) => task.state).sort()).toEqual(["queued", "running"]);
 
-    t.engine.release(t.engine.created[0]!.id, "First done");
+    await t.engine.release(t.engine.created[0]!.id, "First done");
     expect(await settle(() => t.engine.created.length === 2)).toBe(true);
     expect(t.engine.created.map((c) => c.title)).toEqual(["Scheduled: First", "Scheduled: Second"]);
-    t.engine.release(t.engine.created[1]!.id, "Second done");
+    await t.engine.release(t.engine.created[1]!.id, "Second done");
     expect(await settle(async () => (await t.view()).runs.filter((r: any) => r.status === "succeeded").length === 2)).toBe(true);
   });
 
@@ -313,7 +317,11 @@ describe("scheduled tasks: launch catch-up", () => {
       }]),
     });
     expect(await settle(() => t.engine.created.length === 1)).toBe(true);
-    await Bun.sleep(300);
+    // The launch pass is finished once the leftover run is closed and the old misses are recorded.
+    expect(await settle(async () => {
+      const v = await t.view();
+      return v.runs.some((r: any) => r.id === "run_left" && r.status === "interrupted") && v.runs.some((r: any) => r.taskId === "sch_old" && r.status === "skipped");
+    })).toBe(true);
     expect(t.engine.created.map((c) => c.title)).toEqual(["Scheduled: Recent"]);
 
     const listed = await t.view();
@@ -325,7 +333,7 @@ describe("scheduled tasks: launch catch-up", () => {
     expect(skipped.error).toContain("app was closed");
     expect(listed.runs.find((run: any) => run.id === "run_left")).toMatchObject({ status: "interrupted", error: "The app closed during this run" });
     expect(listed.tasks.find((task: any) => task.id === "sch_recent").nextRunAt).toBeGreaterThan(now);
-    t.engine.release(t.engine.created[0]!.id, "ok");
+    await t.engine.release(t.engine.created[0]!.id, "ok");
   });
 });
 
@@ -393,7 +401,7 @@ describe("scheduled tasks: limits and routes", () => {
     expect(refused.json.code).toBe("task_running");
     expect((await t.save("stp_d5", { action: "delete", taskId })).status).toBe(409);
 
-    t.engine.release(t.engine.created[0]!.id, "done");
+    await t.engine.release(t.engine.created[0]!.id, "done");
     expect(await settle(async () => (await t.view()).runs[0]?.status === "succeeded")).toBe(true);
     expect((await t.view()).runs[0]).toMatchObject({ trigger: "manual", scheduledFor: null });
 
