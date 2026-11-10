@@ -2,11 +2,11 @@
   "hosts": [
     {
       "host": "*.supabase.co",
-      "kind": "fetched",
+      "kind": "configured",
       "components": [
         "renderer"
       ],
-      "purpose": "Account sign-in and the model and chat endpoints.",
+      "purpose": "Account sign-in, chat sync, storage, realtime and the model, voice and chat Edge Functions. The project host comes from the bundled config at build time, so it is never a literal in the code. In product mode it is the one allowed host besides the listed ones.",
       "requirement": "required-in-practice",
       "blockedEffect": "Users cannot sign in or reach the hosted chat and model endpoints.",
       "override": "VITE_SUPABASE_URL"
@@ -26,12 +26,24 @@
       "host": "api.anthropic.com",
       "kind": "fetched",
       "components": [
-        "server"
+        "server",
+        "memory"
       ],
       "purpose": "Direct native Anthropic model requests when an Anthropic provider is configured and selected.",
       "requirement": "opt-in",
       "blockedEffect": "Configured native Anthropic models cannot generate responses.",
       "override": "provider options.baseURL"
+    },
+    {
+      "host": "api.deepgram.com",
+      "kind": "fetched",
+      "components": [
+        "renderer"
+      ],
+      "purpose": "Speech-to-text socket opened by the renderer with a short-lived token minted by the hosted backend (audio only). On the product allow-list.",
+      "requirement": "opt-in",
+      "blockedEffect": "Voice dictation cannot transcribe.",
+      "override": null
     },
     {
       "host": "api.github.com",
@@ -57,6 +69,17 @@
       "override": "MCP server URL setting"
     },
     {
+      "host": "api.groq.com",
+      "kind": "fetched",
+      "components": [
+        "memory"
+      ],
+      "purpose": "Memory model calls when the person picks Groq for memory. Memory is off by default.",
+      "requirement": "opt-in",
+      "blockedEffect": "Memory with Groq cannot retain or recall.",
+      "override": "memory settings"
+    },
+    {
       "host": "api.openai.com",
       "kind": "fetched",
       "components": [
@@ -78,6 +101,17 @@
       "requirement": "optional",
       "blockedEffect": "No runtime effect; it is not opened or fetched by Harness.",
       "override": null
+    },
+    {
+      "host": "generativelanguage.googleapis.com",
+      "kind": "fetched",
+      "components": [
+        "memory"
+      ],
+      "purpose": "Memory model and embedding calls when the person picks Gemini for memory. Memory is off by default.",
+      "requirement": "opt-in",
+      "blockedEffect": "Memory with Gemini cannot retain or recall.",
+      "override": "memory settings"
     },
     {
       "host": "ghcr.io",
@@ -236,9 +270,9 @@
     },
     {
       "host": "openrouter.ai",
-      "kind": "fetched",
+      "kind": "subprocess",
       "components": [
-        "server"
+        "engine"
       ],
       "purpose": "Direct native OpenRouter model requests when an OpenRouter provider is configured and selected.",
       "requirement": "opt-in",
@@ -258,9 +292,9 @@
     },
     {
       "host": "registry.npmjs.org",
-      "kind": "fetched",
+      "kind": "subprocess",
       "components": [
-        "server"
+        "engine"
       ],
       "purpose": "Self-hosted server update check. Off unless HARNESS_UPDATE_CHECK=1.",
       "requirement": "opt-in",

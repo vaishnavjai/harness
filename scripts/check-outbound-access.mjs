@@ -1,22 +1,35 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { PRODUCT_LITERAL_HOSTS } from "../apps/desktop/electron/egress-policy.mjs";
 
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
 const manifestPath = path.join(repoRoot, "docs/enterprise/outbound-access.json");
 const docsPath = "docs/enterprise/outbound-access.md";
 
-const scanRoots = [
+const fixedScanRoots = [
   "apps/desktop/electron",
   "apps/server/src",
   "apps/app/src",
   "packages/harness-bootstrap/bin",
 ];
 
+// Every package that has a src folder is scanned too (memory settings name hosts).
+async function packageSourceRoots() {
+  const roots = [];
+  for (const entry of await readdir(path.join(repoRoot, "packages"), { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const root = `packages/${entry.name}/src`;
+    if ((await stat(path.join(repoRoot, root)).catch(() => null))?.isDirectory()) roots.push(root);
+  }
+  return roots.sort();
+}
+
 const requiredFields = ["host", "kind", "components", "purpose", "requirement", "blockedEffect", "override"];
-const allowedKinds = new Set(["fetched", "redirect-target", "subprocess", "link-only", "schema-string"]);
+// "configured": a build-time host (for example the Supabase project) that never appears as a literal.
+const allowedKinds = new Set(["fetched", "redirect-target", "subprocess", "link-only", "schema-string", "configured"]);
 const allowedRequirements = new Set(["required", "required-for-cloud", "required-in-practice", "optional", "opt-in"]);
-const urlHostPattern = /https:\/\/([A-Za-z0-9.-]+)(?::\d+)?(?=$|[\/?#"'`<>\s)\]},;$])/g;
+const urlHostPattern = /(?:https|wss):\/\/([A-Za-z0-9.-]+)(?::\d+)?(?=$|[\/?#"'`<>\s)\]},;$])/g;
 
 function toRepoPath(filePath) {
   return path.relative(repoRoot, filePath).split(path.sep).join("/");
@@ -31,6 +44,11 @@ function ignoredHostReason(host) {
   const value = host.toLowerCase();
 
   if (!/[a-z0-9]/.test(value)) {
+    return "placeholder hostname";
+  }
+
+  // A name with no dot (https://host) is a template placeholder, not a destination.
+  if (!value.includes(".")) {
     return "placeholder hostname";
   }
 
@@ -111,7 +129,7 @@ async function scanHosts() {
   const observed = new Map();
   const ignored = [];
 
-  for (const root of scanRoots) {
+  for (const root of [...fixedScanRoots, ...await packageSourceRoots()]) {
     const rootPath = path.join(repoRoot, root);
     const info = await stat(rootPath);
     if (!info.isDirectory()) throw new Error(`Scan root is not a directory: ${root}`);
@@ -253,6 +271,10 @@ function printJson(report) {
 
 const json = process.argv.includes("--json");
 const manifest = await readManifest();
+// Every host the product build allows by name must be documented.
+for (const host of PRODUCT_LITERAL_HOSTS) {
+  if (!manifest.hosts.has(host)) manifest.errors.push(`Product allow-list host ${host} (egress-policy.mjs) is missing from docs/enterprise/outbound-access.json.`);
+}
 const scan = await scanHosts();
 const report = buildReport(manifest, scan);
 
