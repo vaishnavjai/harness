@@ -55,6 +55,8 @@ export type EmbeddedServerOptions = CliArgs & {
   /** The agent's long-term memory (the desktop's local memory engine). */
   agentMemory?: AgentMemoryProvider;
   resumeInterruptedTasks?: boolean;
+  /** Run saved scheduled tasks while this server is up (desktop only). */
+  scheduledTasks?: boolean;
 };
 
 export type EmbeddedServerHandle = {
@@ -79,6 +81,7 @@ export async function startEmbeddedServer(options: EmbeddedServerOptions): Promi
   config.localManagedMcpVaultKey = options.localManagedMcpVaultKey;
   config.agentMemory = options.agentMemory;
   config.resumeInterruptedTasks = options.resumeInterruptedTasks === true && options.manageOpencode === true && !config.opencodeBaseUrl;
+  config.scheduledTasks = options.scheduledTasks === true && options.manageOpencode === true;
   const logger = createServerLogger(config);
 
   // Spawn managed OpenCode if requested and no explicit base URL was provided.

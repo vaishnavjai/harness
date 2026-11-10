@@ -9,6 +9,7 @@ import {
   nextOccurrence,
   nextOccurrences,
   planDue,
+  proposalSchema,
   scheduleError,
   scheduleSchema,
   type Schedule,
@@ -129,6 +130,28 @@ describe("planDue (UTC)", () => {
     expect(p.skipped?.count).toBe(1);
     expect(p.runFor).toBeNull();
     expect(p.nextRunAt).toBeNull();
+  });
+});
+
+describe("proposalSchema", () => {
+  const ok = (v: unknown) => proposalSchema.safeParse(v).success;
+  test("create needs name, prompt and schedule", () => {
+    expect(ok({ action: "create", name: "Summary", prompt: "Summarise my day", schedule: daily8 })).toBe(true);
+    expect(ok({ action: "create", name: "Summary", prompt: "Summarise my day" })).toBe(false);
+    expect(ok({ action: "create", prompt: "x", schedule: daily8 })).toBe(false);
+  });
+  test("other actions need a task id; update needs a change", () => {
+    expect(ok({ action: "pause", taskId: "sch_1" })).toBe(true);
+    expect(ok({ action: "delete" })).toBe(false);
+    expect(ok({ action: "update", taskId: "sch_1" })).toBe(false);
+    expect(ok({ action: "update", taskId: "sch_1", name: "New" })).toBe(true);
+  });
+  test("limits name and prompt length", () => {
+    expect(ok({ action: "create", name: "n".repeat(81), prompt: "x", schedule: daily8 })).toBe(false);
+    expect(ok({ action: "create", name: "n", prompt: "x".repeat(4001), schedule: daily8 })).toBe(false);
+  });
+  test("exposes a plain object shape for tool args", () => {
+    expect(Object.keys(proposalSchema.shape).sort()).toEqual(["action", "name", "prompt", "schedule", "taskId"]);
   });
 });
 

@@ -1,5 +1,7 @@
 import { environmentSecretValues, redactProviderSecrets } from "./provider-key-redaction.js";
 import { createTaskRecovery, setTaskRecovery } from "./task-recovery.js";
+import { startScheduledTasks } from "./scheduled-tasks.js";
+import { registerScheduledTaskRoutes } from "./routes/scheduled-tasks.js";
 import { readFile, realpath, writeFile, rm, stat } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -854,6 +856,7 @@ export async function startServer(
   let managedEngineReady = options.deferManagedEngineStartup !== true;
   let stopped = false;
   let taskRecovery: Awaited<ReturnType<typeof createTaskRecovery>> | undefined;
+  let scheduledTasks: Awaited<ReturnType<typeof startScheduledTasks>> | undefined;
   const approvals = new ApprovalService(config.approval);
   const uiControl = new UiControlMailbox();
   const reloadEvents = new ReloadEventStore();
@@ -1198,6 +1201,13 @@ export async function startServer(
       });
     }
   }
+  if (config.scheduledTasks && !config.readOnly) {
+    scheduledTasks = await startScheduledTasks({
+      config,
+      fetch: async (request) => serverOptions.fetch(request),
+      ready: () => managedEngineReady && !stopped,
+    });
+  }
   // Deliver server-managed provider credentials to the engine on startup. The
   // engine process receives a fixed env allowlist, so credentials materialized
   // into the env store only reach it through the engine's auth API. A delivered
@@ -1240,6 +1250,8 @@ export async function startServer(
     },
     stop: async () => {
       stopped = true;
+      // First: a running task still needs this server to finish its turn.
+      await scheduledTasks?.stop().catch(() => undefined);
       let recoveryError: unknown;
       try { await taskRecovery?.stop(); } catch (error) { recoveryError = error; }
       cloudProviderSync.stop();
@@ -2297,6 +2309,8 @@ function createRoutes(
         trigger: "workspace_activate",
       }),
   });
+
+  registerScheduledTaskRoutes({ routes, config, jsonResponse, readJsonBody, ensureWritable, requireClientScope });
 
   registerSessionGroupRoutes({
     routes,

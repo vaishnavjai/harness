@@ -109,6 +109,8 @@ export interface ServerConfig {
   agentMemory?: AgentMemoryProvider;
   /** Desktop-owned managed engines only; never enabled by remote clients. */
   resumeInterruptedTasks?: boolean;
+  /** Desktop-owned managed engines only: run scheduled tasks while the app is open. */
+  scheduledTasks?: boolean;
 }
 
 /** One remembered fact returned to the agent. */

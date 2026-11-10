@@ -1986,6 +1986,7 @@ export function createRuntimeManager({
       opencodeDirectory: activeWorkspace || undefined,
       manageOpencode: options.manageOpencode === true,
       resumeInterruptedTasks: true,
+      scheduledTasks: true,
       opencodeBin: managedOpencode?.path ?? undefined,
       opencodeCwd: managedOpencodeWorkdir(),
       localManagedMcpVaultKey,

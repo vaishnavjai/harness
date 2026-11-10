@@ -122,6 +122,28 @@ export function nextOccurrences(s: StoredSchedule, after: number, tz: string, co
   return out;
 }
 
+/** What the agent proposes and the person confirms on a card. */
+export const proposalSchema = z
+  .object({
+    action: z.enum(["create", "update", "pause", "resume", "delete"]),
+    taskId: z.string().min(1).max(64).optional(),
+    name: z.string().trim().min(1).max(80).optional(),
+    prompt: z.string().trim().min(1).max(4000).optional(),
+    schedule: scheduleSchema.optional(),
+  })
+  .superRefine((p, ctx) => {
+    const need = (ok: unknown, path: string, message: string) => ok || ctx.addIssue({ code: "custom", path: [path], message });
+    if (p.action === "create") {
+      need(p.name, "name", "A name is required");
+      need(p.prompt, "prompt", "A prompt is required");
+      need(p.schedule, "schedule", "A schedule is required");
+    } else {
+      need(p.taskId, "taskId", "taskId is required");
+      if (p.action === "update") need(p.name || p.prompt || p.schedule, "action", "Change at least one of name, prompt or schedule");
+    }
+  });
+export type Proposal = z.infer<typeof proposalSchema>;
+
 /** Why a schedule cannot be saved right now, or null. */
 export function scheduleError(s: Schedule, now: number, tz: string) {
   return s.kind === "once" && nextOccurrence(s, now, tz) === null ? "That time has already passed." : null;
