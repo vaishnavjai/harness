@@ -628,3 +628,43 @@ describe("session auto mode routes", () => {
     expect(await runEverything.json()).toMatchObject({ code: "run_everything_not_allowed" });
   });
 });
+
+describe("permission recorder in an unattended session", () => {
+  test("rejects an ask that would wait, records it, and still approves the rest", async () => {
+    const { auditLogPath } = await sandbox();
+    const engine = fakeEngine();
+    const store = createAutoModeStore();
+    store.enable("ses_unattended", { unattended: true });
+    startRecorder(engine, { autoMode: store });
+
+    await engine.emit({ type: "permission.asked", properties: asked("per_rm", "ses_unattended", "bash", ["rm -rf x"], { command: "rm -rf x" }) });
+    expect(await settle(() => engine.replies.length === 1)).toBe(true);
+    expect(engine.replies[0]).toMatchObject({ requestId: "per_rm", directory: DIRECTORY, body: { reply: "reject" } });
+    expect((engine.replies[0]?.body as { message?: string }).message).toContain("unattended");
+
+    expect(await settle(async () => (await audit(auditLogPath, "permission.auto_rejected")).length === 1)).toBe(true);
+    expect(await audit(auditLogPath, "permission.auto_skipped")).toEqual([]);
+    expect(store.get("ses_unattended")?.refused).toEqual([{ permission: "bash", target: "rm -rf x", reason: "delete" }]);
+
+    // The same request seen again (reconnect list) is not rejected twice.
+    engine.state.pending.set(DIRECTORY, [asked("per_rm", "ses_unattended", "bash", ["rm -rf x"], { command: "rm -rf x" })]);
+    store.enable("ses_unattended", { unattended: true });
+    await Bun.sleep(150);
+    expect(engine.replies).toHaveLength(1);
+
+    await engine.emit({ type: "permission.asked", properties: asked("per_curl", "ses_unattended", "bash", ["curl https://x"], { command: "curl https://x" }) });
+    expect(await settle(() => engine.replies.length === 2)).toBe(true);
+    expect(engine.replies[1]).toMatchObject({ requestId: "per_curl", body: { reply: "once" } });
+  });
+
+  test("keeps at most 20 refusals, truncating the target", async () => {
+    const store = createAutoModeStore();
+    store.enable("s", { unattended: true });
+    for (let i = 0; i < 25; i++) store.refuse("s", { permission: "bash", target: "x".repeat(200), reason: "delete" });
+    expect(store.get("s")?.refused).toHaveLength(20);
+    expect(store.get("s")?.refused?.[0]?.target.length).toBe(80);
+    store.enable("normal");
+    store.refuse("normal", { permission: "bash", target: "a", reason: "delete" });
+    expect(store.get("normal")?.refused).toBeUndefined();
+  });
+});

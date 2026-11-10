@@ -109,7 +109,10 @@ export function classifyAutoModeRequest(permission: string, patterns: readonly s
   return { approve: true };
 }
 
-export type AutoModeState = { enabledAt: number; expiresAt: number };
+export type AutoModeRefusal = { permission: string; target: string; reason: string };
+const MAX_REFUSALS = 20;
+/** `unattended`: nobody can answer, so asks that auto mode would leave waiting are rejected and listed in `refused`. */
+export type AutoModeState = { enabledAt: number; expiresAt: number; unattended?: boolean; refused?: AutoModeRefusal[] };
 
 export function createAutoModeStore(options: { now?: () => number; ttlMs?: number; maxSessions?: number } = {}) {
   const now = options.now ?? Date.now;
@@ -126,17 +129,22 @@ export function createAutoModeStore(options: { now?: () => number; ttlMs?: numbe
       }
       return state ?? null;
     },
-    enable(sessionId: string): AutoModeState {
+    enable(sessionId: string, options: { unattended?: boolean } = {}): AutoModeState {
       sessions.delete(sessionId);
       if (sessions.size >= maxSessions) {
         const oldest = sessions.keys().next().value;
         if (oldest !== undefined) sessions.delete(oldest);
       }
       const enabledAt = now();
-      const state = { enabledAt, expiresAt: enabledAt + ttlMs };
+      const state: AutoModeState = { enabledAt, expiresAt: enabledAt + ttlMs, ...(options.unattended ? { unattended: true, refused: [] } : {}) };
       sessions.set(sessionId, state);
       for (const listener of listeners) listener(sessionId);
       return state;
+    },
+    /** Remember one automatic refusal for an unattended session (capped). */
+    refuse(sessionId: string, refusal: AutoModeRefusal): void {
+      const refused = sessions.get(sessionId)?.refused;
+      if (refused && refused.length < MAX_REFUSALS) refused.push({ ...refusal, target: refusal.target.slice(0, 80) });
     },
     disable(sessionId: string): boolean {
       return sessions.delete(sessionId);

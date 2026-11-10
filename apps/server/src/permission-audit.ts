@@ -59,6 +59,8 @@ export interface PermissionAuditRecorder {
 const DEFAULT_MAX_SESSIONS = 500;
 const DEFAULT_MAX_IDS_PER_SESSION = 50;
 const MAX_AUTO_HANDLED = 1_000;
+const UNATTENDED_REJECT_MESSAGE =
+  "Refused automatically: this is an unattended scheduled run and this action needs a person's approval. Continue without it and mention it in your summary.";
 
 /**
  * Follow the engine's global event stream and record permission lifecycle
@@ -148,7 +150,7 @@ export function startPermissionAuditRecorder(options: PermissionAuditRecorderOpt
   // requestId -> answered by auto mode; each request is classified once.
   const autoHandled = new Map<string, boolean>();
 
-  const replyOnce = async (connection: EnginePoolConnection, directory: string, requestId: string): Promise<boolean> => {
+  const replyOnce = async (connection: EnginePoolConnection, directory: string, requestId: string, reply: "once" | "reject" = "once", message?: string): Promise<boolean> => {
     const url = new URL(`/permission/${encodeURIComponent(requestId)}/reply`, connection.baseUrl);
     url.searchParams.set("directory", directory);
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -160,7 +162,7 @@ export function startPermissionAuditRecorder(options: PermissionAuditRecorderOpt
             Authorization: buildEngineAuthProbeHeader(connection.username, connection.password),
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ reply: "once" }),
+          body: JSON.stringify(message ? { reply, message } : { reply }),
           signal: AbortSignal.timeout(5_000),
         });
         if (response.ok) return true;
@@ -181,7 +183,8 @@ export function startPermissionAuditRecorder(options: PermissionAuditRecorderOpt
     const requestId = typeof request.id === "string" ? request.id : "";
     const sessionId = typeof request.sessionID === "string" ? request.sessionID : typeof request.sessionId === "string" ? request.sessionId : "";
     const permission = typeof request.permission === "string" ? request.permission : "";
-    if (!requestId || !sessionId || !permission || autoHandled.has(requestId) || !autoMode.get(sessionId)) return;
+    const state = autoMode.get(sessionId);
+    if (!requestId || !sessionId || !permission || autoHandled.has(requestId) || !state) return;
     if (autoHandled.size >= MAX_AUTO_HANDLED) autoHandled.delete(autoHandled.keys().next().value!);
     autoHandled.set(requestId, false);
 
@@ -189,6 +192,14 @@ export function startPermissionAuditRecorder(options: PermissionAuditRecorderOpt
     const command = isRecord(request.metadata) && typeof request.metadata.command === "string" ? request.metadata.command : undefined;
     const verdict = classifyAutoModeRequest(permission, patterns, command);
     const detail = { sessionId, permission, pattern: (patterns[0] ?? "").slice(0, 200), workspaceId };
+    if (!verdict.approve && state.unattended) {
+      // Nobody can answer an unattended run, so refuse instead of leaving the ask waiting.
+      if (!(await replyOnce(connection, directory, requestId, "reject", UNATTENDED_REJECT_MESSAGE))) return;
+      autoHandled.set(requestId, true);
+      autoMode.refuse(sessionId, { permission, target: patterns[0] ?? command ?? "", reason: verdict.reason });
+      recordGlobalAudit({ kind: "permission.auto_rejected", actor: "harness", subject: requestId, detail: { ...detail, reason: verdict.reason } });
+      return;
+    }
     if (!verdict.approve) {
       recordGlobalAudit({ kind: "permission.auto_skipped", actor: "harness", subject: requestId, detail: { ...detail, reason: verdict.reason } });
       return;
