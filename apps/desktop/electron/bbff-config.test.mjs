@@ -219,3 +219,20 @@ describe("loadBbffConfig", () => {
     );
   });
 });
+
+describe("loadBbffConfig egressMode", () => {
+  const load = (json) => loadBbffConfig({ paths: ["/c.json"], readFile: () => JSON.stringify(json) });
+
+  it("passes a string egressMode through next to the Supabase settings", async () => {
+    const config = await load({ supabaseUrl: "https://p.example.test", supabaseAnonKey: "k", egressMode: "internal" });
+    assert.equal(config.egressMode, "internal");
+    assert.equal(config.supabaseUrl, "https://p.example.test");
+  });
+
+  it("leaves egressMode out when it is missing or not a string", async () => {
+    for (const egressMode of [undefined, 1, null, {}]) {
+      const config = await load({ supabaseUrl: "https://p.example.test", egressMode });
+      assert.equal("egressMode" in config, false);
+    }
+  });
+});

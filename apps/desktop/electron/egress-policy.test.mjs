@@ -1,0 +1,151 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import {
+  DEFAULT_EGRESS_MODE,
+  PRODUCT_LITERAL_HOSTS,
+  PRODUCT_UPDATER_ENABLED,
+  buildEgressPolicy,
+  egressAllowed,
+  guardElectronNet,
+  resolveEgressMode,
+} from "./egress-policy.mjs";
+
+const SUPABASE = "https://project.example.test";
+
+describe("buildEgressPolicy", () => {
+  it("product mode allows the Supabase host taken from the config, plus the listed literals", () => {
+    const policy = buildEgressPolicy({ mode: "product", supabaseUrl: SUPABASE });
+    assert.equal(policy.mode, "product");
+    assert.deepEqual(policy.hosts, ["project.example.test", ...PRODUCT_LITERAL_HOSTS]);
+    assert.ok(policy.hosts.includes("api.deepgram.com"));
+  });
+
+  it("internal mode has no host list", () => {
+    const policy = buildEgressPolicy({ mode: "internal", supabaseUrl: SUPABASE });
+    assert.equal(policy.mode, "internal");
+    assert.deepEqual(policy.hosts, []);
+  });
+
+  it("product mode without a Supabase URL falls back to internal", () => {
+    assert.equal(buildEgressPolicy({ mode: "product", supabaseUrl: "" }).mode, "internal");
+    assert.equal(buildEgressPolicy({ mode: "product" }).mode, "internal");
+  });
+
+  it("updates are off in product mode and unchanged in internal mode", () => {
+    assert.equal(PRODUCT_UPDATER_ENABLED, false);
+    assert.equal(buildEgressPolicy({ mode: "product", supabaseUrl: SUPABASE }).updatesEnabled, false);
+    assert.equal(buildEgressPolicy({ mode: "internal", supabaseUrl: SUPABASE }).updatesEnabled, true);
+  });
+});
+
+describe("resolveEgressMode", () => {
+  it("only the exact string internal selects internal; a missing or odd value is the default (product)", () => {
+    assert.equal(DEFAULT_EGRESS_MODE, "product");
+    assert.equal(resolveEgressMode({ configMode: "internal" }), "internal");
+    for (const configMode of [undefined, "", "product", "Internal", " internal", "INTERNAL", "off", 1, null]) {
+      assert.equal(resolveEgressMode({ configMode }), "product", String(configMode));
+    }
+  });
+
+  it("the environment override applies only when the app is not packaged", () => {
+    assert.equal(resolveEgressMode({ configMode: undefined, envMode: "internal", isPackaged: false }), "internal");
+    assert.equal(resolveEgressMode({ configMode: undefined, envMode: "internal", isPackaged: true }), "product");
+    assert.equal(resolveEgressMode({ configMode: "internal", envMode: "product", isPackaged: false }), "product");
+  });
+});
+
+describe("egressAllowed", () => {
+  const product = buildEgressPolicy({ mode: "product", supabaseUrl: SUPABASE });
+  const allow = (url) => egressAllowed(product, url);
+
+  it("loopback in every spelling is allowed", () => {
+    for (const url of ["http://127.0.0.1:8787/x", "http://localhost:5173/", "ws://[::1]:9/", "http://app.localhost/", "http://127.8.9.10/", "http://[::1]/"]) {
+      assert.equal(allow(url), true, url);
+    }
+  });
+
+  it("https and wss to an allowed host pass; http and ws to it do not", () => {
+    assert.equal(allow("https://project.example.test/functions/v1/bbff-model"), true);
+    assert.equal(allow("wss://project.example.test/realtime/v1/websocket"), true);
+    assert.equal(allow("wss://api.deepgram.com/v1/listen"), true);
+    assert.equal(allow("http://project.example.test/x"), false);
+    assert.equal(allow("ws://project.example.test/x"), false);
+  });
+
+  it("other hosts, look-alikes and unparsable input are blocked", () => {
+    for (const url of ["https://example.com/", "https://project.example.test.evil.com/", "https://evil.com/project.example.test", "https://sub.project.example.test/", "not a url", ""]) {
+      assert.equal(allow(url), false, url);
+    }
+  });
+
+  it("non-network schemes pass", () => {
+    for (const url of ["data:text/plain,a", "blob:file:///1", "file:///app/index.html"]) assert.equal(allow(url), true, url);
+  });
+
+  it("internal mode allows everything", () => {
+    const internal = buildEgressPolicy({ mode: "internal", supabaseUrl: SUPABASE });
+    for (const url of ["https://example.com/", "http://example.com/", "wss://x.test/"]) assert.equal(egressAllowed(internal, url), true, url);
+  });
+
+  it("accepts URL and Request-like objects", () => {
+    assert.equal(allow(new URL("https://example.com/")), false);
+    assert.equal(allow({ url: "https://project.example.test/a" }), true);
+  });
+});
+
+describe("guardElectronNet", () => {
+  const policy = buildEgressPolicy({ mode: "product", supabaseUrl: SUPABASE });
+
+  it("a blocked request throws egress_blocked, records once per call and never reaches the real fetch", async () => {
+    let calls = 0;
+    const blocked = [];
+    const guarded = guardElectronNet({ fetch: async () => { calls++; return "ok"; } }, policy, { blocked: (...args) => blocked.push(args) });
+    await assert.rejects(() => guarded.fetch("https://other.example.com/a?token=secret"), (/** @type {any} */ error) => {
+      assert.equal(error.code, "egress_blocked");
+      assert.ok(!String(error.message).includes("secret"));
+      return true;
+    });
+    assert.equal(calls, 0);
+    assert.deepEqual(blocked, [["other.example.com", "fetch", "main-fetch"]]);
+  });
+
+  it("an allowed request passes through with its arguments", async () => {
+    const seen = [];
+    const guarded = guardElectronNet({ fetch: async (...args) => { seen.push(args); return "ok"; } }, policy, { blocked: () => assert.fail("not blocked") });
+    assert.equal(await guarded.fetch("https://project.example.test/a", { method: "POST" }), "ok");
+    assert.deepEqual(seen, [["https://project.example.test/a", { method: "POST" }]]);
+  });
+
+  it("exposes only fetch and works when detached from the guard", async () => {
+    const guarded = guardElectronNet(/** @type {any} */ ({ fetch: async () => "ok", request: () => assert.fail("not exposed") }), policy, { blocked: () => {} });
+    assert.deepEqual(Object.keys(guarded), ["fetch"]);
+    const { fetch } = guarded;
+    assert.equal(await fetch("http://127.0.0.1:1/"), "ok");
+  });
+});
+
+describe("main.mjs wiring", () => {
+  const source = readFileSync(fileURLToPath(new URL("./main.mjs", import.meta.url)), "utf8");
+
+  it("the raw Electron net is used only to build the guard", () => {
+    const uses = source.split("\n").filter((line) => line.includes("rawElectronNet"));
+    assert.equal(uses.length, 2, uses.join("\n"));
+    assert.ok(uses.some((line) => line.includes("guardElectronNet(rawElectronNet")));
+  });
+
+  it("hands the mode and the allow-list to the in-process server through the environment", () => {
+    assert.match(source, /process\.env\.HARNESS_EGRESS_MODE\s*=/);
+    assert.match(source, /process\.env\.HARNESS_EGRESS_ALLOW\s*=/);
+  });
+
+  it("the updater activation check also refuses in product mode, and only the updater uses it", () => {
+    const body = source.slice(source.indexOf("function assertUpdaterAllowed()"), source.indexOf("async function handleDesktopInvoke"));
+    assert.ok(body.length > 20, "assertUpdaterAllowed is defined");
+    assert.match(body, /assertDesktopActivation()/);
+    assert.match(body, /updates_off_in_product_mode/);
+    assert.match(source, /assertActivation: assertUpdaterAllowed/);
+  });
+});

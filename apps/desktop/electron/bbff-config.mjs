@@ -66,7 +66,7 @@ export function bbffConfigPaths(options = {}) {
  * Returns { supabaseUrl, supabaseAnonKey } with empty strings when missing or invalid.
  * Accepts only https:// URLs or http:// loopback, trims trailing slashes, and never throws.
  * @param {LoadBbffConfigOptions} [options]
- * @returns {Promise<{ supabaseUrl: string; supabaseAnonKey: string }>}
+ * @returns {Promise<{ supabaseUrl: string; supabaseAnonKey: string; egressMode?: string }>}
  */
 export async function loadBbffConfig(options = {}) {
   const empty = { supabaseUrl: "", supabaseAnonKey: "" };
@@ -113,6 +113,8 @@ export async function loadBbffConfig(options = {}) {
       return {
         supabaseUrl: rawUrl.replace(/\/+$/, ""),
         supabaseAnonKey,
+        // Raw value; egress-policy.mjs decides what it means.
+        ...(typeof parsed.egressMode === "string" ? { egressMode: parsed.egressMode } : {}),
       };
     } catch {
       return empty;

@@ -81,9 +81,9 @@ export function createEgressRecorder(audit) {
     egress(host, via, path = null) {
       once(`egress:${host}`, () => audit.event("network.egress", { host, via, path }));
     },
-    /** @param {string} host @param {string} resourceType */
-    blocked(host, resourceType) {
-      once(`blocked:${host}:${resourceType}`, () => audit.event("network.blocked", { host, resourceType }));
+    /** @param {string} host @param {string} resourceType @param {string} [via] */
+    blocked(host, resourceType, via = "app-window") {
+      once(`blocked:${host}:${resourceType}:${via}`, () => audit.event("network.blocked", { host, resourceType, via }));
     },
   };
 }

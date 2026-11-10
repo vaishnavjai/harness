@@ -50,8 +50,8 @@ test("each destination is audited once per launch", () => {
   recorder.blocked("cdn.example.com", "font");
   assert.deepEqual(events, [
     { kind: "network.egress", host: "api.example.com", via: "main", path: "/v1/models" },
-    { kind: "network.blocked", host: "cdn.example.com", resourceType: "image" },
-    { kind: "network.blocked", host: "cdn.example.com", resourceType: "font" },
+    { kind: "network.blocked", host: "cdn.example.com", resourceType: "image", via: "app-window" },
+    { kind: "network.blocked", host: "cdn.example.com", resourceType: "font", via: "app-window" },
   ]);
 });
 
@@ -73,7 +73,7 @@ test("the installed boundary cancels only the app window's passive remote loads"
   assert.deepEqual(decide({ url: "https://cdn.example.com/a.png", resourceType: "image", webContentsId: undefined }), { cancel: false });
   assert.deepEqual(decide({ url: "https://remote.example.com/api", resourceType: "xhr", webContentsId: 7 }), { cancel: false });
   assert.deepEqual(events, [
-    { kind: "network.blocked", host: "cdn.example.com", resourceType: "image" },
+    { kind: "network.blocked", host: "cdn.example.com", resourceType: "image", via: "app-window" },
     { kind: "network.egress", host: "remote.example.com", via: "app-window", path: "/api" },
   ]);
 });

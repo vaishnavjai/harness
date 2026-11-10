@@ -61,6 +61,7 @@ import { openExternalUrl } from "./open-external.mjs";
 import { checkOpenablePath, isNetworkPath } from "./external-open-policy.mjs";
 import { resolveMainWindowSecurity } from "./main-window-security.mjs";
 import { installAppCsp } from "./content-security-policy.mjs";
+import { buildEgressPolicy, guardElectronNet, resolveEgressMode } from "./egress-policy.mjs";
 import { discoverOpenWithApps, isDiscoveredOpenWithApp } from "./open-with-apps.mjs";
 import { createTrustedIpc } from "./ipc-trust.mjs";
 import { resolveWorkspaceFileLaunch } from "./workspace-file-access.mjs";
@@ -114,7 +115,7 @@ const {
   Menu,
   nativeImage,
   nativeTheme,
-  net: electronNet,
+  net: rawElectronNet,
   powerMonitor,
   Notification: ElectronNotification,
   session,
@@ -146,6 +147,16 @@ const DESKTOP_DISTRIBUTION = Object.freeze({
 if (bbffConfig.supabaseUrl) {
   process.env.HARNESS_GATEWAY_BASE_URL = `${bbffConfig.supabaseUrl}/functions/v1/bbff-model`;
 }
+// Outbound allow-list. A build without an egressMode setting is a product build.
+const EGRESS_POLICY = Object.freeze(buildEgressPolicy({
+  mode: resolveEgressMode({ configMode: bbffConfig.egressMode, envMode: process.env.HARNESS_EGRESS_MODE, isPackaged: app.isPackaged }),
+  supabaseUrl: bbffConfig.supabaseUrl,
+}));
+// The in-process server reads the same policy from the environment.
+process.env.HARNESS_EGRESS_MODE = EGRESS_POLICY.mode;
+process.env.HARNESS_EGRESS_ALLOW = EGRESS_POLICY.hosts.join(",");
+// egressRecorder is created further down; it is only called at request time.
+const electronNet = guardElectronNet(rawElectronNet, EGRESS_POLICY, { blocked: (...args) => egressRecorder.blocked(...args) });
 const TAURI_APP_IDENTIFIER = DESKTOP_DISTRIBUTION.appIdentifier;
 const DEV_APP_IDENTIFIER = `${DESKTOP_DISTRIBUTION.appIdentifier}.dev`;
 const TAURI_STORAGE_IDENTIFIER = DESKTOP_DISTRIBUTION.storageIdentifier;
@@ -2615,6 +2626,13 @@ function assertDesktopActivation() {
   }
 }
 
+function assertUpdaterAllowed() {
+  assertDesktopActivation();
+  if (!EGRESS_POLICY.updatesEnabled) {
+    throw Object.assign(new Error("Updates are turned off in this build."), { code: "updates_off_in_product_mode" });
+  }
+}
+
 async function handleDesktopInvoke(event, command, ...args) {
   if (!enterprisePreactivationCommandAllowed(command)) {
     assertDesktopActivation();
@@ -2983,7 +3001,7 @@ const { ensureAutoUpdater } = registerUpdaterIpc({
   distribution: DESKTOP_DISTRIBUTION.flavor,
   platform: process.platform,
   arch: process.arch,
-  assertActivation: assertDesktopActivation,
+  assertActivation: assertUpdaterAllowed,
 });
 
 if (!app.requestSingleInstanceLock()) {
