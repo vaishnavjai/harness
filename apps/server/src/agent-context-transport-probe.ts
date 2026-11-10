@@ -3,6 +3,7 @@ import { isIP } from "node:net";
 import tls from "node:tls";
 import type { ConnectionOptions, DetailedPeerCertificate, TLSSocket } from "node:tls";
 
+import { assertEgressAllowed } from "./egress-policy.js";
 import { sanitizeDiagnosticString } from "./diagnostic-sanitizer.js";
 
 const DEFAULT_TIMEOUT_MS = 6_000;
@@ -96,7 +97,11 @@ type TlsAttemptResult = {
 
 const tlsWithOptionalCa: { getCACertificates?: (type?: "default" | "system" | "bundled" | "extra") => string[] } = tls;
 const defaultTlsModule: TransportProbeTlsModule = {
-  connect: (options, secureConnectListener) => tls.connect(options, secureConnectListener),
+  connect: (options, secureConnectListener) => {
+    // Thrown here, the probe reports it as the attempt's error code.
+    assertEgressAllowed(`https://${options.host ?? "unknown"}`, "diagnostic");
+    return tls.connect(options, secureConnectListener);
+  },
   getCACertificates: tlsWithOptionalCa.getCACertificates,
 };
 

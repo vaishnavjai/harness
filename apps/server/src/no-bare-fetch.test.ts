@@ -56,3 +56,25 @@ test("server source does not use bare fetch", async () => {
   }
 });
 
+
+// A bare globalThis.fetch value (a default, a fallback, an alias) skips the
+// egress check in server-fetch.ts. Type positions (`typeof globalThis.fetch`)
+// are fine; the plugins run inside the engine and are out of scope.
+const globalFetchValuePattern = /(?<!typeof )globalThis\.fetch\b/;
+
+test("server source does not take globalThis.fetch as a value outside server-fetch.ts", async () => {
+  const offenders: string[] = [];
+  const files = (await collectTypescriptFiles(srcDir)).filter(shouldCheck);
+  for (const file of files) {
+    const path = relativeSrcPath(file);
+    const lines = (await readFile(file, "utf8")).split(/\r?\n/);
+    lines.forEach((line, index) => {
+      const code = line.replace(/\/\/.*$/, "");
+      if (/^\s*[*/]/.test(code)) return;
+      if (globalFetchValuePattern.test(code)) offenders.push(`${path}:${index + 1}`);
+    });
+  }
+  if (offenders.length > 0) {
+    throw new Error(`globalThis.fetch bypasses the egress allow-list. Use externalFetch (remote) or loopbackFetch (engine/loopback). Offenders:\n${offenders.join("\n")}`);
+  }
+});

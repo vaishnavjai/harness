@@ -6,6 +6,7 @@ import {
   fetch as undiciFetch,
   type RequestInit as UndiciRequestInit,
 } from "undici";
+import { assertEgressAllowed } from "./egress-policy.js";
 
 export class LocalManagedMcpPrivateUrlError extends Error {
   constructor(url: string, detail: string) {
@@ -237,6 +238,8 @@ export function createLocalManagedMcpGuardedFetch(): FetchLike {
     let current = new URL(String(input));
     let currentInit: RequestInit = { ...init, redirect: "manual" };
     for (let redirectCount = 0; ; redirectCount += 1) {
+      // Every hop, redirects included, must be on the allow-list in product mode.
+      assertEgressAllowed(current, "managed-mcp");
       const parsed = parseHttpUrl(current.toString());
       if (!allowPrivateUrls() && parsed.protocol !== "https:") {
         throw new LocalManagedMcpPrivateUrlError(current.toString(), "managed MCP egress requires HTTPS");

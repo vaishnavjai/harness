@@ -1,3 +1,5 @@
+import { assertEgressAllowed } from "./egress-policy.js";
+
 type ExternalFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -30,6 +32,11 @@ async function resolveExternalFetch(): Promise<ExternalFetch> {
 }
 
 export function externalFetch(input: string, init?: RequestInit): Promise<Response> {
+  try {
+    assertEgressAllowed(input, "server-fetch");
+  } catch (error) {
+    return Promise.reject(error);
+  }
   externalFetchPromise ??= resolveExternalFetch();
   return externalFetchPromise.then((resolvedFetch) => resolvedFetch(input, init));
 }
@@ -42,6 +49,12 @@ export function loopbackFetch(
   input: Parameters<typeof globalThis.fetch>[0],
   init?: Parameters<typeof globalThis.fetch>[1],
 ): ReturnType<typeof globalThis.fetch> {
+  try {
+    // In product mode this must stay on this machine.
+    assertEgressAllowed(input, "loopback-fetch", { loopbackOnly: true });
+  } catch (error) {
+    return Promise.reject(error);
+  }
   return globalThis.fetch(input, init);
 }
 
@@ -88,5 +101,10 @@ export function runtimeDiagnosticTransportInfo(): RuntimeDiagnosticTransportInfo
  * runtimeDiagnosticTransportInfo so reports state which stack actually ran.
  */
 export function runtimeDiagnosticFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
+  try {
+    assertEgressAllowed(input, "diagnostic");
+  } catch (error) {
+    return Promise.reject(error);
+  }
   return globalThis.fetch(input, init);
 }

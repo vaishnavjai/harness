@@ -6,6 +6,7 @@ import { readGlobalRuntimeOpencodeConfig, runtimeProviderMap } from "./runtime-o
 import type { ServerConfig } from "./types.js";
 import { readHarnessWorkspaceConfig, writeHarnessWorkspaceConfig } from "./harness-workspace-config-store.js";
 import { findManagedEngineWorkspace } from "./workspaces.js";
+import { loopbackFetch } from "./server-fetch.js";
 import { setProviderKey } from "./provider-key-vault.js";
 
 /**
@@ -293,7 +294,7 @@ async function reconcileManagedProviderAuth(input: ManagedProviderAuthInput): Pr
   }
   const isCurrent = () => operationEpoch === cacheEpoch && target.isCurrent();
 
-  const fetchImpl = input.fetchImpl ?? globalThis.fetch;
+  const fetchImpl = input.fetchImpl ?? (loopbackFetch as typeof globalThis.fetch);
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (target.authHeader) headers.authorization = target.authHeader;
 

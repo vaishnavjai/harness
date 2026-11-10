@@ -1313,7 +1313,7 @@ export function scopeWorkspaceOpencodeRequest(
   };
 }
 
-function createOpencodeDirectoryFetch(directory: string, fetchImpl: typeof fetch = globalThis.fetch): typeof fetch {
+function createOpencodeDirectoryFetch(directory: string, fetchImpl: typeof fetch = loopbackFetch as typeof fetch): typeof fetch {
   return Object.assign(
     (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
       const request = input instanceof Request ? input : new Request(input, init);
@@ -1352,7 +1352,7 @@ export function createWorkspaceOpencodeClient(
   }
   const directory = resolveOpencodeDirectory(workspace);
   touchEngineWorkspaceInstance(config, workspace, baseUrl);
-  const baseFetch = directory ? createOpencodeDirectoryFetch(directory) : globalThis.fetch;
+  const baseFetch = directory ? createOpencodeDirectoryFetch(directory) : (loopbackFetch as typeof fetch);
   const clientFetch = options?.boundedDiagnosticsReads
     ? createAgentDiagnosticsEngineFetch(baseFetch)
     : directory ? baseFetch : undefined;

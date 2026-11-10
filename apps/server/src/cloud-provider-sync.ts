@@ -6,6 +6,7 @@ import { catalogModelVariants, CLOUD_MODEL_CONFIG_VERSION } from "@harness/types
 import { enginePoolForConfig, rolloverOutcomeApplied, type RolloverOutcome } from "./engine-pool.js";
 import type { EnvService } from "./env-file.js";
 import { ApiError } from "./errors.js";
+import { externalFetch } from "./server-fetch.js";
 import { selectPrimaryCredentialEnvName, syncManagedProviderAuth } from "./managed-provider-auth.js";
 import { writeHarnessRuntimeConfigFile } from "./harness-runtime-config.js";
 import {
@@ -881,7 +882,7 @@ export class CloudProviderSync {
     this.env = options.env;
     this.reloadEngine = options.reloadEngine;
     this.engineBusy = options.engineBusy;
-    this.fetchImpl = options.fetchImpl ?? globalThis.fetch;
+    this.fetchImpl = options.fetchImpl ?? (((input, init) => externalFetch(String(input), init)) as typeof globalThis.fetch);
     this.logger = options.logger;
     this.intervalMs = options.intervalMs ?? configuredIntervalMs();
     this.reloadRetryMs = configuredReloadRetryMs();
