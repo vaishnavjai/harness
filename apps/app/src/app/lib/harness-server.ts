@@ -1558,6 +1558,62 @@ export type WorkspaceRunModeResponse = {
 };
 /** One chat's auto mode, held in server memory only (off after restart or 8 hours). */
 export type SessionAutoModeState = { enabled: boolean; expiresAt: number | null };
+/** Local scheduled tasks (the desktop server runs them while the app is open). Mirrors apps/server/src/scheduled-tasks.ts. */
+export type ScheduledWeekday = "sun" | "mon" | "tue" | "wed" | "thu" | "fri" | "sat";
+export type ScheduledSchedule =
+  | { kind: "once"; at: string }
+  | { kind: "daily"; time: string }
+  | { kind: "weekly"; days: ScheduledWeekday[]; time: string }
+  | { kind: "interval"; everyMinutes: number };
+export type ScheduledProposal = {
+  action: "create" | "update" | "pause" | "resume" | "delete";
+  taskId?: string;
+  name?: string;
+  prompt?: string;
+  schedule?: ScheduledSchedule;
+};
+export type ScheduledRunStatus = "running" | "succeeded" | "failed" | "timed_out" | "interrupted" | "skipped";
+export type ScheduledRun = {
+  id: string;
+  taskId: string;
+  taskName: string;
+  workspaceId: string;
+  sessionId: string | null;
+  trigger: "schedule" | "manual";
+  scheduledFor: number | null;
+  startedAt: number | null;
+  finishedAt: number | null;
+  status: ScheduledRunStatus;
+  error: string | null;
+  summary: string | null;
+  refused: Array<{ permission: string; target: string; reason: string }>;
+  skippedCount?: number;
+};
+export type ScheduledTaskView = {
+  id: string;
+  name: string;
+  prompt: string;
+  schedule: ScheduledSchedule;
+  workspaceId: string;
+  sourceSessionId: string | null;
+  model: { providerId: string; modelId: string; variant?: string } | null;
+  paused: boolean;
+  done: boolean;
+  nextRunAt: number | null;
+  createdAt: number;
+  updatedAt: number;
+  summary: string;
+  nextRuns: number[];
+  state: "idle" | "queued" | "running";
+  lastRun: ScheduledRun | null;
+};
+export type ScheduledTasksState = {
+  timeZone: string;
+  limits: { maxActive: number; minIntervalMinutes: number };
+  tasks: ScheduledTaskView[];
+  runs: ScheduledRun[];
+  decisions: Record<string, { state: "saved" | "cancelled"; taskId: string | null }>;
+};
 export type WorkspaceRunModeUpdate = WorkspaceRunModeResponse & {
   changed: boolean;
   refresh: "reloaded" | "deferred" | "skipped";
@@ -1627,6 +1683,28 @@ export function createHarnessServerClient(options: { baseUrl: string; token?: st
       requestJson<SessionAutoModeState>(baseUrl, `/session-auto-mode/${encodeURIComponent(sessionId)}`, {
         token, hostToken, method: "PUT", body: { enabled }, timeoutMs: timeouts.config,
       }),
+    listScheduledTasks: (signal?: AbortSignal) =>
+      requestJson<ScheduledTasksState>(baseUrl, "/scheduled-tasks", { token, hostToken, signal, timeoutMs: timeouts.config }),
+    decideScheduledProposal: (
+      proposalId: string,
+      body: { decision: "save" | "cancel"; proposal: ScheduledProposal; workspaceId: string; sourceSessionId?: string },
+    ) =>
+      requestJson<{ state: "saved" | "cancelled"; taskId?: string }>(baseUrl, `/scheduled-tasks/proposals/${encodeURIComponent(proposalId)}`, {
+        token, hostToken, method: "POST", body, timeoutMs: timeouts.config,
+      }),
+    runScheduledTask: (taskId: string) =>
+      requestJson<{ queued: boolean }>(baseUrl, `/scheduled-tasks/${encodeURIComponent(taskId)}/run`, {
+        token, hostToken, method: "POST", timeoutMs: timeouts.config,
+      }),
+    setScheduledTaskPaused: (taskId: string, paused: boolean) =>
+      requestJson<ScheduledTaskView>(baseUrl, `/scheduled-tasks/${encodeURIComponent(taskId)}`, {
+        token, hostToken, method: "PATCH", body: { paused }, timeoutMs: timeouts.config,
+      }),
+    deleteScheduledTask: async (taskId: string) => {
+      await requestJson<unknown>(baseUrl, `/scheduled-tasks/${encodeURIComponent(taskId)}`, {
+        token, hostToken, method: "DELETE", timeoutMs: timeouts.config,
+      });
+    },
     deleteGatewaySession: async (signal?: AbortSignal) => {
       await requestJson<unknown>(baseUrl, "/gateway-session", {
         token,
