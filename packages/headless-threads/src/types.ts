@@ -91,6 +91,10 @@ export interface HeadlessThreadTurnInput {
   model?: HeadlessThreadModel;
   /** Stable engine message id used to make prompt admission idempotent. */
   messageId?: string;
+  /** Engine agent to run this turn with. */
+  agent?: string;
+  /** Extra system prompt text for this turn. */
+  system?: string;
   signal?: AbortSignal;
 }
 

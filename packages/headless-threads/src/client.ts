@@ -236,6 +236,8 @@ export function createHeadlessThreadClient(options: HeadlessThreadClientOptions)
       sessionID: threadId,
       parts: [{ type: "text", text: input.prompt }],
       ...(input.messageId === undefined ? {} : { messageID: input.messageId }),
+      ...(input.agent === undefined ? {} : { agent: input.agent }),
+      ...(input.system === undefined ? {} : { system: input.system }),
       ...(model === undefined ? {} : { model: { providerID: model.providerId, modelID: model.modelId } }),
       ...(model?.variant === undefined ? {} : { variant: model.variant }),
     }, { signal: requestSignal(input.signal) });

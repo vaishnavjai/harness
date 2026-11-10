@@ -336,6 +336,9 @@ importers:
       '@harness/enterprise-mcp-client':
         specifier: workspace:*
         version: link:../../packages/enterprise-mcp-client
+      '@harness/headless-threads':
+        specifier: workspace:*
+        version: link:../../packages/headless-threads
       '@harness/memory':
         specifier: workspace:*
         version: link:../../packages/memory
@@ -418,6 +421,9 @@ importers:
       '@harness/enterprise-mcp-client':
         specifier: workspace:*
         version: link:../../packages/enterprise-mcp-client
+      '@harness/headless-threads':
+        specifier: workspace:*
+        version: link:../../packages/headless-threads
       '@harness/types':
         specifier: workspace:*
         version: link:../../packages/types
@@ -455,9 +461,6 @@ importers:
         specifier: ^4.3.6
         version: 4.3.6
     devDependencies:
-      '@harness/headless-threads':
-        specifier: workspace:*
-        version: link:../../packages/headless-threads
       '@harness/paths':
         specifier: workspace:*
         version: link:../../packages/paths

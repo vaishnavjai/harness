@@ -308,6 +308,18 @@ describe("enforceServerSessionRules and runtime config", () => {
     expect(json).toEqual(promptBody);
   });
 
+  test("runtime config snapshot has a hidden, step-capped scheduled agent without question", () => {
+    const config = buildHarnessRuntimeConfigObjectFromSnapshot({});
+    const agents = config.agent as Record<string, Record<string, unknown>>;
+    expect(agents["harness-scheduled"]).toMatchObject({
+      hidden: true,
+      steps: 50,
+      tools: { question: false, harness_schedule_propose: false },
+      permission: { "*_*": "ask", task: "deny", harness_schedule_propose: "deny", question: "deny" },
+    });
+    expect(agents.harness?.hidden).toBeUndefined();
+  });
+
   test("runtime config snapshot carries the ask rules and task deny", () => {
     const config = buildHarnessRuntimeConfigObjectFromSnapshot({});
     expect(config.permission).toMatchObject({

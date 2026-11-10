@@ -90,6 +90,17 @@ describe("buildRiskRules", () => {
     }
   });
 
+  test("allows the schedule tools without a prompt, after the *_* ask", () => {
+    const rules = buildRiskRules();
+    const starIdx = rules.findIndex((r) => r.permission === "*_*" && r.action === "ask");
+    for (const tool of ["harness_schedule_list", "harness_schedule_propose"]) {
+      expect(READ_ONLY_TOOLS.has(tool)).toBe(true);
+      expect(riskForTool(tool)).toBe("read");
+      expect(rules.findIndex((r) => r.permission === tool && r.action === "allow")).toBeGreaterThan(starIdx);
+      expect(buildRiskConfigPermissions()[tool]).toBe("allow");
+    }
+  });
+
   test("denies task to prevent subagent circumvention", () => {
     const rules = buildRiskRules();
     const taskRule = rules.find((r) => r.permission === "task" && r.pattern === "*" && r.action === "deny");

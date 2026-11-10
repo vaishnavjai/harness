@@ -51,6 +51,8 @@ import { CONNECT_MCP_SERVER_NAME_PREFIX } from "./connect-mcp-server-catalog.js"
 import { HARNESS_AGENT_PROMPT } from "./harness-agent-prompt.js";
 import { BBFF_PROVIDER_ID } from "./gateway-session.js";
 
+/** Model calls an unattended scheduled run may take before the engine forces a final answer. */
+const SCHEDULED_AGENT_STEPS = 50;
 const HOSTED_ZEN_PROVIDER_ID = "opencode";
 
 export function parseGatewayBaseUrl(urlStr: string | undefined): string | null {
@@ -162,6 +164,14 @@ export function buildHarnessRuntimeConfigObjectFromSnapshot(
     },
   };
 
+  const harnessAgent = {
+    description: "Harness default agent",
+    mode: "primary",
+    temperature: 0.2,
+    prompt: HARNESS_AGENT_PROMPT,
+    permission: harnessPermission,
+  };
+
   return {
     ...engineConfig,
     // Never phone home: no self-update and no public session share links.
@@ -170,12 +180,15 @@ export function buildHarnessRuntimeConfigObjectFromSnapshot(
     permission: topLevelPermission,
     default_agent: runtimeConfig.default_agent ?? "harness",
     agent: {
-      harness: {
-        description: "Harness default agent",
-        mode: "primary",
-        temperature: 0.2,
-        prompt: HARNESS_AGENT_PROMPT,
-        permission: harnessPermission,
+      harness: harnessAgent,
+      // Unattended scheduled runs: capped steps, and no tool that would wait for a person.
+      "harness-scheduled": {
+        ...harnessAgent,
+        description: "Runs scheduled tasks",
+        hidden: true,
+        steps: SCHEDULED_AGENT_STEPS,
+        tools: { question: false, harness_schedule_propose: false },
+        permission: { ...harnessPermission, question: "deny", harness_schedule_propose: "deny" },
       },
     },
     plugin: [

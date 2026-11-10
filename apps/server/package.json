@@ -40,6 +40,7 @@
     "@ai-sdk/provider": "3.0.12",
     "@harness/audit": "workspace:*",
     "@harness/enterprise-mcp-client": "workspace:*",
+    "@harness/headless-threads": "workspace:*",
     "@harness/types": "workspace:*",
     "@modelcontextprotocol/client": "^2.0.0",
     "@modelcontextprotocol/sdk": "^1.29.0",
@@ -55,7 +56,6 @@
   },
   "devDependencies": {
     "@hyzyla/pdfium": "2.1.13",
-    "@harness/headless-threads": "workspace:*",
     "@harness/paths": "workspace:*",
     "@harness/workbook": "workspace:*",
     "@types/better-sqlite3": "^7.6.13",

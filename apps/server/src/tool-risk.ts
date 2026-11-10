@@ -7,7 +7,11 @@ export type SessionRule = {
 };
 
 /** Reviewed list of read-only MCP tools or external tools goes here. */
-export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set<string>();
+export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set<string>([
+  // Scheduled-task tools: the list reads, the proposal only validates; saving needs a click on its card.
+  "harness_schedule_list",
+  "harness_schedule_propose",
+]);
 
 const BUILTIN_READ_TOOLS: ReadonlySet<string> = new Set([
   "read",

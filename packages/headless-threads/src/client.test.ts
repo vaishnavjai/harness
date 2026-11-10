@@ -266,6 +266,15 @@ describe("sendTurn", () => {
     });
   });
 
+  test("forwards an agent and a system prompt", async () => {
+    const double = createHarnessDouble({ messages: [] });
+    await createClient(double).sendTurn(SESSION_ID, { prompt: "go", agent: "harness-scheduled", system: "Unattended." });
+    expect(double.requests[1]?.body).toMatchObject({ agent: "harness-scheduled", system: "Unattended." });
+    await createClient(double).sendTurn(SESSION_ID, { prompt: "plain" });
+    expect(double.requests[3]?.body).not.toHaveProperty("agent");
+    expect(double.requests[3]?.body).not.toHaveProperty("system");
+  });
+
   test("falls back to the client's default model", async () => {
     const double = createHarnessDouble({ messages: [] });
     const client = createHeadlessThreadClient({
