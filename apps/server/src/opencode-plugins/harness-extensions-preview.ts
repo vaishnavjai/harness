@@ -5,6 +5,15 @@ import { ApiError } from "../errors.js";
 import { uiBridgeRequest } from "./harness-ui-bridge.js";
 import { createGmailAttachmentFulfillment, type GmailAttachmentDependencies } from "./gmail-attachment-fulfillment.js";
 import { z } from "zod";
+import {
+  anchorSchedule,
+  describeSchedule,
+  formatLocalWall,
+  localTimeZone,
+  nextOccurrences,
+  proposalSchema,
+  scheduleError,
+} from "../scheduled-tasks-schedule.js";
 import { sessionActivityFrom, type SessionActivity } from "./session-activity.js";
 import {
   harnessSessionModelSchema,
@@ -47,6 +56,57 @@ type ExtensionActionPayload = {
   args: Record<string, unknown>;
   context: ReturnType<typeof contextPayload>;
 };
+
+const SCHEDULE_PROPOSE_DESCRIPTION = "Propose creating, changing, pausing, resuming or deleting a scheduled task. Nothing changes until the person clicks Save on the card. Use for 'every weekday at 8', 'tomorrow at 9'. Times are the person's local time, 24-hour HH:MM; recurring at most every 15 minutes; runs only while this app is open. Never create cron jobs, Task Scheduler entries or scripts instead.";
+
+/** Validates a scheduled-task proposal and previews it; saving happens on the card, through the server. */
+function proposeScheduledTask(rawArgs: unknown, context: OpenCodeContext) {
+  // The scheduled agent has this tool turned off; this guards a session rule that would re-allow it.
+  if (context?.agent === "harness-scheduled") {
+    return { ok: false, error: "Scheduled tasks cannot be changed from inside a scheduled run." };
+  }
+  const parsed = proposalSchema.safeParse(rawArgs);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid proposal", issues: parsed.error.issues };
+  const proposal = parsed.data;
+  const tz = localTimeZone();
+  const now = Date.now();
+  let preview: { summary?: string; nextRuns?: number[] } = {};
+  if (proposal.schedule) {
+    const problem = scheduleError(proposal.schedule, now, tz);
+    if (problem) return { ok: false, error: problem, issues: [{ path: ["schedule"], message: problem }] };
+    preview = {
+      summary: describeSchedule(proposal.schedule),
+      nextRuns: nextOccurrences(anchorSchedule(proposal.schedule, now), now, tz, 3),
+    };
+  }
+  return {
+    ok: true,
+    kind: "scheduled-task-proposal",
+    proposalId: "stp_" + randomUUID(),
+    proposal,
+    preview,
+    sourceSessionId: context?.sessionID ?? null,
+    note: "Nothing changed yet; the person must click Save on the card.",
+  };
+}
+
+async function listScheduledTasks() {
+  try {
+    const payload = await serverGet("/scheduled-tasks");
+    const tz = isRecord(payload) && typeof payload.timeZone === "string" ? payload.timeZone : localTimeZone();
+    const tasks = isRecord(payload) && Array.isArray(payload.tasks) ? payload.tasks : [];
+    return {
+      ok: true,
+      timeZone: tz,
+      tasks: tasks.filter(isRecord).map((t) => ({
+        id: t.id, name: t.name, prompt: t.prompt, summary: t.summary, paused: t.paused, done: t.done,
+        nextRuns: (Array.isArray(t.nextRuns) ? t.nextRuns : []).map((ms) => formatLocalWall(Number(ms), tz).slice(0, 16).replace("T", " ")),
+      })),
+    };
+  } catch (error) {
+    return { ok: false, error: unknownErrorMessage(error) };
+  }
+}
 
 const listActionsArgsSchema = z.object({
   extensionId: z.string().optional().describe("Optional extension id to filter by, such as harness-cloud-uploads."),
@@ -1300,6 +1360,20 @@ export const HarnessExtensionsPreview = async (factoryInput?: unknown, _options?
       async execute(rawArgs: unknown, context: OpenCodeContext) {
         const mergedContext = { ...factoryContext, ...normalizeOpenCodeContext(context) };
         return JSON.stringify(await executeHarnessAffordance(rawArgs, mergedContext), null, 2);
+      },
+    },
+    harness_schedule_list: {
+      description: "List the person's scheduled tasks: id, name, prompt, plain-words schedule, paused or done, and the next run times in local time. Use before proposing an edit, pause, resume or delete.",
+      args: {},
+      async execute() {
+        return JSON.stringify(await listScheduledTasks(), null, 2);
+      },
+    },
+    harness_schedule_propose: {
+      description: SCHEDULE_PROPOSE_DESCRIPTION,
+      args: proposalSchema.shape,
+      async execute(rawArgs: unknown, context: OpenCodeContext) {
+        return JSON.stringify(proposeScheduledTask(rawArgs, context), null, 2);
       },
     },
     webmcp_list_tools: {

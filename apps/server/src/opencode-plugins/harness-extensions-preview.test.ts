@@ -1554,6 +1554,8 @@ describe("HarnessExtensionsPreview semantic tool surface", () => {
       "harness_context",
       "harness_execute",
       "harness_query",
+      "harness_schedule_list",
+      "harness_schedule_propose",
       "webmcp_call_tool",
       "webmcp_list_tools",
     ]);
