@@ -77,3 +77,63 @@ test("the installed boundary cancels only the app window's passive remote loads"
     { kind: "network.egress", host: "remote.example.com", via: "app-window", path: "/api" },
   ]);
 });
+
+const product = { mode: "product", hosts: ["project.example.test", "api.deepgram.com"], updatesEnabled: false };
+
+test("product mode: only allowed hosts are reachable from the app window", () => {
+  assert.deepEqual(
+    classifyAppWindowRequest({ url: "https://project.example.test/rest/v1/chats?select=*", resourceType: "xhr" }, product),
+    { allow: true, egressHost: "project.example.test", egressPath: "/rest/v1/chats" },
+  );
+  assert.deepEqual(
+    classifyAppWindowRequest({ url: "wss://api.deepgram.com/v1/listen", resourceType: "webSocket" }, product),
+    { allow: true, egressHost: "api.deepgram.com", egressPath: "/v1/listen" },
+  );
+  assert.deepEqual(classifyAppWindowRequest({ url: "https://other.example.com/x", resourceType: "xhr" }, product), { allow: false, host: "other.example.com" });
+  assert.deepEqual(classifyAppWindowRequest({ url: "http://project.example.test/x", resourceType: "xhr" }, product), { allow: false, host: "project.example.test" });
+  assert.deepEqual(classifyAppWindowRequest({ url: "https://project.example.test/a.png", resourceType: "image" }, product), { allow: false, host: "project.example.test" });
+  const local = { allow: true, egressHost: null, egressPath: null };
+  assert.deepEqual(classifyAppWindowRequest({ url: "http://127.0.0.1:8787/w", resourceType: "xhr" }, product), local);
+  assert.deepEqual(classifyAppWindowRequest({ url: "ws://localhost:8787/w", resourceType: "webSocket" }, product), local);
+  assert.deepEqual(classifyAppWindowRequest({ url: "file:///app/index.html", resourceType: "mainFrame" }, product), local);
+});
+
+test("internal mode classifies as before", () => {
+  const internal = { mode: "internal", hosts: [], updatesEnabled: true };
+  assert.deepEqual(
+    classifyAppWindowRequest({ url: "https://anything.example.com/x", resourceType: "xhr" }, internal),
+    { allow: true, egressHost: "anything.example.com", egressPath: "/x" },
+  );
+});
+
+test("the recorder names the path of a blocked request and keeps paths apart", () => {
+  const events = [];
+  const recorder = createEgressRecorder({ event: (kind, detail) => events.push({ kind, ...detail }) });
+  recorder.blocked("a.example.com", "fetch", "main-fetch");
+  recorder.blocked("a.example.com", "fetch", "main-fetch");
+  recorder.blocked("a.example.com", "xhr");
+  recorder.egress("b.example.com", "browser");
+  assert.deepEqual(events, [
+    { kind: "network.blocked", host: "a.example.com", resourceType: "fetch", via: "main-fetch" },
+    { kind: "network.blocked", host: "a.example.com", resourceType: "xhr", via: "app-window" },
+    { kind: "network.egress", host: "b.example.com", via: "browser", path: null },
+  ]);
+});
+
+test("the installed boundary blocks a non-listed host in product mode and records it", () => {
+  let listener = null;
+  const events = [];
+  installAppWindowNetworkBoundary({
+    session: { webRequest: { onBeforeRequest: (_filter, fn) => { listener = fn; } } },
+    isAppWebContents: () => true,
+    recorder: createEgressRecorder({ event: (kind, detail) => events.push({ kind, ...detail }) }),
+    policy: product,
+  });
+  const decide = (details) => { let response = null; listener(details, (value) => { response = value; }); return response; };
+  assert.deepEqual(decide({ url: "https://tracker.example.com/api", resourceType: "xhr", webContentsId: 1 }), { cancel: true });
+  assert.deepEqual(decide({ url: "https://project.example.test/api", resourceType: "xhr", webContentsId: 1 }), { cancel: false });
+  assert.deepEqual(events, [
+    { kind: "network.blocked", host: "tracker.example.com", resourceType: "xhr", via: "app-window" },
+    { kind: "network.egress", host: "project.example.test", via: "app-window", path: "/api" },
+  ]);
+});

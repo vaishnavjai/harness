@@ -29,9 +29,14 @@ export function inlineScriptHashes(html) {
  * are not yet restricted, because the renderer talks to user-configured model
  * endpoints. Both are recorded as follow-ups in docs/security-checklist.md.
  *
- * @param {{ scriptHashes?: string[] }} [input]
+ * In product mode connections are limited to loopback and the allow-listed hosts.
+ *
+ * @param {{ scriptHashes?: string[], egress?: { mode: string, hosts: string[] } }} [input]
  */
-export function buildAppCsp({ scriptHashes = [] } = {}) {
+export function buildAppCsp({ scriptHashes = [], egress } = {}) {
+  const connectSrc = egress?.mode === "product"
+    ? ["'self'", "blob:", "data:", "http://127.0.0.1:*", "http://localhost:*", "ws://127.0.0.1:*", "ws://localhost:*", ...egress.hosts.flatMap((host) => [`https://${host}`, `wss://${host}`])].join(" ")
+    : "'self' blob: data: http: https: ws: wss:";
   return [
     "default-src 'self'",
     `script-src 'self' 'wasm-unsafe-eval' ${scriptHashes.join(" ")}`.trim(),
@@ -39,7 +44,7 @@ export function buildAppCsp({ scriptHashes = [] } = {}) {
     "img-src 'self' data: blob: https: http://127.0.0.1:* http://localhost:*",
     "font-src 'self' data:",
     "media-src 'self' blob: data: http://127.0.0.1:* http://localhost:*",
-    "connect-src 'self' blob: data: http: https: ws: wss:",
+    `connect-src ${connectSrc}`,
     "frame-src 'self' blob: data: http://127.0.0.1:* http://localhost:*",
     "object-src 'self' blob: data:",
     "worker-src 'self' blob:",
@@ -61,11 +66,11 @@ function comparableUrl(value, platform) {
  * break on a machine we cannot test on.
  *
  * @param {{ webRequest: { onHeadersReceived: (listener: (details: any, callback: (response: any) => void) => void) => void } }} session
- * @param {{ indexPath: string; mode?: "enforce" | "report-only"; readFile?: (file: string, encoding: "utf8") => Promise<string>; platform?: NodeJS.Platform }} options
+ * @param {{ indexPath: string; mode?: "enforce" | "report-only"; egress?: { mode: string; hosts: string[] }; readFile?: (file: string, encoding: "utf8") => Promise<string>; platform?: NodeJS.Platform }} options
  */
-export async function installAppCsp(session, { indexPath, mode = "enforce", readFile = (file, encoding) => readFileFromDisk(file, encoding), platform = process.platform }) {
+export async function installAppCsp(session, { indexPath, mode = "enforce", egress, readFile = (file, encoding) => readFileFromDisk(file, encoding), platform = process.platform }) {
   const html = await readFile(indexPath, "utf8");
-  const policy = buildAppCsp({ scriptHashes: inlineScriptHashes(html) });
+  const policy = buildAppCsp({ scriptHashes: inlineScriptHashes(html), egress });
   const headerName = mode === "report-only" ? "Content-Security-Policy-Report-Only" : "Content-Security-Policy";
   const appFolder = comparableUrl(pathToFileURL(path.dirname(indexPath) + path.sep).href, platform);
   session.webRequest.onHeadersReceived((details, callback) => {

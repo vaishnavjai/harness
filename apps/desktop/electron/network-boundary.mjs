@@ -12,6 +12,8 @@
  * The embedded browser panel uses its own session and is not covered here.
  */
 
+import { egressAllowed, isLoopbackHostname } from "./egress-policy.mjs";
+
 /** Resource types the app window never fetches from a remote host. */
 export const PASSIVE_REMOTE_RESOURCE_TYPES = new Set([
   "image",
@@ -27,14 +29,7 @@ export const PASSIVE_REMOTE_RESOURCE_TYPES = new Set([
 
 const NETWORK_SCHEMES = new Set(["http:", "https:", "ws:", "wss:"]);
 
-/** @param {string} hostname */
-export function isLoopbackHostname(hostname) {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  return host === "localhost"
-    || host.endsWith(".localhost")
-    || host === "::1"
-    || /^127(?:\.\d{1,3}){3}$/.test(host);
-}
+export { isLoopbackHostname };
 
 /**
  * @param {string} rawUrl
@@ -55,12 +50,14 @@ export function describeDestination(rawUrl) {
 /**
  * Decide one request from the app window.
  * @param {{ url: string, resourceType: string }} request
+ * @param {{ mode: string, hosts: string[] }} [policy] product mode also blocks every host not on the list
  * @returns {{ allow: true, egressHost: string | null, egressPath: string | null } | { allow: false, host: string }}
  */
-export function classifyAppWindowRequest({ url, resourceType }) {
+export function classifyAppWindowRequest({ url, resourceType }, policy) {
   const destination = describeDestination(url);
   if (!destination.network || destination.loopback) return { allow: true, egressHost: null, egressPath: null };
   if (PASSIVE_REMOTE_RESOURCE_TYPES.has(resourceType)) return { allow: false, host: destination.host };
+  if (policy && !egressAllowed(policy, url)) return { allow: false, host: destination.host };
   return { allow: true, egressHost: destination.host, egressPath: destination.path };
 }
 
@@ -96,15 +93,16 @@ export function createEgressRecorder(audit) {
  *   session: { webRequest: { onBeforeRequest: (filter: { urls: string[] }, listener: (details: { url: string, resourceType: string, webContentsId?: number }, callback: (response: { cancel: boolean }) => void) => void) => void } },
  *   isAppWebContents: (webContentsId: number | undefined) => boolean,
  *   recorder: ReturnType<typeof createEgressRecorder>,
+ *   policy?: { mode: string, hosts: string[] },
  * }} options
  */
-export function installAppWindowNetworkBoundary({ session, isAppWebContents, recorder }) {
+export function installAppWindowNetworkBoundary({ session, isAppWebContents, recorder, policy }) {
   session.webRequest.onBeforeRequest({ urls: ["<all_urls>"] }, (details, callback) => {
     if (!isAppWebContents(details.webContentsId)) {
       callback({ cancel: false });
       return;
     }
-    const decision = classifyAppWindowRequest(details);
+    const decision = classifyAppWindowRequest(details, policy);
     if ("host" in decision) {
       recorder.blocked(decision.host, details.resourceType);
       callback({ cancel: true });

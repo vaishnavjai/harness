@@ -80,3 +80,27 @@ describe("installAppCsp", () => {
     assert.equal(responseHeaders["Content-Security-Policy"], undefined);
   });
 });
+
+describe("buildAppCsp in product mode", () => {
+  const product = { mode: "product", hosts: ["project.example.test", "api.deepgram.com"] };
+  const directive = (policy, name) => policy.split("; ").find((part) => part.startsWith(`${name} `)) ?? "";
+
+  it("connect-src lists loopback and each allowed host, https and wss only", () => {
+    assert.equal(
+      directive(buildAppCsp({ egress: product }), "connect-src"),
+      "connect-src 'self' blob: data: http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:* https://project.example.test wss://project.example.test https://api.deepgram.com wss://api.deepgram.com",
+    );
+  });
+
+  it("internal mode and no policy keep the open connect-src", () => {
+    const open = "connect-src 'self' blob: data: http: https: ws: wss:";
+    assert.equal(directive(buildAppCsp(), "connect-src"), open);
+    assert.equal(directive(buildAppCsp({ egress: { mode: "internal", hosts: [] } }), "connect-src"), open);
+  });
+
+  it("installAppCsp passes the policy through", async () => {
+    const indexPath = path.join(path.sep, "opt", "Harness", "resources", "app-dist", "index.html");
+    const info = await installAppCsp({ webRequest: { onHeadersReceived: () => {} } }, { indexPath, egress: product, readFile: async () => "", platform: "linux" });
+    assert.match(info.policy, /https:\/\/project\.example\.test/);
+  });
+});

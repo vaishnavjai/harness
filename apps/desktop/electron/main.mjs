@@ -1196,6 +1196,9 @@ browserPanel = createBrowserPanel({
     } catch { return false; }
   },
   checkPolicy: async (input) => {
+    // Every browser host is logged, whatever the policy switch says.
+    const destination = describeDestination(String(input?.url ?? ""));
+    if (destination.network && !destination.loopback) egressRecorder.egress(destination.host, "browser");
     if (!DESKTOP_POLICY_ENFORCEMENT_ENABLED) return;
     let code = "policy_unavailable";
     try {
@@ -2834,6 +2837,7 @@ async function createMainWindow() {
       await installAppCsp(session.defaultSession, {
         indexPath,
         mode: process.env.HARNESS_CSP_MODE === "report-only" ? "report-only" : "enforce",
+        egress: EGRESS_POLICY,
       });
     } catch (error) {
       if (app.isPackaged) throw error;
@@ -3054,6 +3058,7 @@ or use: pnpm dev:worktree`);
       isAppWebContents: (webContentsId) =>
         webContentsId !== undefined && Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.id === webContentsId),
       recorder: egressRecorder,
+      policy: EGRESS_POLICY,
     });
     await runPendingNukeCleanup({
       env: process.env,

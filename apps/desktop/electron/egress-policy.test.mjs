@@ -149,3 +149,21 @@ describe("main.mjs wiring", () => {
     assert.match(source, /assertActivation: assertUpdaterAllowed/);
   });
 });
+
+describe("main.mjs window and browser wiring", () => {
+  const source = readFileSync(fileURLToPath(new URL("./main.mjs", import.meta.url)), "utf8");
+
+  it("passes the policy to the CSP and to the window boundary", () => {
+    assert.match(source, /installAppCsp\(session\.defaultSession, \{[^}]*egress: EGRESS_POLICY/s);
+    assert.match(source, /installAppWindowNetworkBoundary\(\{[^}]*policy: EGRESS_POLICY/s);
+  });
+
+  it("the browser panel records its hosts before the enforcement flag returns", () => {
+    const start = source.indexOf("checkPolicy: async (input) => {");
+    const record = source.indexOf('egressRecorder.egress(', start);
+    const flag = source.indexOf("if (!DESKTOP_POLICY_ENFORCEMENT_ENABLED) return;", start);
+    assert.ok(start > 0 && record > start && flag > start, "found checkPolicy, the record and the flag");
+    assert.ok(record < flag, "the browser record comes first");
+    assert.match(source.slice(record, record + 80), /"browser"/);
+  });
+});
