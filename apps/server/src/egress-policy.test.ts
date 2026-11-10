@@ -11,6 +11,7 @@ import {
   EgressBlockedError,
   assertEgressAllowed,
   egressPolicyFromEnv,
+  engineProxyHooks,
   isEgressAllowed,
   productEngineEnv,
   resetEgressAuditForTesting,
@@ -182,5 +183,23 @@ describe("productEngineEnv", () => {
     for (const name of ["OPENCODE_WEBSEARCH_PROVIDER", "EXA_API_KEY", "PARALLEL_API_KEY"]) expect(env[name]).toBe("");
     expect(JSON.parse(env.HARNESS_SHELL_PROXY_ENV ?? "")).toEqual({ HTTPS_PROXY: "http://corp:3128", no_proxy: "internal" });
     expect(env.PATH).toBeUndefined();
+  });
+});
+
+describe("engineProxyHooks", () => {
+  test("allows only port 443 on an allowed host and audits each decision once without a path", async () => {
+    product("project.example.test");
+    const hooks = engineProxyHooks(egressPolicyFromEnv());
+    expect(hooks.isAllowed("project.example.test", 443)).toBe(true);
+    expect(hooks.isAllowed("project.example.test", 8443)).toBe(false);
+    expect(hooks.isAllowed("other.example.com", 443)).toBe(false);
+    hooks.onDecision({ host: "other.example.com", port: 443, allowed: false });
+    hooks.onDecision({ host: "other.example.com", port: 443, allowed: false });
+    hooks.onDecision({ host: "project.example.test", port: 443, allowed: true });
+    const records = await networkRecords();
+    expect(records.map((record) => [record.kind, record.detail])).toEqual([
+      ["network.blocked", { host: "other.example.com", via: "engine-proxy" }],
+      ["network.egress", { host: "project.example.test", via: "engine-proxy" }],
+    ]);
   });
 });

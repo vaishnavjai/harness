@@ -28,3 +28,38 @@ describe("harness-shell-env plugin", () => {
     }
   });
 });
+
+describe("shell proxy variables in product mode", () => {
+  const NAMES = ["HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy", "NO_PROXY", "no_proxy"];
+
+  test("restores the person's own proxy variables and blanks the rest, so shells do not use the engine's proxy", async () => {
+    const hooks = await createShellEnvPlugin({ HARNESS_SHELL_PROXY_ENV: JSON.stringify({ HTTPS_PROXY: "http://corp:3128" }) })();
+    const output = { env: { HTTPS_PROXY: "http://127.0.0.1:9", NO_PROXY: "127.0.0.1", KEEP_ME: "1" } as Record<string, string> };
+    await hooks["shell.env"]({ cwd: "/work" }, output);
+    expect(output.env.HTTPS_PROXY).toBe("http://corp:3128");
+    for (const name of NAMES.filter((name) => name !== "HTTPS_PROXY")) expect(output.env[name]).toBe("");
+    expect(output.env.KEEP_ME).toBe("1");
+  });
+
+  test("an empty saved set blanks all six", async () => {
+    const hooks = await createShellEnvPlugin({ HARNESS_SHELL_PROXY_ENV: "{}" })();
+    const output = { env: {} as Record<string, string> };
+    await hooks["shell.env"]({ cwd: "/work" }, output);
+    for (const name of NAMES) expect(output.env[name]).toBe("");
+  });
+
+  test("without the saved set (not a product build) proxy variables are left alone", async () => {
+    const hooks = await createShellEnvPlugin({})();
+    const output = { env: { HTTPS_PROXY: "http://corp:3128" } as Record<string, string> };
+    await hooks["shell.env"]({ cwd: "/work" }, output);
+    expect(output.env.HTTPS_PROXY).toBe("http://corp:3128");
+    expect(Object.keys(output.env)).not.toContain("NO_PROXY");
+  });
+
+  test("ignores a malformed saved set", async () => {
+    const hooks = await createShellEnvPlugin({ HARNESS_SHELL_PROXY_ENV: "not json" })();
+    const output = { env: {} as Record<string, string> };
+    await hooks["shell.env"]({ cwd: "/work" }, output);
+    for (const name of NAMES) expect(output.env[name]).toBe("");
+  });
+});

@@ -24,10 +24,34 @@ export function hideCredentialsFromShell(output: { env?: Record<string, string> 
   for (const name of SHELL_HIDDEN_ENV_NAMES) output.env[name] = "";
 }
 
-export function createShellEnvPlugin() {
+const SHELL_PROXY_NAMES = ["HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy", "NO_PROXY", "no_proxy"] as const;
+
+/**
+ * In a product build the engine itself is sent through the egress proxy, but
+ * shell commands are not (the ask before network commands is their control).
+ * The server saves the person's own proxy variables in HARNESS_SHELL_PROXY_ENV;
+ * shells get exactly those back and the rest empty. Without it (not a product
+ * build) nothing changes.
+ */
+export function restoreShellProxyEnv(output: { env?: Record<string, string> }, env: NodeJS.ProcessEnv = process.env): void {
+  const raw = env.HARNESS_SHELL_PROXY_ENV;
+  if (raw === undefined) return;
+  let saved: Record<string, unknown> = {};
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) saved = parsed as Record<string, unknown>;
+  } catch {
+    // A malformed value restores nothing.
+  }
+  output.env ??= {};
+  for (const name of SHELL_PROXY_NAMES) output.env[name] = typeof saved[name] === "string" ? saved[name] : "";
+}
+
+export function createShellEnvPlugin(env: NodeJS.ProcessEnv = process.env) {
   return async () => ({
     "shell.env": async (_input: unknown, output: { env?: Record<string, string> }) => {
       hideCredentialsFromShell(output);
+      restoreShellProxyEnv(output, env);
     },
   });
 }

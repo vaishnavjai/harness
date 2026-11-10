@@ -118,3 +118,17 @@ export function productEngineEnv(proxyUrl: string, env: NodeJS.ProcessEnv = proc
     HARNESS_SHELL_PROXY_ENV: JSON.stringify(original),
   };
 }
+
+/**
+ * The decisions for the engine's local egress proxy: only https (port 443) to
+ * an allowed host, and each decision audited once.
+ */
+export function engineProxyHooks(policy: ServerEgressPolicy): {
+  isAllowed: (host: string, port: number) => boolean;
+  onDecision: (decision: { host: string; port: number; allowed: boolean }) => void;
+} {
+  return {
+    isAllowed: (host, port) => port === 443 && isEgressAllowed(policy, `https://${host}`),
+    onDecision: ({ host, port, allowed }) => recordOnce(allowed ? "network.egress" : "network.blocked", port === 443 ? host : `${host}:${port}`, "engine-proxy"),
+  };
+}

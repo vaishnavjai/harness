@@ -40,6 +40,8 @@ import { keepHarnessRuntimeConfigFileFresh, writeHarnessRuntimeConfigFile } from
 import { migrateHarnessCloudMcpRuntimeConfig } from "./cloud-mcp-health.js";
 import { migrateWorkspaceRuntimeConfigToEngineGlobal } from "./runtime-opencode-config-store.js";
 import { resolveOpencodeModelCatalogEnv } from "./opencode-models-url.js";
+import { egressPolicyFromEnv, engineProxyHooks, productEngineEnv } from "./egress-policy.js";
+import { startEgressProxy } from "./egress-proxy.js";
 import { ENGINE_PROVIDER_KEYS_ENV, ENGINE_PROVIDER_KEYS_SECRET } from "./provider-key-vault.js";
 import type { AgentMemoryProvider, LocalManagedMcpVaultKeyProvider, ServerConfig } from "./types.js";
 
@@ -91,6 +93,7 @@ export async function startEmbeddedServer(options: EmbeddedServerOptions): Promi
   let engineSpawnTemplate: EngineSpawnTemplate | null = null;
   let enginePool: EnginePool | null = null;
   let stopRuntimeConfigFileRefresh: (() => void) | null = null;
+  let egressProxy: Awaited<ReturnType<typeof startEgressProxy>> | null = null;
   let server: Awaited<ReturnType<typeof startServer>> | null = null;
   let stopPromise: Promise<void> | null = null;
 
@@ -135,6 +138,12 @@ export async function startEmbeddedServer(options: EmbeddedServerOptions): Promi
     managedEngineRecordId = null;
     if (engineRecordId) {
       await removeEngineInstance(config, engineRecordId).catch(() => undefined);
+    }
+
+    const proxy = egressProxy;
+    egressProxy = null;
+    if (proxy) {
+      try { await proxy.close(); } catch (error) { errors.push(error); }
     }
 
     const httpServer = server;
@@ -236,6 +245,12 @@ export async function startEmbeddedServer(options: EmbeddedServerOptions): Promi
       protect: () => (config.configPath ? [dirname(config.configPath)] : []),
     }));
     setActiveAgentSandbox(agentSandbox);
+    // Product mode: every remote request from the engine goes through a local proxy that
+    // tunnels only to allowed hosts. If it cannot start, the engine does not start.
+    const egressPolicy = egressPolicyFromEnv();
+    if (egressPolicy.mode === "product") {
+      egressProxy = await duringStartup(() => startEgressProxy(engineProxyHooks(egressPolicy)));
+    }
     const engineEnv: Record<string, string | undefined> = {
       ...(process.env.HARNESS_DEV_MODE ? { HARNESS_DEV_MODE: process.env.HARNESS_DEV_MODE } : {}),
       ...agentSandbox?.env,
@@ -246,6 +261,7 @@ export async function startEmbeddedServer(options: EmbeddedServerOptions): Promi
       OPENCODE_CONFIG: runtimeConfigPath,
       ...opencodeModelCatalogEnv,
       [ENGINE_PROVIDER_KEYS_ENV]: ENGINE_PROVIDER_KEYS_SECRET,
+      ...(egressProxy ? productEngineEnv(egressProxy.url, process.env) : {}),
     };
     engineSpawnTemplate = {
       bin: opencodeBin,
