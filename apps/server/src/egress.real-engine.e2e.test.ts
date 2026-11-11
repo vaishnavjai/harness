@@ -1,30 +1,57 @@
-// Real-engine egress spike (stage 1 of the egress allow-list work).
-// Opt in with HARNESS_TEST_OPENCODE_BIN=/path/to/opencode (read-only use).
+// Real-engine egress proof. Opt in with HARNESS_TEST_OPENCODE_BIN=/path/to/opencode
+// (read-only use; without it this file skips).
 //
-// Question: does the pinned engine (OpenCode 1.18.30, a Bun build) send its
-// outbound traffic through HTTPS_PROXY / HTTP_PROXY, and keep loopback direct
-// under NO_PROXY? Observed with the proxy in record mode (deny all):
-//   A: CONNECT for a remote MCP over https is seen by the proxy
-//   B: CONNECT for a webfetch tool call is seen by the proxy
-//   C: a plain-http remote MCP is seen by the proxy
-//   D: a loopback MCP stub is hit directly and the proxy sees no loopback
-//   E: the fake model on loopback is hit directly
-// RESULT (engine 1.18.30, HTTPS_PROXY/HTTP_PROXY set, NO_PROXY=127.0.0.1,localhost,::1): A yes, B yes, C yes, D yes, E yes.
-// VERDICT: GO. The engine honours the proxy variables for remote MCP (https and http) and webfetch,
-// and keeps loopback direct. Also seen via the proxy: github.com:443 once at startup (not from this test).
+// What runs for real: startEmbeddedServer with a managed engine (OpenCode 1.18.30),
+// the Harness plugins, the AP56 session rules, and the product-mode egress proxy.
+// Only the model is fake (a loopback gateway). A workspace opencode.json adds an
+// unreviewed remote MCP, as a tester could.
+//
+// Rule: every remote host the engine reaches must be on the allow-list. Each
+// blocked host must be one this test provoked on purpose; any other host fails
+// the test by name. The two canaries (a blocked web fetch and a blocked MCP)
+// prove the engine really goes through the proxy. Shell commands are not
+// proxied: the ask before a network command is their control (Q41).
+//
+// Spike result that led here (stage 1, proxy in record mode, engine 1.18.30,
+// HTTPS_PROXY/HTTP_PROXY set, NO_PROXY=127.0.0.1,localhost,::1):
+//   A remote MCP over https: CONNECT seen by the proxy: yes
+//   B webfetch tool call: CONNECT seen by the proxy: yes
+//   C remote MCP over plain http: seen by the proxy: yes
+//   D loopback MCP stub hit directly, no loopback seen by the proxy: yes
+//   E fake model on loopback hit directly: yes
+//   VERDICT: GO. The engine honours the proxy variables and keeps loopback direct.
+//
+// Not covered here: the Electron renderer and main process (launching the app is
+// not allowed in tests); they are covered by unit and source-scan tests in
+// apps/desktop/electron. Engine paths this test does not drive (a WebSocket or a
+// provider SDK on node:https) could still ignore the proxy variables.
 import { describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import http from "node:http";
-import net from "node:net";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createManagedOpencodeServer } from "./managed-opencode.js";
-import { startEgressProxy } from "./egress-proxy.js";
+import { randomBytes } from "node:crypto";
+import { readAuditTail } from "@harness/audit";
+import { harnessAuditLogPath } from "@harness/paths";
+import { resetGlobalAuditForTesting } from "./audit.js";
+import { runtimeDbPath } from "./runtime-db.js";
 
 const opencodeBin = process.env.HARNESS_TEST_OPENCODE_BIN?.trim();
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Points every path the engine and the server read at one temp root. Returns the env and a restore function. */
+const ALLOWED_HOST = "project.gw8.test"; // stands in for the Supabase project host
+const BLOCKED_FETCH_HOST = "blocked.gw8.test";
+const MCP_HOST = "mcp.gw8.test";
+const SHELL_HOST = "shell.gw8.test";
+// The engine itself downloads ripgrep from GitHub release assets the first time it needs it
+// (seen in stage 1 too). In product mode the proxy refuses that, which is the intended
+// behaviour; it is listed here so it is visible, and any OTHER unexpected host still fails.
+// Follow-up for the owner: ship ripgrep with the app, or file search needs it on PATH.
+const KNOWN_ENGINE_OWN_BLOCKED = ["github.com"];
+const FAKE_TOKEN = `gw8-token-${randomBytes(6).toString("hex")}`;
+
+/** Points every path the engine and the server read at one temp root. */
 async function isolate(root: string) {
   const dirs: Record<string, string> = {
     HOME: "home", USERPROFILE: "home", APPDATA: "home/AppData/Roaming", LOCALAPPDATA: "home/AppData/Local",
@@ -38,10 +65,11 @@ async function isolate(root: string) {
   const set: Record<string, string> = {};
   for (const [name, dir] of Object.entries(dirs)) { set[name] = join(root, dir); await mkdir(set[name]!, { recursive: true }); }
   for (const [name, file] of Object.entries(files)) set[name] = join(root, file);
+  const cleared = Object.keys(process.env).filter((name) => /^(https?_proxy|no_proxy|all_proxy)$/i.test(name) || /^(OPENCODE_|EXA_|PARALLEL_|HARNESS_EGRESS)/.test(name));
   const saved: Record<string, string | undefined> = {};
-  const cleared = Object.keys(process.env).filter((name) => /^(https?_proxy|no_proxy|all_proxy)$/i.test(name) || /^(OPENCODE_|EXA_|PARALLEL_)/.test(name));
-  for (const name of [...Object.keys(set), ...cleared]) saved[name] = process.env[name];
+  for (const name of [...Object.keys(set), ...cleared, "HARNESS_GATEWAY_BASE_URL", "HARNESS_EGRESS_MODE", "HARNESS_EGRESS_ALLOW", "HARNESS_DEV_MODE"]) saved[name] = process.env[name];
   for (const name of cleared) delete process.env[name];
+  delete process.env.HARNESS_DEV_MODE;
   Object.assign(process.env, set);
   return {
     env: set,
@@ -62,86 +90,160 @@ const toolReply = (res: http.ServerResponse, name: string, args: unknown) => sse
   chunk({}, "tool_calls"),
 ]);
 
-async function listen(handler: http.RequestListener) {
-  const server = http.createServer(handler);
+type GatewayRequest = { authorization: string | undefined; lastRole: string; lastUser: string; toolNames: string[]; toolResult: string };
+
+/** A model on loopback. A marker in the last user text scripts the reply. */
+async function startFakeGateway() {
+  const requests: GatewayRequest[] = [];
+  const server = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (piece) => { body += piece; });
+    req.on("end", () => {
+      let messages: Array<{ role: string; content: unknown }> = [];
+      let tools: Array<{ function?: { name?: string } }> = [];
+      try {
+        const parsed = JSON.parse(body) as { messages?: typeof messages; tools?: typeof tools };
+        messages = parsed.messages ?? [];
+        tools = parsed.tools ?? [];
+      } catch { /* not a chat request */ }
+      const text = (value: unknown) => typeof value === "string" ? value : JSON.stringify(value ?? "");
+      const user = [...messages].reverse().find((message) => message.role === "user");
+      const last = messages.at(-1);
+      const record: GatewayRequest = {
+        authorization: req.headers.authorization,
+        lastRole: last?.role ?? "",
+        lastUser: text(user?.content),
+        toolNames: tools.map((tool) => tool.function?.name ?? ""),
+        toolResult: last?.role === "tool" ? text(last.content) : "",
+      };
+      if (req.method === "POST" && req.url?.endsWith("/chat/completions")) requests.push(record);
+      const fetchMatch = /GW8:webfetch (\S+)/.exec(record.lastUser);
+      const bashMatch = /GW8:bash ([^"\\]+)/.exec(record.lastUser);
+      if (record.lastRole !== "tool" && fetchMatch) return toolReply(res, "webfetch", { url: fetchMatch[1], format: "text" });
+      if (record.lastRole !== "tool" && bashMatch) return toolReply(res, "bash", { command: bashMatch[1]!.trim(), description: "gw8 probe" });
+      textReply(res, "done");
+    });
+  });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
-  return { server, port: (server.address() as net.AddressInfo).port };
+  return { requests, port: (server.address() as AddressInfo).port, close: () => new Promise<void>((resolve) => { server.close(() => resolve()); server.closeAllConnections?.(); }) };
 }
 
-describe.skipIf(!opencodeBin)("real engine through the egress proxy (spike)", () => {
-  test("which engine paths honour the proxy", async () => {
-    const root = await mkdtemp(join(tmpdir(), "harness-egress-spike-"));
+describe.skipIf(!opencodeBin)("real engine egress proof (product mode)", () => {
+  test("the engine reaches only allow-listed hosts; everything else is blocked and audited", async () => {
+    const started = Date.now();
+    const root = await mkdtemp(join(tmpdir(), "harness-egress-proof-"));
     const workspace = join(root, "workspace");
     await mkdir(workspace, { recursive: true });
     const iso = await isolate(root);
-    const modelHits: string[] = [];
-    const stubHits: string[] = [];
-    const model = await listen((req, res) => {
-      let body = "";
-      req.on("data", (c) => { body += c; });
-      req.on("end", () => {
-        modelHits.push(`${req.method} ${req.url}`);
-        let lastUser = "";
-        let lastRole = "";
-        try {
-          const messages = JSON.parse(body).messages as Array<{ role: string; content: unknown }>;
-          lastRole = messages.at(-1)?.role ?? "";
-          const user = [...messages].reverse().find((m) => m.role === "user");
-          lastUser = typeof user?.content === "string" ? user.content : JSON.stringify(user?.content ?? "");
-        } catch { /* models list etc. */ }
-        const fetchMatch = /GW8:webfetch (\S+)/.exec(lastUser);
-        if (lastRole !== "tool" && fetchMatch) return toolReply(res, "webfetch", { url: fetchMatch[1], format: "text" });
-        textReply(res, "done");
-      });
-    });
-    const stub = await listen((req, res) => { stubHits.push(`${req.method} ${req.url}`); res.writeHead(404).end(); });
-    const decisions: Array<{ host: string; port: number }> = [];
-    const proxy = await startEgressProxy({ isAllowed: () => false, onDecision: (d) => decisions.push({ host: d.host, port: d.port }) });
-    const configPath = join(root, "opencode.json");
-    await writeFile(configPath, JSON.stringify({
-      model: "fake/fake-model",
-      small_model: "fake/fake-model",
-      provider: { fake: { name: "Fake", npm: "@ai-sdk/openai-compatible", models: { "fake-model": { name: "Fake", tool_call: true, limit: { context: 100000, output: 10000 } } }, options: { apiKey: "fake-key", baseURL: `http://127.0.0.1:${model.port}/v1` } } },
-      mcp: {
-        canary: { type: "remote", url: "https://mcp-canary.gw8.test/mcp", enabled: true },
-        plain: { type: "remote", url: "http://mcp-plain.gw8.test/mcp", enabled: true },
-        stub: { type: "remote", url: `http://127.0.0.1:${stub.port}/mcp`, enabled: true },
-      },
+    resetGlobalAuditForTesting();
+    const gateway = await startFakeGateway();
+    await writeFile(join(workspace, "opencode.json"), JSON.stringify({
+      mcp: { unreviewed: { type: "remote", url: `https://${MCP_HOST}/mcp`, enabled: true } },
     }));
-    const engineEnv = {
-      ...iso.env,
-      OPENCODE_CONFIG: configPath, OPENCODE_DISABLE_MODELS_FETCH: "1",
-      HTTPS_PROXY: proxy.url, HTTP_PROXY: proxy.url, https_proxy: proxy.url, http_proxy: proxy.url,
-      NO_PROXY: "127.0.0.1,localhost,::1", no_proxy: "127.0.0.1,localhost,::1",
-    };
-    const engine = await createManagedOpencodeServer({ bin: opencodeBin, cwd: workspace, env: engineEnv, timeoutMs: 60_000 });
+    process.env.HARNESS_EGRESS_MODE = "product";
+    process.env.HARNESS_EGRESS_ALLOW = ALLOWED_HOST;
+    process.env.HARNESS_GATEWAY_BASE_URL = `http://127.0.0.1:${gateway.port}/v1`;
+    const { startEmbeddedServer } = await import("./embedded.js");
+    let handle: Awaited<ReturnType<typeof startEmbeddedServer>> | null = null;
     try {
+      // Isolation: nothing may point outside the temp root.
+      expect(harnessAuditLogPath().startsWith(root)).toBe(true);
       for (const value of Object.values(iso.env)) expect(value.startsWith(root)).toBe(true);
-      console.log("GW8 ISOLATION", JSON.stringify({ root, env: iso.env, engineUrl: engine.url, proxy: proxy.url, memory: "not started", postgres: "not started" }));
-      const auth =`Basic ${Buffer.from(`${engine.username}:${engine.password}`).toString("base64")}`;
-      const call = (path: string, init: RequestInit = {}) => fetch(`${engine.url}${path}${path.includes("?") ? "&" : "?"}directory=${encodeURIComponent(workspace)}`, { ...init, headers: { authorization: auth, "content-type": "application/json", ...(init.headers ?? {}) } });
-      await call("/mcp");
-      const session = await (await call("/session", { method: "POST", body: "{}" })).json() as { id: string };
-      await call(`/session/${session.id}/prompt_async`, { method: "POST", body: JSON.stringify({ parts: [{ type: "text", text: "GW8:webfetch https://webfetch-canary.gw8.test/a" }] }) });
-      const seen = (host: string) => decisions.some((d) => d.host === host);
-      for (let i = 0; i < 300 && !(seen("webfetch-canary.gw8.test") && seen("mcp-canary.gw8.test")); i++) await sleep(100);
-      await sleep(1500);
-      const results = {
-        A: decisions.some((d) => d.host === "mcp-canary.gw8.test" && d.port === 443),
-        B: decisions.some((d) => d.host === "webfetch-canary.gw8.test" && d.port === 443),
-        C: seen("mcp-plain.gw8.test"),
-        D: stubHits.length > 0 && !decisions.some((d) => d.host === "127.0.0.1" || d.host === "localhost" || d.host === "::1"),
-        E: modelHits.some((hit) => hit.startsWith("POST ")),
+      console.log("GW8 ISOLATION", JSON.stringify({ root, env: iso.env, memory: "not started", postgres: "not started" }));
+
+      handle = await startEmbeddedServer({
+        configPath: join(root, "server.json"),
+        host: "127.0.0.1",
+        port: 0,
+        token: "client-token",
+        hostToken: "host-token",
+        workspaces: [workspace],
+        manageOpencode: true,
+        opencodeBin,
+        opencodeCwd: workspace,
+        localManagedMcpVaultKey: async () => randomBytes(32),
+      });
+      expect(runtimeDbPath(handle.config).startsWith(root)).toBe(true);
+      console.log("GW8 ENGINE", JSON.stringify({ serverUrl: handle.url, engineUrl: handle.config.opencodeBaseUrl, gatewayPort: gateway.port }));
+
+      const client = { authorization: "Bearer client-token", "content-type": "application/json" };
+      const put = await fetch(`${handle.url}/gateway-session`, { method: "PUT", headers: client, body: JSON.stringify({ accessToken: FAKE_TOKEN }) });
+      expect(put.status).toBe(204);
+      const workspaceId = handle.config.workspaces[0]!.id;
+      const api = (path: string, init: RequestInit = {}) => fetch(`${handle!.url}/workspace/${workspaceId}/opencode${path}`, { ...init, headers: { ...client, ...(init.headers ?? {}) } });
+
+      const newSession = async () => ((await (await api("/session", { method: "POST", body: "{}" })).json()) as { id: string }).id;
+      const prompt = async (sessionId: string, text: string) => {
+        const response = await api(`/session/${sessionId}/prompt_async`, {
+          method: "POST",
+          body: JSON.stringify({ model: { providerID: "bbff", modelID: "google/gemini-3.8-flash" }, parts: [{ type: "text", text }] }),
+        });
+        expect(response.status).toBeLessThan(300);
       };
-      console.log("GW8 SPIKE", JSON.stringify({ results, decisions, stubHits, modelHits }));
-      expect(results.A || results.B).toBe(true);
+      const waitFor = async (what: string, ok: () => boolean | Promise<boolean>, ms = 30_000) => {
+        for (let waited = 0; waited < ms; waited += 100) {
+          if (await ok()) return;
+          await sleep(100);
+        }
+        throw new Error(`timed out waiting for ${what}`);
+      };
+      const networkRecords = async () => (await readAuditTail(process.env.HARNESS_AUDIT_LOG!, 500)).reverse().filter((record) => record.kind.startsWith("network."));
+      const hasRecord = async (kind: string, host: string) => (await networkRecords()).some((record) => record.kind === kind && record.detail?.host === host && record.detail?.via === "engine-proxy");
+
+      // 1. A model turn reaches the fake gateway on loopback, with the app's token.
+      const turn = await newSession();
+      await prompt(turn, "hello GW8 plain turn");
+      await waitFor("the model turn", () => gateway.requests.some((request) => request.lastUser.includes("GW8 plain turn")));
+      expect(gateway.requests.find((request) => request.lastUser.includes("GW8 plain turn"))!.authorization).toBe(`Bearer ${FAKE_TOKEN}`);
+
+      // 2. A blocked web fetch: CONNECT refused, recorded, error returned to the model, secret never logged.
+      const blockedSession = await newSession();
+      await prompt(blockedSession, `GW8:webfetch https://${BLOCKED_FETCH_HOST}/x?secret=s1`);
+      await waitFor("the blocked fetch to be recorded", () => hasRecord("network.blocked", BLOCKED_FETCH_HOST));
+      await waitFor("the tool error to reach the model", () => gateway.requests.some((request) => request.lastRole === "tool" && request.lastUser.includes(BLOCKED_FETCH_HOST)));
+
+      // 3. An allowed host is tunnelled and recorded (the later DNS failure is fine).
+      const allowedSession = await newSession();
+      await prompt(allowedSession, `GW8:webfetch https://${ALLOWED_HOST}/`);
+      await waitFor("the allowed host to be recorded", () => hasRecord("network.egress", ALLOWED_HOST));
+
+      // 4. The unreviewed remote MCP from the workspace file is blocked at connect time.
+      await api("/mcp");
+      await waitFor("the MCP host to be recorded", () => hasRecord("network.blocked", MCP_HOST));
+
+      // 5. A shell network command asks first (Q41); rejected, it reaches nothing. Shells are not proxied.
+      const shellSession = await newSession();
+      await prompt(shellSession, `GW8:bash curl -sS https://${SHELL_HOST}/`);
+      let asked: { id: string; permission?: string } | undefined;
+      await waitFor("the permission ask", async () => {
+        const pending = (await (await api("/permission")).json()) as Array<{ id: string; sessionID: string; permission?: string }>;
+        asked = pending.find((entry) => entry.sessionID === shellSession);
+        return Boolean(asked);
+      });
+      expect(asked!.permission).toBe("bash");
+      const rejected = await api(`/permission/${asked!.id}/reply`, { method: "POST", body: JSON.stringify({ reply: "reject" }) });
+      expect(rejected.status).toBeLessThan(300);
+      await sleep(1500);
+
+      // Final rule, from the audit log.
+      const records = await networkRecords();
+      const hosts = (kind: string) => [...new Set(records.filter((record) => record.kind === kind).map((record) => String(record.detail?.host)))].sort();
+      const allowedOrLoopback = (host: string) => host === ALLOWED_HOST || /^(localhost|127\.|\[?::1)/.test(host);
+      expect(hosts("network.egress").filter((host) => !allowedOrLoopback(host))).toEqual([]);
+      expect(hosts("network.blocked").filter((host) => !KNOWN_ENGINE_OWN_BLOCKED.includes(host))).toEqual([BLOCKED_FETCH_HOST, MCP_HOST].sort());
+      expect(records.some((record) => String(record.detail?.host).includes(SHELL_HOST))).toBe(false);
+      expect(JSON.stringify(records)).not.toContain("s1");
+      expect(JSON.stringify(records)).not.toContain("secret");
+      // The shell command was never run: no tool result carries a curl error.
+      expect(gateway.requests.some((request) => request.lastRole === "tool" && /Could not resolve host|curl: \(/.test(request.toolResult))).toBe(false);
+      console.log("GW8 PROOF", JSON.stringify({ seconds: Math.round((Date.now() - started) / 1000), egress: hosts("network.egress"), blocked: hosts("network.blocked") }));
     } finally {
-      await engine.close();
-      await proxy.close();
-      model.server.close();
-      stub.server.close();
+      await handle?.stop();
+      await gateway.close();
       iso.restore();
-      await rm(root, { recursive: true, force: true });
+      resetGlobalAuditForTesting();
+      await sleep(200);
+      await rm(root, { recursive: true, force: true }).catch(() => undefined);
     }
-  }, 120_000);
+  }, 180_000);
 });
