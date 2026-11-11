@@ -94,6 +94,57 @@ describe("pollScheduledRuns", () => {
     expect(window.localStorage.getItem(CURSOR_KEY)).toBe("8000");
   });
 
+  test("a started run shows one info entry; finishing it turns that same entry into the result, unread", async () => {
+    let runs = [run("old", { finishedAt: 5000 })];
+    const client = clientFor(() => runs);
+    await listener.pollScheduledRuns(client);
+    runs = [run("r", { startedAt: 6000, finishedAt: null, status: "running" }), ...runs];
+    await listener.pollScheduledRuns(client);
+    expect(entries()).toHaveLength(1);
+    expect(entries()[0]).toMatchObject({ severity: "info", title: "Scheduled: Morning summary", dedupeKey: "scheduled-run:r", action: { type: "open-session", workspaceId: "ws", sessionId: "ses" }, actionLabel: "Open" });
+    expect(entries()[0]!.body).toMatch(/^Started \d/);
+    await listener.pollScheduledRuns(client);
+    expect(entries()).toHaveLength(1);
+    useNotificationStore.getState().markAllRead();
+    runs = [run("r", { startedAt: 6000, finishedAt: 7000 }), run("old", { finishedAt: 5000 })];
+    await listener.pollScheduledRuns(client);
+    expect(entries()).toHaveLength(1);
+    expect(entries()[0]).toMatchObject({ severity: "success", body: "Checked the calendar.", readAt: null, count: 1 });
+  });
+
+  test("a run that started and finished between polls only shows the finished entry", async () => {
+    let runs = [run("old", { finishedAt: 5000 })];
+    const client = clientFor(() => runs);
+    await listener.pollScheduledRuns(client);
+    runs = [run("r", { startedAt: 6000, finishedAt: 7000 }), ...runs];
+    await listener.pollScheduledRuns(client);
+    expect(entries().map((e) => e.body)).toEqual(["Checked the calendar."]);
+  });
+
+  test("the first poll is silent for started runs too", async () => {
+    await listener.pollScheduledRuns(clientFor(() => [run("r", { startedAt: 6000, finishedAt: null, status: "running" })]));
+    expect(entries()).toEqual([]);
+    expect(window.localStorage.getItem("harness.scheduled.started-until")).toBe("6000");
+  });
+
+  test("a skipped run gets no started entry", async () => {
+    let runs = [run("old", { finishedAt: 5000 })];
+    const client = clientFor(() => runs);
+    await listener.pollScheduledRuns(client);
+    runs = [run("s", { status: "skipped", sessionId: null, startedAt: 6000, finishedAt: null }), ...runs];
+    await listener.pollScheduledRuns(client);
+    expect(entries()).toEqual([]);
+  });
+
+  test("a Run now run also gets a started entry", async () => {
+    let runs = [run("old", { finishedAt: 5000 })];
+    const client = clientFor(() => runs);
+    await listener.pollScheduledRuns(client);
+    runs = [run("m", { trigger: "manual", startedAt: 6000, finishedAt: null, status: "running" }), ...runs];
+    await listener.pollScheduledRuns(client);
+    expect(entries().map((e) => e.severity)).toEqual(["info"]);
+  });
+
   test("a server that is not there leaves the cursor alone", async () => {
     window.localStorage.setItem(CURSOR_KEY, "100");
     await listener.pollScheduledRuns({ listScheduledTasks: async () => { throw new Error("down"); } } as any);
