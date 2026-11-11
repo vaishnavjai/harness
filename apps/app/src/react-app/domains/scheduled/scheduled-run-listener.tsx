@@ -5,7 +5,7 @@ import type { HarnessServerClient, ScheduledRun } from "../../../app/lib/harness
 import type { NotificationInput } from "../../kernel/notification-store";
 import { isDesktopRuntime } from "../../../app/utils";
 import { notifyEvent } from "../../shell/notifications";
-import { useScheduledClient } from "./use-scheduled-client";
+import { resolveScheduledClient, useScheduledClient } from "./use-scheduled-client";
 
 const CURSOR_KEY = "harness.scheduled.notified-until";
 const STARTED_KEY = "harness.scheduled.started-until";
@@ -103,10 +103,27 @@ export function startScheduledRunListener(client: RunsClient, options: { interva
   };
 }
 
+/** The desktop server can come back on a new URL or token; after a failed poll, look the connection up again once. */
+export function withReresolve(client: RunsClient): RunsClient {
+  let current = client;
+  return {
+    listScheduledTasks: async (...args) => {
+      try {
+        return await current.listScheduledTasks(...args);
+      } catch (error) {
+        const fresh = await resolveScheduledClient().catch(() => null);
+        if (!fresh) throw error;
+        current = fresh;
+        return current.listScheduledTasks(...args);
+      }
+    },
+  };
+}
+
 /** Mounted once at the app level. Renders nothing; puts finished scheduled runs in the bell. */
 export function ScheduledRunListener() {
   const client = useScheduledClient();
   // Only the desktop app runs scheduled tasks.
-  useEffect(() => (client && isDesktopRuntime() ? startScheduledRunListener(client) : undefined), [client]);
+  useEffect(() => (client && isDesktopRuntime() ? startScheduledRunListener(withReresolve(client)) : undefined), [client]);
   return null;
 }
