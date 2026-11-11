@@ -50,6 +50,13 @@ describe("BBFF Harness skin", () => {
     }
   });
 
+  test("vertically centres the composer placeholder with the controls", () => {
+    const editor = readFileSync(`${root}/react-app/domains/session/surface/composer/editor.tsx`, "utf8");
+    const css = readFileSync(`${root}/styles/bbff-skin-harness.css`, "utf8");
+    expect(editor).toContain("data-composer-placeholder");
+    expect(css).toContain("[data-composer-input] [data-composer-placeholder] { top: 50%; transform: translateY(-50%); }");
+  });
+
   test("sizes the managed notification bell and distinguishes the Scheduled feature icon", () => {
     const nav = readFileSync(`${root}/react-app/domains/session/sidebar/bbff-pill-nav.tsx`, "utf8");
     const notification = readFileSync(`${root}/react-app/shell/notification-center.tsx`, "utf8");
