@@ -95,3 +95,32 @@ export function guardElectronNet(net, policy, recorder) {
     },
   };
 }
+
+// Two-label public suffixes the site name must keep a third label for. A short
+// list on purpose: it only decides how many pages one approval covers.
+const TWO_LABEL_SUFFIXES = /^(?:co|com|org|net|gov|ac|edu)\.[a-z]{2}$/;
+
+/** The site a host belongs to: its registrable domain (an IP address stays whole). */
+function siteKey(host) {
+  if (/^[\d.]+$/.test(host) || host.includes(":")) return host;
+  const labels = host.split(".");
+  const take = labels.length >= 3 && TWO_LABEL_SUFFIXES.test(labels.slice(-2).join(".")) ? 3 : 2;
+  return labels.slice(-take).join(".");
+}
+
+/**
+ * Should the person be asked before the agent opens this page in the browser?
+ * Only in product mode, only for a web page on another machine that is not one
+ * of the app's own hosts. The person's own navigation never comes here.
+ * @param {{ mode: string, hosts: string[] } | undefined} policy
+ * @param {unknown} input
+ * @returns {{ ask: boolean, site: string, host: string }}
+ */
+export function browserEgressDecision(policy, input) {
+  const url = parse(input);
+  const none = { ask: false, site: "", host: "" };
+  if (policy?.mode !== "product" || !url || !NETWORK_SCHEMES.has(url.protocol)) return none;
+  const host = url.hostname.toLowerCase();
+  if (isLoopbackHostname(host) || policy.hosts.includes(host)) return none;
+  return { ask: true, site: siteKey(host), host };
+}

@@ -2,6 +2,7 @@
 // No model-specific API, arbitrary script execution, cookies or raw CDP surface.
 import { createHash, randomUUID } from "node:crypto";
 import { classifyBrowserAction } from "./browser-auto-approve.mjs";
+import { browserEgressDecision } from "./egress-policy.mjs";
 
 const WORLD = 1001;
 const MAX_OPERATION_MS = 30_000;
@@ -115,11 +116,14 @@ async function isolated(webContents, fn, ...args) {
 }
 
 export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isVisible, openTab, navigate,
-  allowed, enabled, confirm, changed, siteTools, runSiteTool, autoMode }) {
+  allowed, enabled, confirm, changed, siteTools, runSiteTool, autoMode, egress = undefined }) {
   // Is this conversation in auto mode? Any failure means no: the person is asked as usual.
   const inAutoMode = async (sessionId) => { try { return (await autoMode?.(sessionId)) === true; } catch { return false; } };
   const states = new Map();
   const grants = new Map();
+  // Websites the agent may open, per conversation (product mode). Cleared when its last tab closes.
+  const approvedSites = new Map();
+  const sitePending = new Map();
   const pausedSessions = new Set();
   const opening = new Map();
   const navigations = new Map();
@@ -171,6 +175,7 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
     if (!await allowed(url.href)) fail("website_blocked", "Your organization does not allow this website.");
     checkNavigation(scope);
     await access(scope, url, waitForVisible);
+    await siteAccess(scope, url, waitForVisible);
     armOperationTimeout();
     checkNavigation(scope);
     if (!await allowed(url.href)) fail("website_blocked", "Your organization does not allow this website.");
@@ -243,6 +248,32 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
     try { await pending; }
     finally { if (control.pending === pending) control.pending = null; }
   }
+  // Product mode: the first time the agent opens a page on a site not yet approved in this
+  // conversation, the person is asked once for that site, also in auto mode. Subresources the
+  // page loads are not asked about (they are logged); the person's own navigation never comes here.
+  async function siteAccess(scope, url, waitForVisible) {
+    const decision = browserEgressDecision(egress, url.href);
+    if (!decision.ask) return;
+    const { tab, sessionId } = scope;
+    const sites = approvedSites.get(sessionId) ?? approvedSites.set(sessionId, new Set()).get(sessionId);
+    if (sites.has(decision.site)) return;
+    const key = `${sessionId} ${decision.site}`;
+    if (!sitePending.has(key)) {
+      if (!waitForVisible && !isVisible(tab.tabId)) fail("needs_attention", "Select this tab in its conversation's browser panel to review this website, then retry.");
+      sitePending.set(key, (async () => {
+        publish(tab.tabId, "needs_attention", "Allow website");
+        const accepted = await confirm({ tabId: tab.tabId, title: "Allow this thread to open a new website?",
+          message: `Allow this thread to open ${decision.site}?`, approveLabel: "Allow this site",
+          detail: `The assistant asked to open ${decision.host}. Pages on ${decision.site} will load in the browser panel and the assistant can read them. A website receives whatever is typed into it. Applies to this thread until its last tab closes or the desktop restarts. Websites you open yourself are not asked about.`,
+          signal: scope.signal, waitForVisible });
+        checkNavigation(scope);
+        if (!accepted) fail("user_denied", "Opening this website was not allowed.");
+        sites.add(decision.site);
+      })().finally(() => sitePending.delete(key)));
+    }
+    await sitePending.get(key);
+    checkNavigation(scope);
+  }
   function pause(tabId, reason = "Paused by you") {
     const owner = ownerOf(tabId);
     if (owner) {
@@ -276,6 +307,7 @@ export function createBrowserTaskHost({ getTab, tabsFor, ownerOf, activeFor, isV
       if (owner && !tabsFor(owner).some((tab) => tab.tabId !== tabId && !tab.view.webContents.isDestroyed())) {
         revokeControl(owner, grants.get(owner), reason);
         pausedSessions.delete(owner);
+        approvedSites.delete(owner);
       }
       navigations.get(tabId)?.lifetime.abort(); navigations.delete(tabId);
     }

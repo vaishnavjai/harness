@@ -1179,6 +1179,7 @@ browserPanel = createBrowserPanel({
   showNativeContextMenu: nativeContextMenus.show,
   closeNativeContextMenu: nativeContextMenus.close,
   remoteDebugPort,
+  egress: EGRESS_POLICY,
   getWindow: () => mainWindow,
   onDeepLink: (urls) => queueDeepLinks(urls),
   // Auto mode is kept by the Harness server, per chat. Any failure answers "not in auto mode".

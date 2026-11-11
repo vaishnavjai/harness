@@ -7,6 +7,7 @@ import {
   DEFAULT_EGRESS_MODE,
   PRODUCT_LITERAL_HOSTS,
   PRODUCT_UPDATER_ENABLED,
+  browserEgressDecision,
   buildEgressPolicy,
   egressAllowed,
   guardElectronNet,
@@ -165,5 +166,37 @@ describe("main.mjs window and browser wiring", () => {
     assert.ok(start > 0 && record > start && flag > start, "found checkPolicy, the record and the flag");
     assert.ok(record < flag, "the browser record comes first");
     assert.match(source.slice(record, record + 80), /"browser"/);
+  });
+});
+
+describe("browserEgressDecision", () => {
+  const product = buildEgressPolicy({ mode: "product", supabaseUrl: SUPABASE });
+  const internal = buildEgressPolicy({ mode: "internal", supabaseUrl: SUPABASE });
+
+  it("product mode asks about a new site and names it by its registrable domain", () => {
+    assert.deepEqual(browserEgressDecision(product, "https://www.news.example.com/a?x=1"), { ask: true, site: "example.com", host: "www.news.example.com" });
+    assert.equal(browserEgressDecision(product, "https://a.b.example.co.uk/").site, "example.co.uk");
+    assert.equal(browserEgressDecision(product, "http://example.org/").site, "example.org");
+    assert.equal(browserEgressDecision(product, "https://203.0.113.9/").site, "203.0.113.9");
+  });
+
+  it("loopback, the app's own hosts, non-web schemes and unparsable input are not asked about", () => {
+    for (const url of ["http://127.0.0.1:5173/", "http://localhost/", "https://project.example.test/", "https://api.deepgram.com/", "about:blank", "data:text/html,a", "not a url"]) {
+      assert.equal(browserEgressDecision(product, url).ask, false, url);
+    }
+  });
+
+  it("internal mode never asks", () => {
+    assert.equal(browserEgressDecision(internal, "https://example.com/").ask, false);
+    assert.equal(browserEgressDecision(undefined, "https://example.com/").ask, false);
+  });
+});
+
+describe("main.mjs and browser-panel.mjs browser wiring", () => {
+  const read = (name) => readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8");
+
+  it("the policy reaches the browser task host", () => {
+    assert.match(read("main.mjs"), /createBrowserPanel\(\{[^]*?egress: EGRESS_POLICY/);
+    assert.match(read("browser-panel.mjs"), /createBrowserTaskHost\(\{[^]*?egress/);
   });
 });
