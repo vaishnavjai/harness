@@ -51,6 +51,8 @@ export type NotificationInput = {
   title: string;
   body?: string;
   dedupeKey?: string;
+  /** With dedupeKey: replace the existing entry even if read, and make it unread again (count resets). */
+  replace?: boolean;
   action?: NotificationAction;
   actionLabel?: string;
 };
@@ -149,7 +151,7 @@ export const useNotificationStore = create<NotificationStore>()(
           if (input.dedupeKey) {
             const existing = state.notifications.find(
               (notification) =>
-                notification.dedupeKey === input.dedupeKey && notification.readAt === null,
+                notification.dedupeKey === input.dedupeKey && (input.replace || notification.readAt === null),
             );
             if (existing) {
               const merged: AppNotification = {
@@ -159,8 +161,9 @@ export const useNotificationStore = create<NotificationStore>()(
                 body: input.body ?? existing.body,
                 action: input.action ?? existing.action,
                 actionLabel: input.actionLabel ?? existing.actionLabel,
-                count: existing.count + 1,
+                count: input.replace ? 1 : existing.count + 1,
                 updatedAt: now,
+                readAt: null,
               };
               return {
                 notifications: prune([

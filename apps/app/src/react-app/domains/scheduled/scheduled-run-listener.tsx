@@ -8,22 +8,23 @@ import { notifyEvent } from "../../shell/notifications";
 import { useScheduledClient } from "./use-scheduled-client";
 
 const CURSOR_KEY = "harness.scheduled.notified-until";
+const STARTED_KEY = "harness.scheduled.started-until";
 const POLL_MS = 30_000;
 
 type RunsClient = Pick<HarnessServerClient, "listScheduledTasks">;
 
-function readCursor(): number | null {
+function readCursor(key = CURSOR_KEY): number | null {
   try {
-    const value = Number(window.localStorage.getItem(CURSOR_KEY));
+    const value = Number(window.localStorage.getItem(key));
     return Number.isFinite(value) && value > 0 ? value : null;
   } catch {
     return null;
   }
 }
 
-function writeCursor(at: number): void {
+function writeCursor(at: number, key = CURSOR_KEY): void {
   try {
-    window.localStorage.setItem(CURSOR_KEY, String(Math.floor(at)));
+    window.localStorage.setItem(key, String(Math.floor(at)));
   } catch {
     // storage unavailable: the next poll just notifies again
   }
@@ -55,7 +56,13 @@ export function scheduledRunNotification(run: ScheduledRun): NotificationInput {
   };
 }
 
-/** One poll: notify each run that finished since the last one. The first poll only sets the cursor. */
+/** The bell entry for a run that just started; the finished entry later replaces it (same dedupe key). */
+function startedNotification(run: ScheduledRun & { startedAt: number }): NotificationInput {
+  const time = new Date(run.startedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return { ...scheduledRunNotification(run), severity: "info", body: `Started ${time}` };
+}
+
+/** One poll: notify each run that started or finished since the last one. The first poll only sets the cursor. */
 export async function pollScheduledRuns(client: RunsClient): Promise<void> {
   let runs: ScheduledRun[];
   try {
@@ -65,13 +72,23 @@ export async function pollScheduledRuns(client: RunsClient): Promise<void> {
   }
   const finished = runs.filter((run) => run.finishedAt !== null);
   const newest = Math.max(0, ...finished.map((run) => run.finishedAt as number));
+  const live = runs.filter((run): run is ScheduledRun & { startedAt: number } => run.status !== "skipped" && run.startedAt !== null);
+  const newestStarted = Math.max(0, ...live.map((run) => run.startedAt));
   const cursor = readCursor();
+  const startedCursor = readCursor(STARTED_KEY);
   if (cursor === null) {
     writeCursor(newest || Date.now());
+    writeCursor(newestStarted || Date.now(), STARTED_KEY);
     return;
   }
+  if (startedCursor !== null) {
+    const done = new Set(finished.filter((run) => (run.finishedAt as number) > cursor).map((run) => run.id));
+    const started = live.filter((run) => run.startedAt > startedCursor && !done.has(run.id)).sort((a, b) => a.startedAt - b.startedAt);
+    for (const run of started) notifyEvent(startedNotification(run));
+  }
+  if (newestStarted > (startedCursor ?? 0)) writeCursor(newestStarted, STARTED_KEY);
   const fresh = finished.filter((run) => (run.finishedAt as number) > cursor).sort((a, b) => (a.finishedAt as number) - (b.finishedAt as number));
-  for (const run of fresh) notifyEvent(scheduledRunNotification(run));
+  for (const run of fresh) notifyEvent({ ...scheduledRunNotification(run), replace: true });
   if (fresh.length) writeCursor(newest);
 }
 
