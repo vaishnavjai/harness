@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { act } from "react";
+import { act, createElement } from "react";
 
 const registeredDom = typeof globalThis.window === "undefined" || typeof globalThis.document === "undefined";
 if (registeredDom) GlobalRegistrator.register({ url: "http://localhost/" });
@@ -188,5 +188,55 @@ describe("notification store and action", () => {
     return useNotificationStore.persist.rehydrate()?.then(() => {
       expect(useNotificationStore.getState().notifications[0]?.action).toBeUndefined();
     });
+  });
+});
+
+describe("the mounted listener", () => {
+  const seen: { url: string; auth: string }[] = [];
+  const realFetch = globalThis.fetch;
+  const setConnection = (port: number, token: string) => {
+    window.localStorage.setItem("harness.server.urlOverride", `http://127.0.0.1:${port}`);
+    window.localStorage.setItem("harness.server.token", token);
+  };
+  const stubFetch = async (input: any, init?: any) => {
+    seen.push({ url: String(input?.url ?? input), auth: new Headers(init?.headers ?? input?.headers).get("authorization") ?? "" });
+    return new Response(JSON.stringify({ runs: [] }), { headers: { "content-type": "application/json" } });
+  };
+  beforeEach(() => {
+    seen.length = 0;
+    (window as any).__HARNESS_ELECTRON__ = {};
+    globalThis.fetch = stubFetch as any;
+    window.fetch = stubFetch as any;
+  });
+  afterEach(() => {
+    delete (window as any).__HARNESS_ELECTRON__;
+    globalThis.fetch = realFetch;
+    window.fetch = realFetch;
+  });
+
+  test("starts polling once the local server publishes its connection after the app has mounted", async () => {
+    const { createRoot } = await import("react-dom/client");
+    const root = createRoot(document.createElement("div"));
+    await act(async () => { root.render(createElement(listener.ScheduledRunListener)); await Bun.sleep(30); });
+    expect(seen).toEqual([]);
+    setConnection(48123, "tok-a");
+    await act(async () => { await Bun.sleep(2_400); });
+    expect(seen.some((r) => r.url === "http://127.0.0.1:48123/scheduled-tasks")).toBe(true);
+    await act(async () => root.unmount());
+  });
+
+  test("a poll that fails because the server moved picks up the new URL and token", async () => {
+    setConnection(48123, "tok-a");
+    const { resolveScheduledClient } = await import("../src/react-app/domains/scheduled/use-scheduled-client");
+    const stale = (await resolveScheduledClient())!;
+    globalThis.fetch = window.fetch = (async (input: any, init?: any) => {
+      if (String(input?.url ?? input).includes(":48123")) throw new Error("connection refused");
+      return stubFetch(input, init);
+    }) as any;
+    setConnection(48999, "tok-b");
+    await listener.withReresolve(stale).listScheduledTasks();
+    const last = seen[seen.length - 1]!;
+    expect(last.url).toBe("http://127.0.0.1:48999/scheduled-tasks");
+    expect(last.auth).toContain("tok-b");
   });
 });
