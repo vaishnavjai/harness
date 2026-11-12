@@ -53,6 +53,7 @@ import { ReactSessionComposer } from "./composer/composer";
 import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { BbffModeToggle } from "@/react-app/domains/bbff-shared/bbff-mode-toggle";
+import { useHarnessVoicePort } from "@/react-app/domains/bbff-voice/voice-targets";
 import { sessionComposerDiagnosticReasons } from "./composer/composer-diagnostics";
 import { WorkspaceRunModeMenu } from "./composer/workspace-run-mode-menu";
 import { SessionAutoModeControl, SessionAutoModePermissionHint } from "./composer/session-auto-mode";
@@ -2377,6 +2378,28 @@ export function SessionSurface(props: SessionSurfaceProps) {
     appendQueuedDraft(props.sessionId, queuedDraft);
     clearComposer();
   }, [archived, archiveStateKnown, appendQueuedDraft, attachments, buildDraft, clearComposer, draft, handleSend, props.opencodeBaseUrl, props.sessionId, sessionOwner]);
+
+  // Voice hand-off: a foreign composer state, so the typed draft stays untouched.
+  const voiceSend = useCallback((text: string) => {
+    void handleSend({ draft: text, attachments: [], mentions: {}, pasteParts: [], revertMessageId: null });
+  }, [handleSend]);
+  // While a run is busy the spoken task waits in the queue: never steers or aborts.
+  const voiceQueue = useCallback((text: string) => {
+    if (archived || !archiveStateKnown || sessionWorkHeld(props.opencodeBaseUrl, props.sessionId)) return;
+    const queuedDraft = withoutRevertTarget(buildDraft(text, [], { draft: text, attachments: [], mentions: {}, pasteParts: [], revertMessageId: null }));
+    if (queuedDraft) appendQueuedDraft(props.sessionId, queuedDraft);
+  }, [archived, archiveStateKnown, appendQueuedDraft, buildDraft, props.opencodeBaseUrl, props.sessionId]);
+  useHarnessVoicePort({
+    enabled: props.isControlTarget && isBbffManagedBuild(),
+    sessionId: props.sessionId,
+    busy: chatStreaming,
+    messages: renderedMessages,
+    admission: admissionOutcome,
+    permission: props.activePermission ?? null,
+    question: props.activeQuestion ?? null,
+    send: voiceSend,
+    queue: voiceQueue,
+  });
 
   const removeQueuedDraft = useCallback((id: string) => {
     const target = queuedItems.find((item) => item.id === id);

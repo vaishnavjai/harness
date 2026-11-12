@@ -52,7 +52,10 @@ export type UseBbffChatResult = {
   /** Persona of the current chat (or of the next new chat); null = no persona. */
   personaId: string | null;
   selectPersona: (bbffId: string | null) => void;
-  sendMessage: (text: string) => Promise<void>;
+  /** `recordUser: false` = the user line is stored elsewhere (voice): only the assistant reply is added. */
+  sendMessage: (text: string, options?: { recordUser?: boolean }) => Promise<void>;
+  /** Stores a spoken line in the open chat (creating one if needed); held back while a reply streams. */
+  appendVoiceTurn: (role: "user" | "assistant", text: string) => void;
   stopStreaming: () => void;
   /** Hears each streamed piece of the reply to a message sent with sendMessage (used by voice). Returns the unsubscribe. */
   subscribeAssistantText: (listener: (event: BbffAssistantTextEvent) => void) => () => void;
@@ -268,8 +271,41 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
     dispatch({ type: "stop" });
   }, [emitAssistant, refreshChats, store]);
 
+  const ensureChatId = useCallback((sentPersonaId: string | null) => {
+    let chatId = activeChatIdRef.current;
+    if (!chatId) {
+      chatId = store.createChat({ bbffId: sentPersonaId }).id;
+      selfCreatedChatIdRef.current = chatId;
+      setInternalChatId(chatId);
+      activeChatIdRef.current = chatId;
+      options?.onChatCreated?.(chatId);
+    }
+    return chatId;
+  }, [options, store]);
+
+  const voiceTurnsRef = useRef<Array<{ role: "user" | "assistant"; content: string }>>([]);
+  const flushVoiceTurns = useCallback(() => {
+    const turns = voiceTurnsRef.current.splice(0);
+    if (turns.length === 0) return;
+    const chatId = ensureChatId(personaId);
+    for (const turn of turns) store.appendMessage(chatId, turn);
+    void bbffChatSync.syncChat(chatId);
+    refreshChats();
+    dispatch({ type: "load", messages: store.getChat(chatId)?.messages ?? [] });
+  }, [ensureChatId, personaId, refreshChats, store]);
+  const appendVoiceTurn = useCallback((role: "user" | "assistant", text: string) => {
+    const content = text.trim();
+    if (!content) return;
+    voiceTurnsRef.current.push({ role, content });
+    // A load while a reply streams would drop its placeholder: wait for the stream to end.
+    if (!abortControllerRef.current) flushVoiceTurns();
+  }, [flushVoiceTurns]);
+  useEffect(() => {
+    if (!state.streaming) flushVoiceTurns();
+  }, [flushVoiceTurns, state.streaming]);
+
   const sendMessage = useCallback(
-    async (text: string) => {
+    async (text: string, sendOptions?: { recordUser?: boolean }) => {
       const trimmed = text.trim();
       if (!trimmed || state.streaming) {
         return;
@@ -303,26 +339,22 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
       }
 
       const sentPersonaId = personaId;
-      let targetChatId = currentChatId;
-      if (!targetChatId) {
-        const newChat = store.createChat({ bbffId: sentPersonaId });
-        targetChatId = newChat.id;
-        selfCreatedChatIdRef.current = targetChatId;
-        setInternalChatId(targetChatId);
-        activeChatIdRef.current = targetChatId;
-        options?.onChatCreated?.(targetChatId);
-      }
+      const targetChatId = ensureChatId(sentPersonaId);
+      const recordUser = sendOptions?.recordUser !== false;
 
-      // Persist user message at once
-      store.appendMessage(targetChatId, {
-        role: "user",
-        content: trimmed,
-      });
-      void bbffChatSync.syncChat(targetChatId);
+      if (recordUser) {
+        // Persist user message at once
+        store.appendMessage(targetChatId, {
+          role: "user",
+          content: trimmed,
+        });
+        void bbffChatSync.syncChat(targetChatId);
+      }
       store.setLastPersona(sentPersonaId);
       refreshChats();
 
-      dispatch({ type: "send", userMessage: trimmed });
+      // "retry" adds only the assistant placeholder: the user line is already stored.
+      dispatch(recordUser ? { type: "send", userMessage: trimmed } : { type: "retry" });
 
       const controller = new AbortController();
       abortControllerRef.current = controller;
@@ -368,7 +400,7 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
         emitAssistant({ type: "abort" });
       }
     },
-    [currentChatId, emitAssistant, handleStreamError, options, personaId, refreshChats, state.streaming, store, tokenProvider],
+    [emitAssistant, ensureChatId, handleStreamError, options, personaId, refreshChats, state.streaming, store, tokenProvider],
   );
 
   const retryLast = useCallback(async () => {
@@ -495,6 +527,7 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
     personaId,
     selectPersona,
     sendMessage,
+    appendVoiceTurn,
     stopStreaming,
     subscribeAssistantText,
     retryLast,
