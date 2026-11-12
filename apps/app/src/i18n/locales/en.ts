@@ -2485,6 +2485,7 @@ export default {
   "bbff_feature.calls.error_too_large": "This recording is too large to play here.",
   "bbff_voice.start": "Start voice",
   "bbff_voice.overlay_label": "Voice mode",
+  "bbff_voice.bar_label": "Voice status",
   "bbff_voice.title": "BBFF Voice",
   "bbff_voice.exit": "Back to text",
   "bbff_voice.exit_label": "Exit voice mode",

@@ -116,6 +116,7 @@ import { ReactSessionRuntime } from "../sync/runtime-sync";
 import { useSessionInteractions } from "../sync/use-session-interactions";
 import { createClient } from "@/app/lib/opencode";
 import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
+import { HarnessVoiceProvider } from "../../bbff-voice/harness-voice-dock";
 import {
   availableNarrowPane,
   NarrowPaneSwitcher,
@@ -468,6 +469,11 @@ export function SessionPage(props: SessionPageProps) {
   const sidebarOpen = useUiStateStore((state) => state.sidebarOpen);
   const setSidebarOpen = useUiStateStore((state) => state.setSidebarOpen);
   const bbffManagedBuild = isBbffManagedBuild();
+  // A task spoken with no session open: the same entry points as the typed empty-state composer.
+  const createVoiceTask = (task: string) => {
+    if (props.workspaces.length === 0 && !props.selectedSessionId) void props.onChatFirstTask?.(task);
+    else void props.sidebar.onCreateTaskWithPrompt?.(props.sidebar.selectedWorkspaceId, task);
+  };
   useSidebarSessionEffects({ selectedWorkspaceId: props.sidebar.selectedWorkspaceId, selectedSessionId: props.sidebar.selectedSessionId, sessionStatusById: props.sidebar.sessionStatusById });
   useEffect(() => {
     if (bbffManagedBuild) setSidebarOpen(false);
@@ -1422,6 +1428,7 @@ export function SessionPage(props: SessionPageProps) {
       onOpenReference={handleOpenSessionReference}
     >
     <div data-chat-viewport data-bbff-skin={bbffManagedBuild && !isMobile ? "dark" : undefined} data-theme={bbffManagedBuild && !isMobile ? "dark" : undefined} className="flex h-full min-h-0 flex-col bg-[radial-gradient(circle_at_top,rgba(74,111,255,0.12),transparent_42%),var(--app-bg,#0b1020)] text-dls-text max-lg:fixed max-lg:inset-x-0 max-lg:top-[var(--chat-viewport-top,0px)] max-lg:h-[var(--chat-viewport-height,100dvh)] max-lg:overflow-hidden max-lg:pt-[env(safe-area-inset-top)] mac:bg-transparent">
+      <HarnessVoiceProvider enabled={bbffManagedBuild} createTask={createVoiceTask}>
       <SidebarProvider
         open={sidebarOpen}
         onOpenChange={setSidebarOpen}
@@ -2120,6 +2127,7 @@ export function SessionPage(props: SessionPageProps) {
           </div>
         </SidebarInset>
       </SidebarProvider>
+      </HarnessVoiceProvider>
 
       {props.providerAuthModal ? <ProviderAuthModal {...props.providerAuthModal} /> : null}
 

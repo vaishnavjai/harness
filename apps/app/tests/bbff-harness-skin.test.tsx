@@ -84,4 +84,25 @@ describe("BBFF Harness skin", () => {
     expect(approval).toContain('respondPermission?.(props.permission.id, "reject")');
     expect(approval).toContain('respondPermission?.(props.permission.id, "once")');
   });
+
+  test("the voice button sits in the composer actions before send and only when a voice launcher is provided", () => {
+    const composer = readFileSync(`${root}/react-app/domains/session/surface/composer/composer.tsx`, "utf8");
+    const dock = readFileSync(`${root}/react-app/domains/bbff-voice/harness-voice-dock.tsx`, "utf8");
+    const actions = composer.indexOf("<div data-composer-actions");
+    const button = composer.indexOf("<BbffVoiceMicButton />");
+    expect(actions).toBeGreaterThan(-1);
+    expect(button).toBeGreaterThan(actions);
+    expect(button).toBeLessThan(composer.indexOf("<button", actions));
+    expect(dock).toContain("useContext(BbffVoiceLaunchContext)");
+    expect(dock).toContain("if (!launch) return null;");
+  });
+
+  test("the voice button adds no composer CSS rule, so the 64 px pill and the UI7d centring stay", () => {
+    const css = readFileSync(`${root}/styles/bbff-skin-harness.css`, "utf8");
+    const dock = readFileSync(`${root}/react-app/domains/bbff-voice/harness-voice-dock.tsx`, "utf8");
+    expect(css).not.toMatch(/voice/i);
+    expect(css.split("[data-composer-actions] {").length - 1).toBe(1);
+    expect(css).toContain("[data-composer-input] [data-composer-placeholder] { top: 50%; transform: translateY(-50%); }");
+    expect(dock).not.toMatch(/<style|\.css["']|data-composer-voice/);
+  });
 });

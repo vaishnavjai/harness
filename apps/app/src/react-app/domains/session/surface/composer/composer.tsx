@@ -36,6 +36,7 @@ import {
 } from "./composer-connections";
 import { DevProfiler } from "@/react-app/shell/dev-profiler";
 import { encodeConnectorToken } from "./connector-token";
+import { BbffVoiceMicButton } from "../../../bbff-voice/harness-voice-dock";
 import { ComposerPlusMenu, type ComposerPlusMenuPick } from "./composer-plus-menu";
 import type { PlusMenuAgent, PlusMenuConnector, PlusMenuSection } from "./composer-plus-menu-model";
 import { connectionDiagnosticHistory, type ConnectionDiagnosticSource, type SendDiagnosticReason } from "@/app/lib/connection-diagnostic-history";
@@ -1612,6 +1613,7 @@ export const ReactSessionComposer = memo(function ReactSessionComposer(props: Co
                   Cmd/Ctrl+Enter still steers).
               */}
               <div data-composer-actions className="col-start-2 row-start-2 ml-auto flex shrink-0 items-center gap-1.5">
+                <BbffVoiceMicButton />
                 <button
                   type="button"
                   onPointerDown={(event) => {

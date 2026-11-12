@@ -18,6 +18,8 @@ export type BbffVoiceOverlayProps = {
   onExit: () => void;
   /** Offered with the notice when listening could not start. */
   onRetry?: () => void;
+  /** "bar": a slim status strip (no modal, no Escape key) for screens whose own buttons must stay usable. */
+  variant?: "overlay" | "bar";
 };
 
 const RING_BY_MODE: Record<BbffVoiceMode, string> = {
@@ -38,10 +40,13 @@ export function BbffVoiceOverlay({
   avatarText,
   onExit,
   onRetry,
+  variant = "overlay",
 }: BbffVoiceOverlayProps) {
+  const bar = variant === "bar";
   const exitButtonRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
+    if (bar) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -50,13 +55,40 @@ export function BbffVoiceOverlay({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onExit]);
+  }, [bar, onExit]);
 
   useEffect(() => {
-    exitButtonRef.current?.focus();
-  }, []);
+    if (!bar) exitButtonRef.current?.focus();
+  }, [bar]);
 
   const label = userSpeaking && mode === "listening" ? t("bbff_voice.mode_hearing") : t(`bbff_voice.mode_${mode}`);
+
+  if (bar) {
+    return (
+      <div
+        role="status"
+        aria-label={t("bbff_voice.bar_label")}
+        className="flex h-10 shrink-0 items-center gap-3 border-t border-border/50 bg-background px-4 text-sm text-foreground"
+        data-testid="bbff-voice-bar"
+      >
+        <span
+          className={cn("inline-block size-2 shrink-0 rounded-full", mode === "idle" ? "bg-muted-foreground/40" : "bg-primary", mode === "speaking" && "animate-pulse")}
+          aria-hidden="true"
+        />
+        <span className="shrink-0 text-muted-foreground" data-testid="bbff-voice-mode">{label}</span>
+        <span className="min-w-0 flex-1 truncate text-foreground/80" data-testid="bbff-voice-interim">{notice ?? interimText}</span>
+        {notice && onRetry && (
+          <Button type="button" variant="outline" size="xs" onClick={onRetry} className="shrink-0">
+            {t("bbff_voice.retry")}
+          </Button>
+        )}
+        <Button type="button" variant="outline" size="xs" onClick={onExit} className="shrink-0 gap-1" aria-label={t("bbff_voice.exit_label")} data-testid="bbff-voice-exit">
+          <X className="h-3.5 w-3.5" />
+          <span>{t("bbff_voice.exit")}</span>
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <div
