@@ -2509,6 +2509,8 @@ export default {
   "bbff_voice.error_mic_failed": "The microphone could not be started.",
   "bbff_voice.error_socket_failed": "Listening stopped. Try again.",
   "bbff_voice.error_audio_unavailable": "Voice playback isn't available.",
+  "bbff_voice.first_line_chat": "Hi, I'm listening. What can I do for you?",
+  "bbff_voice.first_line_harness": "Ready when you are. What should I work on?",
 
   "bbff_feature.location.title": "Location",
   "bbff_feature.location.settings_description": "Choose whether the assistant may use your city or region for local suggestions.",

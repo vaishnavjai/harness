@@ -1,7 +1,7 @@
-// Calls to the two voice Edge Functions: a short-lived speech-to-text token and
-// text-to-speech audio. Both go through the shared authorized fetch of the data
-// client, so they carry the signed-in user's token and get the same single
-// forced refresh on a 401.
+// Call to the voice Edge Function that mints a short-lived signed WebSocket URL for
+// the voice agent. It goes through the shared authorized fetch of the data client,
+// so it carries the signed-in user's token and gets the same single forced
+// refresh on a 401.
 //
 // Privacy: nothing here logs. Error messages are fixed text; a response body is
 // only read to pick the error code and is never copied into an error.
@@ -13,9 +13,6 @@ import {
   type BbffDataDeps,
   type BbffDataErrorKind,
 } from "./bbff-data";
-
-/** The text-to-speech function accepts 1..600 characters per request. */
-export const TTS_MAX_CHARACTERS = 600;
 
 export type BbffVoiceReason = "not_configured" | "rate_limited" | "daily_limit" | "unavailable";
 
@@ -32,12 +29,26 @@ export class BbffVoiceError extends BbffDataError {
   }
 }
 
-export type SttToken = { token: string; expiresAt: number };
+/** A signed WebSocket URL for one voice agent session. It is a credential: never log it or put it in a message. */
+export type AgentSession = { signedUrl: string; expiresAt: number };
 
 export type BbffVoiceApi = {
-  fetchSttToken(signal?: AbortSignal): Promise<SttToken>;
-  synthesizeSpeech(text: string, signal?: AbortSignal): Promise<ArrayBuffer>;
+  fetchAgentSession(signal?: AbortSignal): Promise<AgentSession>;
 };
+
+/** The voice agent's socket (the signed URL points here). The host is on the desktop egress allow-list. */
+export const AGENT_SOCKET_URL = "wss://api.elevenlabs.io/v1/convai/conversation";
+
+/** Only the voice agent's own host over wss: is ever opened, whatever the function answers. */
+function isAgentSocketUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    const own = new URL(AGENT_SOCKET_URL);
+    return url.protocol === own.protocol && url.hostname === own.hostname && url.username === "" && url.password === "" && url.port === "";
+  } catch {
+    return false;
+  }
+}
 
 async function errorCode(response: Response): Promise<string | null> {
   try {
@@ -56,7 +67,7 @@ function retryAfterSeconds(response: Response): number | undefined {
   return Number.isFinite(seconds) && seconds >= 0 ? Math.ceil(seconds) : undefined;
 }
 
-/** Maps a non-2xx answer of either voice function to a typed error. */
+/** Maps a non-2xx answer of the voice function to a typed error. */
 async function voiceFailure(response: Response): Promise<BbffVoiceError> {
   const status = response.status;
   const code = await errorCode(response);
@@ -73,8 +84,8 @@ export function createBbffVoiceApi(deps?: BbffDataDeps): BbffVoiceApi {
   const authorizedFetch = createBbffAuthorizedFetch(deps);
 
   return {
-    async fetchSttToken(signal) {
-      const response = await authorizedFetch("/functions/v1/bbff-stt-token", { method: "POST", signal });
+    async fetchAgentSession(signal) {
+      const response = await authorizedFetch("/functions/v1/bbff-voice-agent-token", { method: "POST", signal });
       if (!response.ok) throw await voiceFailure(response);
       let body: unknown;
       try {
@@ -82,31 +93,11 @@ export function createBbffVoiceApi(deps?: BbffDataDeps): BbffVoiceApi {
       } catch {
         throw new BbffVoiceError("server", response.status, "unavailable");
       }
-      const { token, expiresAt } = (body ?? {}) as { token?: unknown; expiresAt?: unknown };
-      if (typeof token !== "string" || token === "" || typeof expiresAt !== "number") {
+      const { signedUrl, expiresAt } = (body ?? {}) as { signedUrl?: unknown; expiresAt?: unknown };
+      if (typeof signedUrl !== "string" || typeof expiresAt !== "number" || !isAgentSocketUrl(signedUrl)) {
         throw new BbffVoiceError("server", response.status, "unavailable");
       }
-      return { token, expiresAt };
-    },
-
-    async synthesizeSpeech(text, signal) {
-      if (typeof text !== "string" || text.length < 1 || text.length > TTS_MAX_CHARACTERS) {
-        throw new BbffDataError("bad_request", undefined, `Speech text must be 1 to ${TTS_MAX_CHARACTERS} characters.`);
-      }
-      const response = await authorizedFetch("/functions/v1/bbff-tts", {
-        method: "POST",
-        body: JSON.stringify({ text }),
-        signal,
-      });
-      if (!response.ok) throw await voiceFailure(response);
-      let audio: ArrayBuffer;
-      try {
-        audio = await response.arrayBuffer();
-      } catch {
-        throw new BbffDataError("network");
-      }
-      if (audio.byteLength === 0) throw new BbffVoiceError("server", response.status, "unavailable");
-      return audio;
+      return { signedUrl, expiresAt };
     },
   };
 }
@@ -119,12 +110,8 @@ export function getBbffVoiceApi(): BbffVoiceApi {
   return sharedVoiceApi;
 }
 
-export function fetchSttToken(signal?: AbortSignal): Promise<SttToken> {
-  return getBbffVoiceApi().fetchSttToken(signal);
-}
-
-export function synthesizeSpeech(text: string, signal?: AbortSignal): Promise<ArrayBuffer> {
-  return getBbffVoiceApi().synthesizeSpeech(text, signal);
+export function fetchAgentSession(signal?: AbortSignal): Promise<AgentSession> {
+  return getBbffVoiceApi().fetchAgentSession(signal);
 }
 
 /** i18n key of a short message for a failed voice call. */

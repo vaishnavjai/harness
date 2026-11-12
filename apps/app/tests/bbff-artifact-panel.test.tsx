@@ -9,7 +9,7 @@ import { createBbffChatStore } from "../src/app/lib/bbff-chat-store";
 import type { AccessTokenProvider } from "../src/app/lib/bbff-session";
 import type { SupabaseSession } from "../src/app/lib/supabase-auth";
 import { t } from "../src/i18n";
-import { BASE, CONFIG, FakeWebSocket, installVoiceFakes, json, wav } from "./bbff-voice-fakes";
+import { BASE, CONFIG, FakeAudioContext, FakeWebSocket, installVoiceFakes, json } from "./bbff-voice-fakes";
 
 const registeredDom = typeof globalThis.window === "undefined" || typeof globalThis.document === "undefined";
 if (registeredDom) GlobalRegistrator.register({ url: "http://localhost/" });
@@ -287,7 +287,11 @@ describe("BbffArtifactPanel", () => {
 
 // ---- the chat page with the real hook, the real stream client and a fake backend ----
 
-const GRANT_TOKEN = "fake-grant-token-0001";
+const SIGNED_URL = "wss://api.elevenlabs.io/v1/convai/conversation?agent_id=agent-test&conversation_signature=sig-1";
+const METADATA = {
+  type: "conversation_initiation_metadata",
+  conversation_initiation_metadata_event: { agent_output_audio_format: "pcm_16000", user_input_audio_format: "pcm_16000" },
+};
 
 function sessionFor(userId: string, token: string): SupabaseSession {
   return { accessToken: token, refreshToken: `refresh-${userId}`, expiresAt: 4_000_000_000, user: { id: userId, email: `${userId}@example.test` } };
@@ -355,7 +359,7 @@ class ChatCall {
 }
 
 function createBackend() {
-  const backend = { chats: [] as ChatCall[], tts: [] as string[], unexpected: [] as string[] };
+  const backend = { chats: [] as ChatCall[], unexpected: [] as string[] };
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.startsWith(`${BASE}/rest/v1/bbffs?`)) return json([]);
@@ -364,11 +368,7 @@ function createBackend() {
       backend.chats.push(call);
       return new Response(call.stream, { status: 200 });
     }
-    if (url === `${BASE}/functions/v1/bbff-stt-token`) return json({ token: GRANT_TOKEN, expiresAt: 1_800_000_030_000 });
-    if (url === `${BASE}/functions/v1/bbff-tts`) {
-      backend.tts.push(JSON.parse(String(init?.body)).text as string);
-      return wav(backend.tts.length - 1);
-    }
+    if (url === `${BASE}/functions/v1/bbff-voice-agent-token`) return json({ signedUrl: SIGNED_URL, expiresAt: 1_800_000_060_000 });
     backend.unexpected.push(url);
     return new Response("", { status: 500 });
   }) as typeof fetch;
@@ -588,20 +588,31 @@ describe("BBFF Chat page with artifacts", () => {
     const ws = FakeWebSocket.instances[0]!;
     await act(async () => {
       ws.open();
+      ws.receive(METADATA);
     });
     await settle();
     expect(byTestId("bbff-voice-overlay")).not.toBeNull();
     expect(panel()).not.toBeNull();
 
     await act(async () => {
-      ws.receive({ type: "Results", is_final: true, speech_final: true, channel: { alternatives: [{ transcript: "say hello" }] } });
+      ws.receive({ type: "user_transcript", user_transcription_event: { user_transcript: "say hello" } });
+    });
+    await settle(40);
+    await act(async () => {
+      ws.receive({
+        type: "client_tool_call",
+        client_tool_call: { tool_name: "ask_bbff", tool_call_id: "call-1", parameters: { request: "say hello" } },
+      });
     });
     await settle(40);
     expect(backend.chats).toHaveLength(1);
     expect(backend.chats[0]!.body.message).toBe("say hello");
     await push(backend.chats[0]!, "Hello there.");
     await finish(backend.chats[0]!);
-    expect(backend.tts).toEqual(["Hello there."]);
+    await act(async () => {
+      ws.receive({ type: "audio", audio_event: { audio_base_64: btoa(""), event_id: 1 } });
+    });
+    expect(FakeAudioContext.instances[0]!.bufferSources).toHaveLength(1);
     expect(panel()).not.toBeNull();
     expect(panel()!.querySelector("table")).not.toBeNull();
   });

@@ -21,7 +21,7 @@ describe("buildEgressPolicy", () => {
     const policy = buildEgressPolicy({ mode: "product", supabaseUrl: SUPABASE });
     assert.equal(policy.mode, "product");
     assert.deepEqual(policy.hosts, ["project.example.test", ...PRODUCT_LITERAL_HOSTS]);
-    assert.ok(policy.hosts.includes("api.deepgram.com"));
+    assert.ok(policy.hosts.includes("api.elevenlabs.io"));
   });
 
   it("internal mode has no host list", () => {
@@ -71,7 +71,7 @@ describe("egressAllowed", () => {
   it("https and wss to an allowed host pass; http and ws to it do not", () => {
     assert.equal(allow("https://project.example.test/functions/v1/bbff-model"), true);
     assert.equal(allow("wss://project.example.test/realtime/v1/websocket"), true);
-    assert.equal(allow("wss://api.deepgram.com/v1/listen"), true);
+    assert.equal(allow("wss://api.elevenlabs.io/v1/convai/conversation"), true);
     assert.equal(allow("http://project.example.test/x"), false);
     assert.equal(allow("ws://project.example.test/x"), false);
   });
@@ -181,7 +181,7 @@ describe("browserEgressDecision", () => {
   });
 
   it("loopback, the app's own hosts, non-web schemes and unparsable input are not asked about", () => {
-    for (const url of ["http://127.0.0.1:5173/", "http://localhost/", "https://project.example.test/", "https://api.deepgram.com/", "about:blank", "data:text/html,a", "not a url"]) {
+    for (const url of ["http://127.0.0.1:5173/", "http://localhost/", "https://project.example.test/", "https://api.elevenlabs.io/", "about:blank", "data:text/html,a", "not a url"]) {
       assert.equal(browserEgressDecision(product, url).ask, false, url);
     }
   });

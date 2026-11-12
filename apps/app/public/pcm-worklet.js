@@ -1,5 +1,5 @@
 // AudioWorklet processor: takes float32 mono input, downsamples to a target
-// sample rate (default 16 kHz for Deepgram), converts to signed 16-bit PCM,
+// sample rate (default 16 kHz), converts to signed 16-bit PCM,
 // and posts ArrayBuffers back to the main thread.
 //
 // Loaded via audioContext.audioWorklet.addModule('/pcm-worklet.js') — must be

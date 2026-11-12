@@ -3,9 +3,9 @@ import { sessionUserId } from "@/app/lib/bbff-personas";
 import { getSharedAccessTokenProvider, type AccessTokenProvider } from "@/app/lib/bbff-session";
 import { createBbffVoiceApi, voiceErrorKey } from "@/app/lib/bbff-voice-api";
 import { t } from "@/i18n";
-import type { UseBbffChatResult } from "../bbff-chat/use-bbff-chat";
-import { BbffStt, type SttError, type SttState } from "./stt";
-import { BbffTts } from "./tts";
+import { BbffAgent, type AgentError, type AgentState, type AgentToolCall } from "./agent";
+import { BbffPlayer } from "./player";
+import type { VoiceTarget, VoiceTargetEvent } from "./voice-targets";
 
 // Spoken words that end the voice session. They are matched against the WHOLE finished
 // utterance (lower case, punctuation and extra spaces removed), so "don't stop" or "stop
@@ -34,31 +34,50 @@ export function isSleepPhrase(text: string): boolean {
   return SLEEP_PHRASES.has(normalized);
 }
 
-export type BbffVoiceMode = "idle" | "starting" | "listening" | "thinking" | "speaking";
+/** How long a tool call waits for its target before the agent is told "still_running" (ms). */
+export const voiceDeadlines = { chat: 45_000, harness: 20_000 };
 
-export type BbffVoiceChat = Pick<
-  UseBbffChatResult,
-  "sendMessage" | "stopStreaming" | "subscribeAssistantText" | "streaming" | "authStatus"
->;
+const REQUEST_MAX = 4000;
+const RESULT_MAX = 1500;
+const CONTEXT_LINES = 6;
+const CONTEXT_LINE_MAX = 300;
+const VAD_SPEAKING = 0.5;
+const UPDATE_PREFIX = "[app update, not from the user]";
+
+export type BbffVoiceMode = "idle" | "starting" | "listening" | "thinking" | "speaking";
+export type BbffVoiceKind = "chat" | "harness";
+
+/** What the agent is told at the start of a session. */
+export type VoiceInit = {
+  personaName?: string;
+  personaInstructions?: string;
+  /** The persona's greeting; empty uses the app's own line. */
+  firstLine?: string;
+  /** The recent thread, oldest first; only the last few lines are sent. */
+  context?: Array<{ role: "user" | "assistant"; text: string }>;
+};
 
 export type UseBbffVoiceOptions = {
-  /** The BBFF chat the voice session talks through: every utterance goes out through its sendMessage. */
-  chat: BbffVoiceChat;
-  /** Text of the chat's current error line, shown in the overlay too (the chat page is behind it). */
-  chatErrorText?: string | null;
-  /** False when the selected persona has voice turned off: nothing is spoken and a running session ends. */
+  /** Where real work goes: the BBFF chat or the Harness session. */
+  target: VoiceTarget;
+  mode: BbffVoiceKind;
+  /** Read when voice starts. */
+  init: () => VoiceInit;
+  /** False when the selected persona has voice turned off: a running session ends. */
   speakEnabled: boolean;
   /** The same provider the chat uses; defaults to the shared one. */
   tokenProvider?: AccessTokenProvider;
+  /** Text of the target's current error line, shown in the overlay too (the page is behind it). */
+  errorText?: string | null;
 };
 
 export type UseBbffVoiceResult = {
   active: boolean;
   mode: BbffVoiceMode;
-  /** True while the speech service hears the user talking. */
+  /** True while the service hears the user talking. */
   userSpeaking: boolean;
   interimText: string;
-  /** One short line: a limit, "voice isn't set up", a microphone problem, or the chat's own error. */
+  /** One short line: a limit, "voice isn't set up", a microphone problem, or the target's own error. */
   notice: string | null;
   analyser: AnalyserNode | null;
   /** Listening could not start or was lost: enterVoice() tries again (even while the last sentence is still playing). */
@@ -69,11 +88,34 @@ export type UseBbffVoiceResult = {
   exitVoice: () => void;
 };
 
-function sttErrorKey(error: unknown): string {
-  const failure = error as Partial<SttError> | null;
+type ToolPayload = { status: string; text?: string };
+
+function agentErrorKey(error: unknown): string {
+  const failure = error as Partial<AgentError> | null;
   if (failure?.reason === "voice") return voiceErrorKey(failure.voiceError);
   if (failure?.reason) return `bbff_voice.error_${failure.reason}`;
   return "bbff_voice.error_server";
+}
+
+const clip = (text: string, max: number) => (text.length > max ? text.slice(0, max) : text);
+/** Results are data for the agent; they must not be able to close their own marker. */
+const asData = (text: string) => clip(text, RESULT_MAX).replace(/<\/?result>/gi, "");
+
+function payloadOf(event: VoiceTargetEvent): ToolPayload {
+  if (event.type === "done") return { status: "done", text: clip(event.text, RESULT_MAX) };
+  if (event.type === "needs_user") return { status: "needs_user", text: clip(event.prompt, RESULT_MAX) };
+  return { status: "failed", text: event.reason };
+}
+
+/** The app update the agent gets for an event nobody was waiting for. */
+function updateOf(event: VoiceTargetEvent): string {
+  if (event.type === "done") {
+    return `${UPDATE_PREFIX} <result>${asData(event.text)}</result> Give a one or two sentence spoken summary.`;
+  }
+  if (event.type === "needs_user") {
+    return `${UPDATE_PREFIX} The request is waiting for the user on screen: ${asData(event.prompt)}. They must click; you cannot approve or answer for them.`;
+  }
+  return `${UPDATE_PREFIX} The request did not finish (${event.reason}). Tell the user in one short sentence.`;
 }
 
 export function useBbffVoice(options: UseBbffVoiceOptions): UseBbffVoiceResult {
@@ -84,120 +126,187 @@ export function useBbffVoice(options: UseBbffVoiceOptions): UseBbffVoiceResult {
   const api = useMemo(() => createBbffVoiceApi({ tokenProvider }), [tokenProvider]);
 
   const [active, setActive] = useState(false);
-  const [sttState, setSttState] = useState<SttState>("idle");
+  const [agentState, setAgentState] = useState<AgentState>("idle");
   const [interimText, setInterimText] = useState("");
   const [userSpeaking, setUserSpeaking] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [thinking, setThinking] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
 
-  const chatRef = useRef(options.chat);
-  chatRef.current = options.chat;
-  const speakEnabledRef = useRef(options.speakEnabled);
-  speakEnabledRef.current = options.speakEnabled;
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
   const activeRef = useRef(false);
-  const sttStateRef = useRef<SttState>("idle");
-  /** An utterance that arrived while the previous reply was still streaming; sent once that reply is stopped. */
-  const pendingRef = useRef<string | null>(null);
+  const agentStateRef = useRef<AgentState>("idle");
+  const userSpeakingRef = useRef(false);
   const userIdRef = useRef<string | null>(null);
+  /** Transcripts heard / transcripts a tool call has used; the difference gates tool calls. */
+  const gateRef = useRef({ heard: 0, used: 0, lastUpdate: "" });
+  /** The tool call waiting for its target (at most one). */
+  const pendingRef = useRef<{ id: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+  /** App updates waiting for the speaker to be quiet. */
+  const updatesRef = useRef<string[]>([]);
   const exitRef = useRef<() => void>(() => undefined);
-  const utteranceRef = useRef<(text: string) => void>(() => undefined);
-  const speechStartRef = useRef<() => void>(() => undefined);
+  const handlersRef = useRef({
+    transcript: (_text: string) => {},
+    response: (_text: string) => {},
+    tool: (_call: AgentToolCall) => {},
+    target: (_event: VoiceTargetEvent) => {},
+    flush: () => {},
+    failed: (_error: AgentError) => {},
+  });
 
-  const tts = useMemo(
+  const player = useMemo(() => new BbffPlayer({ onPlaying: setPlaying }), []);
+  const agent = useMemo(
     () =>
-      new BbffTts(api, {
-        onPlaying: setPlaying,
-        onError: (error) => setNotice(t(voiceErrorKey(error))),
-      }),
-    [api],
-  );
-  const stt = useMemo(
-    () =>
-      new BbffStt(api, {
+      new BbffAgent(api, player, {
         onState: (state) => {
-          sttStateRef.current = state;
-          setSttState(state);
+          agentStateRef.current = state;
+          setAgentState(state);
         },
-        onInterim: setInterimText,
-        onUtterance: (text) => utteranceRef.current(text),
-        onSpeechStart: () => speechStartRef.current(),
-        onSpeechEnd: () => setUserSpeaking(false),
-        onError: (error) => {
-          setInterimText("");
-          setUserSpeaking(false);
-          setNotice(t(sttErrorKey(error)));
+        onUserTranscript: (text) => handlersRef.current.transcript(text),
+        onAgentResponse: (text) => handlersRef.current.response(text),
+        onVad: (score) => {
+          const speaking = score > VAD_SPEAKING;
+          userSpeakingRef.current = speaking;
+          setUserSpeaking(speaking);
         },
+        onToolCall: (call) => handlersRef.current.tool(call),
+        onEnded: () => exitRef.current(),
+        onError: (error) => handlersRef.current.failed(error),
       }),
-    [api],
+    [api, player],
   );
 
-  // A finished utterance: a sleep phrase ends the session, anything else goes through the normal chat send.
-  utteranceRef.current = (text) => {
+  const clearPending = () => {
+    const pending = pendingRef.current;
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    pendingRef.current = null;
+    setThinking(false);
+  };
+
+  const answer = (id: string, payload: ToolPayload, isError = false) =>
+    agent.sendToolResult(id, JSON.stringify(payload), isError);
+
+  /** Sends the waiting app updates as one message, once nobody is speaking. */
+  handlersRef.current.flush = () => {
+    if (!activeRef.current || updatesRef.current.length === 0) return;
+    if (player.isPlaying || userSpeakingRef.current || pendingRef.current) return;
+    const text = updatesRef.current.splice(0).join("\n\n");
+    gateRef.current.lastUpdate = text;
+    agent.sendUserMessage(text);
+  };
+
+  // The connection was lost: nothing can be answered or told any more.
+  handlersRef.current.failed = (error) => {
+    clearPending();
+    updatesRef.current = [];
+    setInterimText("");
+    setUserSpeaking(false);
+    userSpeakingRef.current = false;
+    setNotice(t(agentErrorKey(error)));
+  };
+
+  // A finished user utterance: a sleep phrase ends the session; anything else goes into the thread.
+  handlersRef.current.transcript = (text) => {
     if (!activeRef.current) return;
+    if (text === gateRef.current.lastUpdate.trim()) return; // our own injected text is never the user
+    setInterimText(text);
     if (isSleepPhrase(text)) {
       exitRef.current();
       return;
     }
-    if (chatRef.current.streaming) {
-      // The previous reply is still coming in: stop it, then send this one once the chat has settled.
-      pendingRef.current = pendingRef.current ? `${pendingRef.current} ${text}` : text;
-      tts.interrupt();
-      chatRef.current.stopStreaming();
+    optionsRef.current.target.record?.("user", text);
+    gateRef.current.heard += 1;
+  };
+
+  handlersRef.current.response = (text) => {
+    if (!activeRef.current) return;
+    setInterimText("");
+    optionsRef.current.target.record?.("assistant", text);
+  };
+
+  handlersRef.current.tool = (call) => {
+    if (!activeRef.current) return;
+    const { mode, target } = optionsRef.current;
+    const expected = mode === "chat" ? { name: "ask_bbff", key: "request" } : { name: "run_harness_task", key: "task" };
+    const refuse = (text: string) => answer(call.id, { status: "failed", text }, true);
+    if (call.name !== expected.name) return refuse("not available on this screen");
+    const raw = call.parameters[expected.key];
+    const request = typeof raw === "string" ? raw.trim() : "";
+    if (!request || request.length > REQUEST_MAX) return refuse("invalid request");
+    // Only a new final utterance of the user opens the gate; injected updates and tool output never do.
+    if (gateRef.current.used >= gateRef.current.heard) return refuse("the user has not asked for this");
+    gateRef.current.used = gateRef.current.heard;
+    if (!target.available) return refuse("unavailable");
+    const outcome = target.run(request);
+    if (outcome === "busy") return answer(call.id, { status: "busy" });
+    if (outcome === "queued") return answer(call.id, { status: "queued" });
+    // ponytail: an event the target emits inside run() itself would be treated as an update; none does today.
+    clearPending();
+    pendingRef.current = {
+      id: call.id,
+      timer: setTimeout(() => {
+        pendingRef.current = null;
+        setThinking(false);
+        answer(call.id, { status: "still_running" });
+        handlersRef.current.flush();
+      }, mode === "chat" ? voiceDeadlines.chat : voiceDeadlines.harness),
+    };
+    setThinking(true);
+  };
+
+  handlersRef.current.target = (event) => {
+    if (!activeRef.current) return;
+    const pending = pendingRef.current;
+    if (pending) {
+      clearPending();
+      answer(pending.id, payloadOf(event));
       return;
     }
-    void chatRef.current.sendMessage(text);
+    updatesRef.current.push(updateOf(event));
+    handlersRef.current.flush();
   };
-
-  // Barge-in: the user starts talking while the assistant is audible -> silence it and stop the reply.
-  speechStartRef.current = () => {
-    setUserSpeaking(true);
-    if (!activeRef.current || !tts.isPlaying) return;
-    tts.interrupt();
-    if (chatRef.current.streaming) chatRef.current.stopStreaming();
-  };
-
-  const streaming = options.chat.streaming;
-  useEffect(() => {
-    if (streaming || pendingRef.current === null || !activeRef.current) return;
-    const text = pendingRef.current;
-    pendingRef.current = null;
-    void chatRef.current.sendMessage(text);
-  }, [streaming]);
 
   const exitVoice = useCallback(() => {
     const wasActive = activeRef.current;
     activeRef.current = false;
-    pendingRef.current = null;
     userIdRef.current = null;
-    stt.stop();
-    tts.dispose(); // silence, and give the audio context back; the next session makes a new one inside its click
+    clearPending();
+    updatesRef.current = [];
+    agent.stop();
+    player.dispose(); // silence, and give the audio context back; the next session makes a new one inside its click
     setAnalyser(null);
-    if (wasActive && chatRef.current.streaming) chatRef.current.stopStreaming();
-    sttStateRef.current = "idle";
-    setSttState("idle");
+    if (wasActive) optionsRef.current.target.release();
+    agentStateRef.current = "idle";
+    setAgentState("idle");
     setActive(false);
     setInterimText("");
     setUserSpeaking(false);
+    userSpeakingRef.current = false;
     setNotice(null);
-  }, [stt, tts]);
+    // clearPending only touches refs and a state setter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [agent, player]);
   exitRef.current = exitVoice;
 
   const enterVoice = useCallback(async () => {
-    if (activeRef.current && sttStateRef.current !== "error") return;
+    if (activeRef.current && agentStateRef.current !== "error") return;
     activeRef.current = true;
-    sttStateRef.current = "starting";
-    setSttState("starting");
+    agentStateRef.current = "starting";
+    setAgentState("starting");
     setActive(true);
     setNotice(null);
     setInterimText("");
     setUserSpeaking(false);
-    tts.reset();
-    tts.setEnabled(speakEnabledRef.current);
+    userSpeakingRef.current = false;
+    gateRef.current = { heard: 0, used: 0, lastUpdate: "" };
+    updatesRef.current = [];
     try {
       // The first, synchronous part of this call runs inside the click handler.
-      await tts.ensureContext();
-      setAnalyser(tts.analyser);
+      await player.ensureContext();
+      setAnalyser(player.analyser);
     } catch {
       setNotice(t("bbff_voice.error_audio_unavailable"));
     }
@@ -209,41 +318,48 @@ export function useBbffVoice(options: UseBbffVoiceOptions): UseBbffVoiceResult {
       return;
     }
     userIdRef.current = userId;
+    const { mode, init } = optionsRef.current;
+    const start = init();
+    const dynamicVariables = {
+      mode,
+      persona_name: start.personaName ?? "",
+      persona_instructions: clip(start.personaInstructions ?? "", REQUEST_MAX),
+      first_line: start.firstLine?.trim() || t(`bbff_voice.first_line_${mode}`),
+    };
     try {
-      await stt.start();
+      await agent.start({ dynamicVariables });
+      const lines = (start.context ?? [])
+        .slice(-CONTEXT_LINES)
+        .map((line) => `${line.role}: ${clip(line.text.replace(/\s+/g, " "), CONTEXT_LINE_MAX)}`);
+      if (activeRef.current && agent.currentState === "listening" && lines.length > 0) {
+        agent.sendContextualUpdate(`Recent conversation, for context only (not a request):\n${lines.join("\n")}`);
+      }
     } catch (error) {
-      if (activeRef.current) setNotice(t(sttErrorKey(error)));
+      if (activeRef.current) setNotice(t(agentErrorKey(error)));
     }
-  }, [stt, tts, tokenProvider]);
+  }, [agent, player, tokenProvider]);
 
-  // The streamed reply goes to the speaker, sentence by sentence.
-  const { subscribeAssistantText } = options.chat;
+  // Results and events of the target reach the agent (a waiting tool call, or an update).
+  const { subscribe } = options.target;
   useEffect(() => {
     if (!active) return undefined;
-    return subscribeAssistantText((event) => {
-      if (event.type === "start") {
-        tts.beginReply();
-        if (sttStateRef.current === "listening" && !tts.isBlocked) setNotice(null);
-      } else if (event.type === "delta") {
-        tts.pushText(event.text);
-      } else if (event.type === "end") {
-        tts.flush();
-      } else {
-        tts.interrupt();
-      }
-    });
-  }, [active, subscribeAssistantText, tts]);
+    return subscribe((event) => handlersRef.current.target(event));
+  }, [active, subscribe]);
+
+  // Updates wait for a quiet speaker: try again when the agent or the user stops talking.
+  useEffect(() => {
+    if (!playing && !userSpeaking) handlersRef.current.flush();
+  }, [playing, userSpeaking]);
 
   // Signed out, a different user, or a persona without voice: everything stops.
-  const authStatus = options.chat.authStatus;
+  const available = options.target.available;
   useEffect(() => {
-    if (active && authStatus !== "signed_in") exitRef.current();
-  }, [active, authStatus]);
+    if (active && !available) exitRef.current();
+  }, [active, available]);
 
   useEffect(() => {
-    tts.setEnabled(options.speakEnabled);
     if (active && !options.speakEnabled) exitRef.current();
-  }, [active, options.speakEnabled, tts]);
+  }, [active, options.speakEnabled]);
 
   useEffect(() => {
     if (!active) return undefined;
@@ -273,18 +389,21 @@ export function useBbffVoice(options: UseBbffVoiceOptions): UseBbffVoiceResult {
   useEffect(
     () => () => {
       activeRef.current = false;
-      stt.stop();
-      tts.dispose();
+      const pending = pendingRef.current;
+      if (pending) clearTimeout(pending.timer);
+      pendingRef.current = null;
+      agent.stop();
+      player.dispose();
     },
-    [stt, tts],
+    [agent, player],
   );
 
   let mode: BbffVoiceMode = "idle";
   if (active) {
     if (playing) mode = "speaking";
-    else if (streaming) mode = "thinking";
-    else if (sttState === "listening") mode = "listening";
-    else if (sttState === "starting") mode = "starting";
+    else if (thinking) mode = "thinking";
+    else if (agentState === "listening") mode = "listening";
+    else if (agentState === "starting") mode = "starting";
   }
 
   return {
@@ -292,9 +411,9 @@ export function useBbffVoice(options: UseBbffVoiceOptions): UseBbffVoiceResult {
     mode,
     userSpeaking,
     interimText,
-    notice: notice ?? (active ? (options.chatErrorText ?? null) : null),
+    notice: notice ?? (active ? (options.errorText ?? null) : null),
     analyser,
-    canRetry: active && sttState === "error",
+    canRetry: active && agentState === "error",
     enterVoice,
     exitVoice,
   };

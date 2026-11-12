@@ -78,7 +78,7 @@ test("the installed boundary cancels only the app window's passive remote loads"
   ]);
 });
 
-const product = { mode: "product", hosts: ["project.example.test", "api.deepgram.com"], updatesEnabled: false };
+const product = { mode: "product", hosts: ["project.example.test", "api.elevenlabs.io"], updatesEnabled: false };
 
 test("product mode: only allowed hosts are reachable from the app window", () => {
   assert.deepEqual(
@@ -86,8 +86,8 @@ test("product mode: only allowed hosts are reachable from the app window", () =>
     { allow: true, egressHost: "project.example.test", egressPath: "/rest/v1/chats" },
   );
   assert.deepEqual(
-    classifyAppWindowRequest({ url: "wss://api.deepgram.com/v1/listen", resourceType: "webSocket" }, product),
-    { allow: true, egressHost: "api.deepgram.com", egressPath: "/v1/listen" },
+    classifyAppWindowRequest({ url: "wss://api.elevenlabs.io/v1/convai/conversation", resourceType: "webSocket" }, product),
+    { allow: true, egressHost: "api.elevenlabs.io", egressPath: "/v1/convai/conversation" },
   );
   assert.deepEqual(classifyAppWindowRequest({ url: "https://other.example.com/x", resourceType: "xhr" }, product), { allow: false, host: "other.example.com" });
   assert.deepEqual(classifyAppWindowRequest({ url: "http://project.example.test/x", resourceType: "xhr" }, product), { allow: false, host: "project.example.test" });

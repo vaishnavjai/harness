@@ -35,14 +35,14 @@
       "override": "provider options.baseURL"
     },
     {
-      "host": "api.deepgram.com",
+      "host": "api.elevenlabs.io",
       "kind": "fetched",
       "components": [
         "renderer"
       ],
-      "purpose": "Speech-to-text socket opened by the renderer with a short-lived token minted by the hosted backend (audio only). On the product allow-list.",
+      "purpose": "Voice agent WebSocket opened by the renderer with a short-lived signed URL.",
       "requirement": "opt-in",
-      "blockedEffect": "Voice dictation cannot transcribe.",
+      "blockedEffect": "Voice mode cannot connect.",
       "override": null
     },
     {

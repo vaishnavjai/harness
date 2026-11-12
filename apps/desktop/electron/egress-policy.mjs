@@ -13,8 +13,8 @@
  */
 
 export const DEFAULT_EGRESS_MODE = "product";
-/** Speech-to-text socket opened by the renderer with a short-lived token. */
-export const PRODUCT_LITERAL_HOSTS = Object.freeze(["api.deepgram.com"]);
+/** Voice agent socket opened by the renderer with a short-lived signed URL. */
+export const PRODUCT_LITERAL_HOSTS = Object.freeze(["api.elevenlabs.io"]);
 export const PRODUCT_UPDATER_ENABLED = false;
 
 /** @param {string} hostname */

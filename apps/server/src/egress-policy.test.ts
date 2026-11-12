@@ -24,7 +24,7 @@ const saved: Record<string, string | undefined> = {};
 const realFetch = globalThis.fetch;
 let tempDir = "";
 
-function product(allow = "project.example.test,api.deepgram.com") {
+function product(allow = "project.example.test,api.elevenlabs.io") {
   process.env.HARNESS_EGRESS_MODE = "product";
   process.env.HARNESS_EGRESS_ALLOW = allow;
 }
@@ -75,9 +75,9 @@ describe("egressPolicyFromEnv", () => {
 });
 
 describe("isEgressAllowed", () => {
-  const policy = { mode: "product" as const, hosts: ["project.example.test", "api.deepgram.com"] };
+  const policy = { mode: "product" as const, hosts: ["project.example.test", "api.elevenlabs.io"] };
   test("matches the desktop matrix", () => {
-    for (const url of ["http://127.0.0.1:8787/x", "http://localhost/", "ws://[::1]:9/", "https://project.example.test/a", "wss://api.deepgram.com/v1/listen", "data:text/plain,a", "file:///a"]) {
+    for (const url of ["http://127.0.0.1:8787/x", "http://localhost/", "ws://[::1]:9/", "https://project.example.test/a", "wss://api.elevenlabs.io/v1/convai/conversation", "data:text/plain,a", "file:///a"]) {
       expect(isEgressAllowed(policy, url)).toBe(true);
     }
     for (const url of ["https://example.com/", "http://project.example.test/", "https://project.example.test.evil.test/", "https://sub.project.example.test/", "garbage", ""]) {

@@ -14,6 +14,7 @@ import { t } from "@/i18n";
 import { useBbffPersonas } from "../bbff-personas/use-bbff-personas";
 import { BbffVoiceOverlay } from "../bbff-voice/bbff-voice-overlay";
 import { useBbffVoice } from "../bbff-voice/use-bbff-voice";
+import { useChatVoiceTarget } from "../bbff-voice/voice-targets";
 import { BbffArtifactPanel } from "./bbff-artifact-panel";
 import { BbffChatComposer } from "./bbff-chat-composer";
 import { useBbffChat, type UseBbffChatOptions } from "./use-bbff-chat";
@@ -42,6 +43,7 @@ export function BbffChatPage({
     personaId,
     selectPersona,
     sendMessage,
+    appendVoiceTurn,
     stopStreaming,
     subscribeAssistantText,
     retryLast,
@@ -67,9 +69,17 @@ export function BbffChatPage({
 
   // Voice is a BBFF feature; a persona with voice turned off hides it (no persona, or one still loading, keeps it).
   const voiceAllowed = showPersonas && selectedPersona?.voice_enabled !== false;
+  const voiceTarget = useChatVoiceTarget({ sendMessage, appendVoiceTurn, stopStreaming, subscribeAssistantText, streaming, authStatus });
   const voice = useBbffVoice({
-    chat: { sendMessage, stopStreaming, subscribeAssistantText, streaming, authStatus },
-    chatErrorText: error?.text ?? null,
+    target: voiceTarget,
+    mode: "chat",
+    init: () => ({
+      personaName: selectedPersona?.name,
+      personaInstructions: selectedPersona?.instructions,
+      firstLine: greeting,
+      context: messages.map((message) => ({ role: message.role, text: message.content })),
+    }),
+    errorText: error?.text ?? null,
     speakEnabled: voiceAllowed,
     tokenProvider: chatOptions?.tokenProvider,
   });

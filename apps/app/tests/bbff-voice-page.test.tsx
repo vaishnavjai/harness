@@ -6,6 +6,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act } from "react";
 import type { Root } from "react-dom/client";
 
+import { bbffChatSync } from "../src/app/lib/bbff-chat-sync";
 import { createBbffChatStore } from "../src/app/lib/bbff-chat-store";
 import type { BbffPersona } from "../src/app/lib/bbff-personas";
 import type { AccessTokenProvider } from "../src/app/lib/bbff-session";
@@ -20,7 +21,6 @@ import {
   installVoiceFakes,
   json,
   mic,
-  wav,
 } from "./bbff-voice-fakes";
 
 // The packaged app is a file:// page, so the worklet URL in these tests is the one the real app would use.
@@ -33,7 +33,7 @@ Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { configurable: tr
 // react-dom decides at load time whether the DOM has `input` events, so it must load after the DOM exists.
 const { createRoot } = await import("react-dom/client");
 const { BbffChatPage } = await import("../src/react-app/domains/bbff-chat/bbff-chat-page");
-const { isSleepPhrase } = await import("../src/react-app/domains/bbff-voice/use-bbff-voice");
+const { isSleepPhrase, voiceDeadlines } = await import("../src/react-app/domains/bbff-voice/use-bbff-voice");
 
 const electron = () => window as unknown as { __HARNESS_ELECTRON__?: unknown };
 electron().__HARNESS_ELECTRON__ = { meta: { distribution: CONFIG } };
@@ -45,7 +45,11 @@ afterAll(async () => {
 
 const ID_A = "11111111-1111-4111-8111-111111111111";
 const ID_B = "22222222-2222-4222-8222-222222222222";
-const GRANT_TOKEN = "fake-grant-token-0001";
+const SIGNED_URL = "wss://api.elevenlabs.io/v1/convai/conversation?agent_id=agent-test&conversation_signature=sig-0001";
+const METADATA = {
+  type: "conversation_initiation_metadata",
+  conversation_initiation_metadata_event: { agent_output_audio_format: "pcm_16000", user_input_audio_format: "pcm_16000" },
+};
 
 function persona(id: string, name: string, extra?: Partial<BbffPersona>): BbffPersona {
   return { id, name, emoji: "🌿", accent: "sky", instructions: "", greeting: "", voice_enabled: true, created_at: "2026-11-01T00:00:00Z", ...extra };
@@ -92,7 +96,7 @@ function memoryStorage() {
   };
 }
 
-// ---- the fake backend: personas, chat stream, speech-token and TTS functions, all behind one fetch ----
+// ---- the fake backend: personas, chat stream and the agent-session function, all behind one fetch ----
 
 type Headers = Record<string, string>;
 
@@ -143,17 +147,13 @@ class ChatCall {
   }
 }
 
-type TtsCall = { text: string; headers: Headers; index: number };
-
 function createBackend(personas: BbffPersona[] = []) {
   const backend = {
     chats: [] as ChatCall[],
-    sttRequests: [] as Headers[],
-    tts: [] as TtsCall[],
+    sessionRequests: [] as Headers[],
     unexpected: [] as string[],
     chatStatus: 200,
-    sttHandler: (): Response => json({ token: GRANT_TOKEN, expiresAt: 1_800_000_030_000 }),
-    ttsHandler: (call: TtsCall): Response => wav(call.index),
+    sessionHandler: (): Response => json({ signedUrl: SIGNED_URL, expiresAt: 1_800_000_060_000 }),
   };
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -165,15 +165,9 @@ function createBackend(personas: BbffPersona[] = []) {
       backend.chats.push(call);
       return new Response(call.stream, { status: 200 });
     }
-    if (url === `${BASE}/functions/v1/bbff-stt-token`) {
-      backend.sttRequests.push(headers);
-      return backend.sttHandler();
-    }
-    if (url === `${BASE}/functions/v1/bbff-tts`) {
-      if (init?.signal?.aborted) throw Object.assign(new Error("aborted"), { name: "AbortError" });
-      const call = { text: JSON.parse(String(init?.body)).text as string, headers, index: backend.tts.length };
-      backend.tts.push(call);
-      return backend.ttsHandler(call);
+    if (url === `${BASE}/functions/v1/bbff-voice-agent-token`) {
+      backend.sessionRequests.push(headers);
+      return backend.sessionHandler();
     }
     backend.unexpected.push(url);
     return new Response("", { status: 500 });
@@ -184,13 +178,20 @@ function createBackend(personas: BbffPersona[] = []) {
 // ---- rendering helpers ----
 
 const originalFetch = globalThis.fetch;
+const originalSync = bbffChatSync.syncChat;
+let syncs: string[];
 let container: HTMLDivElement;
 let root: Root;
 let unmounted: boolean;
 let restoreFakes: () => void;
+const originalDeadline = voiceDeadlines.chat;
 
 beforeEach(() => {
   restoreFakes = installVoiceFakes();
+  syncs = [];
+  bbffChatSync.syncChat = async (chatId: string) => {
+    syncs.push(chatId);
+  };
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -205,6 +206,8 @@ afterEach(async () => {
   }
   container.remove();
   globalThis.fetch = originalFetch;
+  bbffChatSync.syncChat = originalSync;
+  voiceDeadlines.chat = originalDeadline;
   restoreFakes();
 });
 
@@ -219,33 +222,40 @@ const modeText = () => byTestId("bbff-voice-mode")?.textContent ?? "";
 const noticeText = () => byTestId("bbff-voice-notice")?.querySelector("span")?.textContent ?? null;
 const micButton = () => byTestId("bbff-voice-mic") as HTMLButtonElement | null;
 
-function setValue(el: HTMLTextAreaElement, value: string) {
-  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(el, value);
-  el.dispatchEvent(new Event("input", { bubbles: true }));
-}
-
 function choosePersona(value: string) {
   const picker = byTestId("bbff-persona-picker") as HTMLSelectElement;
   Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(picker, value);
   picker.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
-type MountOptions = { session?: SupabaseSession | null; personas?: BbffPersona[]; lastPersona?: string };
+type MountOptions = {
+  session?: SupabaseSession | null;
+  personas?: BbffPersona[];
+  lastPersona?: string;
+  seed?: Array<["user" | "assistant", string]>;
+  seedPersona?: string;
+};
 
 async function mount(options: MountOptions = {}) {
   const backend = createBackend(options.personas ?? []);
   const store = createBbffChatStore({ storage: memoryStorage() });
   if (options.lastPersona) store.setLastPersona(options.lastPersona);
+  let chatId: string | undefined;
+  if (options.seed) {
+    const chat = store.createChat({ bbffId: options.seedPersona ?? null });
+    for (const [role, content] of options.seed) store.appendMessage(chat.id, { role, content });
+    chatId = chat.id;
+  }
   const session = options.session === undefined ? sessionFor("user-a", "token-a") : options.session;
   const tokens = fakeProvider(session);
   await act(async () => {
-    root.render(<BbffChatPage chatOptions={{ store, tokenProvider: tokens.provider }} />);
+    root.render(<BbffChatPage chatId={chatId} chatOptions={{ store, tokenProvider: tokens.provider }} />);
   });
   await settle();
   return { backend, store, tokens };
 }
 
-/** Clicks the microphone button and opens the fake speech socket. */
+/** Clicks the microphone button, opens the fake agent socket and answers its metadata. */
 async function startVoice() {
   await act(async () => {
     micButton()!.click();
@@ -255,16 +265,10 @@ async function startVoice() {
   expect(ws).toBeDefined();
   await act(async () => {
     ws!.open();
+    ws!.receive(METADATA);
   });
   await settle();
   return ws!;
-}
-
-async function say(ws: FakeWebSocket, text: string) {
-  await act(async () => {
-    ws.receive({ type: "Results", is_final: true, speech_final: true, channel: { alternatives: [{ transcript: text }] } });
-  });
-  await settle();
 }
 
 async function hear(ws: FakeWebSocket, message: unknown) {
@@ -273,6 +277,42 @@ async function hear(ws: FakeWebSocket, message: unknown) {
   });
   await settle();
 }
+
+/** The user's final transcript. */
+const say = (ws: FakeWebSocket, text: string) =>
+  hear(ws, { type: "user_transcript", user_transcription_event: { user_transcript: text } });
+/** What the agent says aloud (its text). */
+const agentSays = (ws: FakeWebSocket, text: string) =>
+  hear(ws, { type: "agent_response", agent_response_event: { agent_response: text } });
+const toolCall = (ws: FakeWebSocket, name: string, parameters: Record<string, unknown>, id = "call-1") =>
+  hear(ws, {
+    type: "client_tool_call",
+    client_tool_call: { tool_name: name, tool_call_id: id, parameters, event_id: 1, expects_response: true },
+  });
+
+function base64(samples: number[]): string {
+  const bytes = new Uint8Array(new Int16Array(samples).buffer);
+  let text = "";
+  for (const byte of bytes) text += String.fromCharCode(byte);
+  return btoa(text);
+}
+
+const audio = (eventId: number, samples = 16000) => ({
+  type: "audio",
+  audio_event: { audio_base_64: base64(new Array(samples).fill(1000)), event_id: eventId },
+});
+
+type Sent = Record<string, unknown> & { type?: string };
+const sent = (ws: FakeWebSocket) => ws.texts.map((text) => JSON.parse(text) as Sent);
+const toolResults = (ws: FakeWebSocket) =>
+  sent(ws)
+    .filter((m) => m.type === "client_tool_result")
+    .map((m) => ({
+      id: m.tool_call_id as string,
+      isError: m.is_error as boolean,
+      ...(JSON.parse(String(m.result)) as { status: string; text?: string }),
+    }));
+const updates = (ws: FakeWebSocket) => sent(ws).filter((m) => m.type === "user_message").map((m) => String(m.text));
 
 async function chatPush(call: ChatCall, ...parts: string[]) {
   await act(async () => {
@@ -288,7 +328,7 @@ async function chatEnd(call: ChatCall) {
   await settle();
 }
 
-/** The audio context the page made first (in the click) plays the assistant; the one made later listens. */
+/** The audio context the page made first (in the click) plays the agent; the one made later listens. */
 const speakerContext = () => FakeAudioContext.instances[0]!;
 const micContext = () => FakeAudioContext.instances[1]!;
 const stored = (store: ReturnType<typeof createBbffChatStore>) =>
@@ -314,7 +354,7 @@ describe("voice button and overlay", () => {
     expect(button!.disabled).toBe(false);
     expect(button!.getAttribute("aria-label")).toBe(t("bbff_voice.start"));
     expect(overlayOpen()).toBe(false);
-    expect(backend.sttRequests).toHaveLength(0);
+    expect(backend.sessionRequests).toHaveLength(0);
     expect(mic.calls).toHaveLength(0);
     expect(FakeAudioContext.instances).toHaveLength(0);
     expect(FakeWebSocket.instances).toHaveLength(0);
@@ -360,11 +400,11 @@ describe("voice button and overlay", () => {
     });
     await settle();
     expect(overlayOpen()).toBe(false);
-    expect(backend.sttRequests).toHaveLength(0);
+    expect(backend.sessionRequests).toHaveLength(0);
     expect(mic.calls).toHaveLength(0);
   });
 
-  test("start: the speech token is fetched with the user's token, the microphone is asked for, the worklet loads from next to index.html, and the overlay says listening", async () => {
+  test("start: the signed URL is fetched with the user's token, the microphone is asked for, the worklet loads from next to index.html, and the overlay says listening once the agent is ready", async () => {
     const { backend } = await mount();
     await act(async () => {
       micButton()!.click();
@@ -372,14 +412,14 @@ describe("voice button and overlay", () => {
     expect(overlayOpen()).toBe(true);
     expect(modeText()).toBe(t("bbff_voice.mode_starting"));
     await settle();
-    expect(backend.sttRequests).toHaveLength(1);
-    expect(backend.sttRequests[0]!.Authorization).toBe("Bearer token-a");
-    expect(backend.sttRequests[0]!.apikey).toBe("fake-anon-key");
+    expect(backend.sessionRequests).toHaveLength(1);
+    expect(backend.sessionRequests[0]!.Authorization).toBe("Bearer token-a");
+    expect(backend.sessionRequests[0]!.apikey).toBe("fake-anon-key");
     expect(mic.calls).toHaveLength(1);
 
     const ws = FakeWebSocket.instances[0]!;
-    expect(ws.protocols).toEqual(["bearer", GRANT_TOKEN]);
-    expect(ws.url).toContain("wss://api.deepgram.com/v1/listen");
+    expect(ws.url).toBe(SIGNED_URL);
+    expect(ws.protocols).toBeUndefined();
     // Worklet path: this is the URL the packaged app would load.
     expect(micContext().modulesLoaded).toEqual([WORKLET_URL]);
     expect(FakeAudioWorkletNode.instances).toHaveLength(1);
@@ -387,6 +427,10 @@ describe("voice button and overlay", () => {
 
     await act(async () => {
       ws.open();
+    });
+    expect(modeText()).toBe(t("bbff_voice.mode_starting"));
+    await act(async () => {
+      ws.receive(METADATA);
     });
     expect(modeText()).toBe(t("bbff_voice.mode_listening"));
     expect(byTestId("bbff-voice-interim")?.textContent).toBe(t("bbff_voice.prompt"));
@@ -396,40 +440,38 @@ describe("voice button and overlay", () => {
     await mount();
     const ws = await startVoice();
     await act(async () => {
-      FakeAudioWorkletNode.instances[0]!.post(new ArrayBuffer(640));
+      FakeAudioWorkletNode.instances[0]!.post(new Int16Array([7, 8, 9]).buffer);
     });
-    expect(ws.frames).toHaveLength(1);
-    expect(ws.frames[0]!.byteLength).toBe(640);
+    expect(sent(ws).at(-1)).toEqual({ user_audio_chunk: base64([7, 8, 9]) });
+    expect(ws.frames).toHaveLength(0);
   });
 
-  test("when the worklet cannot load, the fallback carries a whole turn: audio frames go out and the utterance reaches the chat", async () => {
+  test("when the worklet cannot load, the fallback carries a whole turn: audio frames go out and a spoken line lands in the thread", async () => {
     FakeAudioContext.worklet = "reject";
-    const { backend } = await mount();
+    const { store } = await mount();
     const ws = await startVoice();
     expect(FakeAudioWorkletNode.instances).toHaveLength(0);
     expect(micContext().processors).toHaveLength(1);
     await act(async () => {
       micContext().processors[0]!.feed(new Float32Array(4800).fill(0.25));
     });
-    expect(ws.frames.length).toBeGreaterThanOrEqual(4);
-    expect(ws.frames.every((frame) => frame.byteLength === 640)).toBe(true);
+    const chunks = sent(ws).filter((m) => "user_audio_chunk" in m);
+    expect(chunks.length).toBeGreaterThanOrEqual(4);
+    expect(chunks.every((m) => atob(String(m.user_audio_chunk)).length === 640)).toBe(true);
     await say(ws, "hello from the fallback");
-    expect(backend.chats).toHaveLength(1);
-    expect(backend.chats[0]!.body.message).toBe("hello from the fallback");
+    expect(stored(store)).toEqual([["user", "hello from the fallback"]]);
   });
 
   test("the overlay shows the words as they are heard, and lights the microphone meter while the service hears speech", async () => {
     await mount();
     const ws = await startVoice();
     expect(byTestId("bbff-voice-mic-level")?.getAttribute("data-active")).toBe("false");
-    await hear(ws, { type: "SpeechStarted" });
+    await hear(ws, { type: "vad_score", vad_score_event: { vad_score: 0.9 } });
     expect(byTestId("bbff-voice-mic-level")?.getAttribute("data-active")).toBe("true");
     expect(modeText()).toBe(t("bbff_voice.mode_hearing"));
-    await hear(ws, { type: "Results", is_final: false, channel: { alternatives: [{ transcript: "what is the" }] } });
-    expect(byTestId("bbff-voice-interim")?.textContent).toBe("what is the");
-    await hear(ws, { type: "Results", is_final: true, channel: { alternatives: [{ transcript: "what is the weather" }] } });
+    await say(ws, "what is the weather");
     expect(byTestId("bbff-voice-interim")?.textContent).toBe("what is the weather");
-    await hear(ws, { type: "UtteranceEnd" });
+    await hear(ws, { type: "vad_score", vad_score_event: { vad_score: 0.1 } });
     expect(byTestId("bbff-voice-mic-level")?.getAttribute("data-active")).toBe("false");
   });
 
@@ -445,7 +487,6 @@ describe("voice button and overlay", () => {
       });
       await settle();
       expectEverythingReleased(ws);
-      expect(ws.texts).toContain(JSON.stringify({ type: "CloseStream" }));
       expect(micButton()!.disabled).toBe(false);
       mic.reset();
       FakeAudioContext.instances = [];
@@ -454,45 +495,34 @@ describe("voice button and overlay", () => {
 });
 
 describe("a spoken turn", () => {
-  test("one utterance becomes exactly one chat request, shown and stored like a typed message", async () => {
+  test("small talk: the user's words and the agent's reply land in the thread, stored and synced, with no chat request", async () => {
     const { backend, store } = await mount({ personas: [persona(ID_A, "Coach")], lastPersona: ID_A });
     const ws = await startVoice();
-    await say(ws, "How tall is Everest?");
-    await settle(40);
-    expect(backend.chats).toHaveLength(1);
-    const call = backend.chats[0]!;
-    expect(call.body).toEqual({ message: "How tall is Everest?", sessionId: store.listChats()[0]!.id, bbffId: ID_A });
-    expect(call.headers.Authorization).toBe("Bearer token-a");
-    expect(modeText()).toBe(t("bbff_voice.mode_thinking"));
-
-    await chatPush(call, "About 8,849 metres.");
-    await chatEnd(call);
+    await say(ws, "How are you today?");
+    await agentSays(ws, "Doing well, thanks.");
+    expect(backend.chats).toHaveLength(0);
     expect(stored(store)).toEqual([
-      ["user", "How tall is Everest?"],
-      ["assistant", "About 8,849 metres."],
+      ["user", "How are you today?"],
+      ["assistant", "Doing well, thanks."],
     ]);
-    expect(container.textContent).toContain("How tall is Everest?");
-    expect(container.textContent).toContain("About 8,849 metres.");
+    expect(store.getChat(store.listChats()[0]!.id)!.bbffId).toBe(ID_A);
+    expect(syncs.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(syncs)).toEqual(new Set([store.listChats()[0]!.id]));
+    expect(container.textContent).toContain("How are you today?");
+    expect(container.textContent).toContain("Doing well, thanks.");
   });
 
-  test("the reply is spoken sentence by sentence, in order, and the overlay shows speaking until the last sound ends", async () => {
-    const { backend } = await mount();
+  test("agent audio is played back to back, and the overlay shows speaking until the last sound ends", async () => {
+    await mount();
     const ws = await startVoice();
-    await say(ws, "greet me");
-    const call = backend.chats[0]!;
-    await chatPush(call, "Hello there. How are", " you today? Fi");
-    expect(backend.tts.map((c) => c.text)).toEqual(["Hello there.", "How are you today?"]);
-    expect(backend.tts[0]!.headers.Authorization).toBe("Bearer token-a");
-    await chatPush(call, "ne.");
-    await chatEnd(call);
-    expect(backend.tts.map((c) => c.text)).toEqual(["Hello there.", "How are you today?", "Fine."]);
-
+    await hear(ws, audio(1, 16000));
+    await hear(ws, audio(2, 16000));
+    await hear(ws, audio(3, 8000));
     const sources = speakerContext().bufferSources;
-    expect(sources.map((s) => s.buffer.id)).toEqual([0, 1, 2]);
-    // Scheduled one after the other, not on top of each other.
+    expect(sources.map((s) => s.buffer.duration)).toEqual([1, 1, 0.5]);
     const starts = sources.map((s) => s.startedAt!);
-    expect(starts[1]!).toBeGreaterThanOrEqual(starts[0]! + 2);
-    expect(starts[2]!).toBeGreaterThanOrEqual(starts[1]! + 2);
+    expect(starts[1]!).toBeGreaterThanOrEqual(starts[0]! + 1);
+    expect(starts[2]!).toBeGreaterThanOrEqual(starts[1]! + 1);
     expect(modeText()).toBe(t("bbff_voice.mode_speaking"));
 
     await act(async () => {
@@ -501,91 +531,79 @@ describe("a spoken turn", () => {
     expect(modeText()).toBe(t("bbff_voice.mode_listening"));
   });
 
-  test("barge-in: speaking while the assistant is audible silences it and stops the reply; the next utterance is sent normally", async () => {
-    const { backend, store } = await mount();
+  test("barge-in: the agent's interruption silences what is playing and drops the rest of that reply; the next reply is played", async () => {
+    await mount();
     const ws = await startVoice();
-    await say(ws, "tell me a story");
-    const first = backend.chats[0]!;
-    await chatPush(first, "Once upon a time. There was");
-    expect(backend.tts.map((c) => c.text)).toEqual(["Once upon a time."]);
+    await hear(ws, audio(1));
     expect(modeText()).toBe(t("bbff_voice.mode_speaking"));
-
-    await hear(ws, { type: "SpeechStarted" });
+    await hear(ws, { type: "interruption", interruption_event: { event_id: 1 } });
     expect(speakerContext().bufferSources[0]!.stopped).toBe(true);
-    expect(first.signal?.aborted).toBe(true);
-    // The rest of the old reply is never requested.
-    await chatPush(first, " a dragon. And more.");
-    expect(backend.tts).toHaveLength(1);
     expect(modeText()).not.toBe(t("bbff_voice.mode_speaking"));
+    await hear(ws, audio(1)); // late chunk of the interrupted reply
+    expect(speakerContext().bufferSources).toHaveLength(1);
+    await hear(ws, audio(2));
+    expect(speakerContext().bufferSources).toHaveLength(2);
+    expect(speakerContext().bufferSources[1]!.stopped).toBe(false);
+    expect(modeText()).toBe(t("bbff_voice.mode_speaking"));
+  });
 
-    await say(ws, "something shorter please");
-    expect(backend.chats).toHaveLength(2);
-    expect(backend.chats[1]!.body.message).toBe("something shorter please");
-    await chatPush(backend.chats[1]!, "Sure thing.");
-    await chatEnd(backend.chats[1]!);
-    expect(backend.tts.map((c) => c.text)).toEqual(["Once upon a time.", "Sure thing."]);
-    // The interrupted reply is kept once, not twice.
+  test("ask_bbff runs the BBFF chat path once and answers the tool with the full reply", async () => {
+    const { backend, store } = await mount({ personas: [persona(ID_A, "Coach")], lastPersona: ID_A });
+    const ws = await startVoice();
+    await say(ws, "How tall is Everest?");
+    await toolCall(ws, "ask_bbff", { request: "How tall is Everest?" });
+    expect(backend.chats).toHaveLength(1);
+    const call = backend.chats[0]!;
+    expect(call.body).toEqual({ message: "How tall is Everest?", sessionId: store.listChats()[0]!.id, bbffId: ID_A });
+    expect(call.headers.Authorization).toBe("Bearer token-a");
+    expect(modeText()).toBe(t("bbff_voice.mode_thinking"));
+    expect(toolResults(ws)).toEqual([]);
+
+    await chatPush(call, "About 8,849 ", "metres.");
+    await chatEnd(call);
+    expect(toolResults(ws)).toEqual([{ id: "call-1", isError: false, status: "done", text: "About 8,849 metres." }]);
+    expect(modeText()).toBe(t("bbff_voice.mode_listening"));
+    await agentSays(ws, "Everest is about 8,849 metres.");
+    // The spoken question is stored once, the full answer once, then what the agent said.
     expect(stored(store)).toEqual([
-      ["user", "tell me a story"],
-      ["assistant", "Once upon a time. There was"],
-      ["user", "something shorter please"],
-      ["assistant", "Sure thing."],
+      ["user", "How tall is Everest?"],
+      ["assistant", "About 8,849 metres."],
+      ["assistant", "Everest is about 8,849 metres."],
     ]);
   });
 
-  test("no barge-in when nothing is audible: speech start while the assistant is still thinking leaves the reply running", async () => {
-    const { backend } = await mount();
-    const ws = await startVoice();
-    await say(ws, "a long question");
-    const call = backend.chats[0]!;
-    expect(modeText()).toBe(t("bbff_voice.mode_thinking"));
-    await hear(ws, { type: "SpeechStarted" });
-    expect(call.signal?.aborted).toBe(false);
-    expect(backend.chats).toHaveLength(1);
-    await chatPush(call, "It is fine. Really.");
-    await chatEnd(call);
-    expect(backend.tts.map((c) => c.text)).toEqual(["It is fine.", "Really."]);
-  });
-
-  test("a finished utterance during a streaming reply stops that reply and is sent once the chat has settled", async () => {
+  test("a spoken line while the BBFF reply streams is stored after that reply, not inside it", async () => {
     const { backend, store } = await mount();
     const ws = await startVoice();
     await say(ws, "first question");
-    const first = backend.chats[0]!;
-    await chatPush(first, "Part one. Part");
-    expect(modeText()).toBe(t("bbff_voice.mode_speaking"));
-
+    await toolCall(ws, "ask_bbff", { request: "first question" });
+    await chatPush(backend.chats[0]!, "Part one.");
     await say(ws, "actually a different question");
-    await settle(40);
-    expect(first.signal?.aborted).toBe(true);
-    expect(speakerContext().bufferSources[0]!.stopped).toBe(true);
-    expect(backend.chats).toHaveLength(2);
-    expect(backend.chats[1]!.body.message).toBe("actually a different question");
-    await chatPush(backend.chats[1]!, "Ok.");
-    await chatEnd(backend.chats[1]!);
+    expect(stored(store)).toEqual([["user", "first question"]]);
+    await chatEnd(backend.chats[0]!);
     expect(stored(store)).toEqual([
       ["user", "first question"],
-      ["assistant", "Part one. Part"],
+      ["assistant", "Part one."],
       ["user", "actually a different question"],
-      ["assistant", "Ok."],
     ]);
+    expect(backend.chats).toHaveLength(1);
   });
 
-  test("sleep phrases end voice; the same words inside a longer sentence are just sent", async () => {
-    const { backend } = await mount();
+  test("sleep phrases end voice; the same words inside a longer sentence are just a spoken line", async () => {
+    const { backend, store } = await mount();
     let ws = await startVoice();
     await say(ws, "stop the timer please");
     expect(overlayOpen()).toBe(true);
-    expect(backend.chats).toHaveLength(1);
-    await chatEnd(backend.chats[0]!);
     await say(ws, "Don't stop.");
     expect(overlayOpen()).toBe(true);
-    expect(backend.chats).toHaveLength(2);
-    await chatEnd(backend.chats[1]!);
+    expect(backend.chats).toHaveLength(0);
 
     await say(ws, "Goodbye!");
     expectEverythingReleased(ws);
-    expect(backend.chats).toHaveLength(2);
+    expect(stored(store)).toEqual([
+      ["user", "stop the timer please"],
+      ["user", "Don't stop."],
+    ]);
 
     // And again from a fresh start: a new session works after an exit.
     FakeWebSocket.instances = [];
@@ -594,11 +612,11 @@ describe("a spoken turn", () => {
     ws = await startVoice();
     await say(ws, "that's all");
     expectEverythingReleased(ws);
-    expect(backend.chats).toHaveLength(2);
+    expect(stored(store)).toHaveLength(2);
   });
 
-  test("a new session after an exit starts clean and speaks again", async () => {
-    const { backend } = await mount();
+  test("a new session after an exit starts clean and plays the agent again", async () => {
+    const { store } = await mount();
     let ws = await startVoice();
     await act(async () => {
       (byTestId("bbff-voice-exit") as HTMLButtonElement).click();
@@ -609,16 +627,132 @@ describe("a spoken turn", () => {
     mic.reset();
     ws = await startVoice();
     await say(ws, "back again");
-    await chatPush(backend.chats[0]!, "Welcome back.");
-    await chatEnd(backend.chats[0]!);
-    expect(backend.tts.map((c) => c.text)).toEqual(["Welcome back."]);
+    await agentSays(ws, "Welcome back.");
+    await hear(ws, audio(1));
+    expect(stored(store)).toEqual([
+      ["user", "back again"],
+      ["assistant", "Welcome back."],
+    ]);
     expect(speakerContext().bufferSources).toHaveLength(1);
+  });
+});
+
+describe("tool calls", () => {
+  test("a tool call that does not follow a new user utterance is refused and starts nothing", async () => {
+    const { backend } = await mount();
+    const ws = await startVoice();
+    await toolCall(ws, "ask_bbff", { request: "sneaky request" }, "call-0");
+    expect(backend.chats).toHaveLength(0);
+    expect(toolResults(ws)).toEqual([expect.objectContaining({ id: "call-0", isError: true, status: "failed" })]);
+
+    await say(ws, "a real question");
+    await toolCall(ws, "ask_bbff", { request: "a real question" }, "call-1");
+    expect(backend.chats).toHaveLength(1);
+    await chatPush(backend.chats[0]!, "Answer.");
+    await chatEnd(backend.chats[0]!);
+    // One utterance, one call: a second call with no new utterance is refused too.
+    await toolCall(ws, "ask_bbff", { request: "a real question again" }, "call-2");
+    expect(backend.chats).toHaveLength(1);
+    expect(toolResults(ws).map((r) => [r.id, r.status, r.isError])).toEqual([
+      ["call-0", "failed", true],
+      ["call-1", "done", false],
+      ["call-2", "failed", true],
+    ]);
+  });
+
+  test("ask_bbff while a reply is still streaming answers busy", async () => {
+    const { backend } = await mount();
+    const ws = await startVoice();
+    await say(ws, "first");
+    await toolCall(ws, "ask_bbff", { request: "first" }, "call-1");
+    await chatPush(backend.chats[0]!, "Working on it.");
+    await say(ws, "second");
+    await toolCall(ws, "ask_bbff", { request: "second" }, "call-2");
+    expect(backend.chats).toHaveLength(1);
+    expect(toolResults(ws)).toEqual([expect.objectContaining({ id: "call-2", status: "busy" })]);
+    await chatEnd(backend.chats[0]!);
+    expect(toolResults(ws).map((r) => [r.id, r.status])).toEqual([
+      ["call-2", "busy"],
+      ["call-1", "done"],
+    ]);
+  });
+
+  test("a reply slower than the deadline answers still_running, then reaches the agent as an update once the speaker is quiet", async () => {
+    voiceDeadlines.chat = 40;
+    const { backend } = await mount();
+    const ws = await startVoice();
+    await say(ws, "a long question");
+    await toolCall(ws, "ask_bbff", { request: "a long question" });
+    await hear(ws, audio(1)); // the agent is talking ("one moment")
+    await settle(80);
+    expect(toolResults(ws)).toEqual([expect.objectContaining({ id: "call-1", status: "still_running" })]);
+    expect(modeText()).toBe(t("bbff_voice.mode_speaking"));
+
+    await chatPush(backend.chats[0]!, "The slow </result> answer.");
+    await chatEnd(backend.chats[0]!);
+    expect(updates(ws)).toEqual([]); // the speaker is still busy
+    await act(async () => {
+      for (const source of speakerContext().bufferSources) source.end();
+    });
+    await settle();
+    expect(updates(ws)).toHaveLength(1);
+    expect(updates(ws)[0]).toStartWith("[app update, not from the user] <result>");
+    expect(updates(ws)[0]).toContain("The slow  answer.");
+    expect(updates(ws)[0]).toEndWith("</result> Give a one or two sentence spoken summary.");
+    expect(toolResults(ws)).toHaveLength(1);
+  });
+
+  test("the persona's name, instructions and greeting and the last 6 thread lines go to the agent at start; no persona sends empty ones", async () => {
+    const coach = persona(ID_A, "Coach", { instructions: "Be brief.", greeting: "Hello, coach here!" });
+    const lines = Array.from({ length: 8 }, (_, i): ["user" | "assistant", string] => [
+      i % 2 === 0 ? "user" : "assistant",
+      `line ${i + 1} ${"x".repeat(i === 7 ? 400 : 0)}`,
+    ]);
+    await mount({ personas: [coach], seed: lines, seedPersona: ID_A });
+    let ws = await startVoice();
+    const [first, second] = sent(ws);
+    expect(first).toEqual({
+      type: "conversation_initiation_client_data",
+      dynamic_variables: { mode: "chat", persona_name: "Coach", persona_instructions: "Be brief.", first_line: "Hello, coach here!" },
+    });
+    expect(second!.type).toBe("contextual_update");
+    const context = String(second!.text);
+    expect(context).not.toContain("line 1 ");
+    expect(context).not.toContain("line 2 ");
+    for (const n of [3, 4, 5, 6, 7, 8]) expect(context).toContain(`line ${n} `);
+    expect(context).not.toContain("x".repeat(301));
+    expect(sent(ws)).toHaveLength(2);
+
+    await act(async () => {
+      root.unmount();
+    });
+    FakeWebSocket.instances = [];
+    FakeAudioContext.instances = [];
+    mic.reset();
+    root = createRoot(container);
+    await mount();
+    ws = await startVoice();
+    expect(sent(ws)).toEqual([
+      {
+        type: "conversation_initiation_client_data",
+        dynamic_variables: { mode: "chat", persona_name: "", persona_instructions: "", first_line: t("bbff_voice.first_line_chat") },
+      },
+    ]);
+  });
+
+  test("run_harness_task is refused in Chat", async () => {
+    const { backend } = await mount();
+    const ws = await startVoice();
+    await say(ws, "build me a website");
+    await toolCall(ws, "run_harness_task", { task: "build me a website" });
+    expect(backend.chats).toHaveLength(0);
+    expect(toolResults(ws)).toEqual([expect.objectContaining({ id: "call-1", isError: true, status: "failed" })]);
   });
 });
 
 describe("isSleepPhrase", () => {
   test("matches the whole utterance only", () => {
-    for (const phrase of ["stop", "Stop.", " go  to sleep ", "Goodbye!", "bye", "That's all", "that\u2019s all", "thats all", "never mind", "nevermind", "exit voice", "pause", "Stop listening."]) {
+    for (const phrase of ["stop", "Stop.", " go  to sleep ", "Goodbye!", "bye", "That's all", "that’s all", "thats all", "never mind", "nevermind", "exit voice", "pause", "Stop listening."]) {
       expect(isSleepPhrase(phrase)).toBe(true);
     }
     for (const phrase of ["stop the timer", "don't stop", "please stop listening to music", "bye bye", "goodbye for now", "say goodbye", "what does pause mean", ""]) {
@@ -660,10 +794,10 @@ describe("session end", () => {
     expect(ws.readyState).toBe(1);
     expect(mic.tracks.every((track) => !track.stopped)).toBe(true);
     await say(ws, "still here");
+    await toolCall(ws, "ask_bbff", { request: "still here" });
     expect(backend.chats[0]!.headers.Authorization).toBe("Bearer token-a-refreshed");
     await chatPush(backend.chats[0]!, "Yes.");
     await chatEnd(backend.chats[0]!);
-    expect(backend.tts[0]!.headers.Authorization).toBe("Bearer token-a-refreshed");
   });
 
   test("leaving the page (unmount) releases the microphone, the socket and both audio contexts", async () => {
@@ -703,7 +837,7 @@ describe("session end", () => {
 describe("problems are shown, not hidden", () => {
   test("voice not set up on the server: a plain notice with Try again, no microphone prompt, and Try again works once it is set up", async () => {
     const { backend } = await mount();
-    backend.sttHandler = () => json({ error: "voice_not_configured", message: "internal detail" }, 503);
+    backend.sessionHandler = () => json({ error: "voice_not_configured", message: "internal detail" }, 503);
     await act(async () => {
       micButton()!.click();
     });
@@ -714,7 +848,7 @@ describe("problems are shown, not hidden", () => {
     expect(FakeWebSocket.instances).toHaveLength(0);
     expect(modeText()).toBe(t("bbff_voice.mode_idle"));
 
-    backend.sttHandler = () => json({ token: GRANT_TOKEN, expiresAt: 1_800_000_030_000 });
+    backend.sessionHandler = () => json({ signedUrl: SIGNED_URL, expiresAt: 1_800_000_060_000 });
     const retry = byTestId("bbff-voice-notice")!.querySelector("button") as HTMLButtonElement;
     expect(retry.textContent).toBe(t("bbff_voice.retry"));
     await act(async () => {
@@ -724,6 +858,7 @@ describe("problems are shown, not hidden", () => {
     expect(FakeWebSocket.instances).toHaveLength(1);
     await act(async () => {
       FakeWebSocket.instances[0]!.open();
+      FakeWebSocket.instances[0]!.receive(METADATA);
     });
     expect(byTestId("bbff-voice-notice")).toBeNull();
     expect(modeText()).toBe(t("bbff_voice.mode_listening"));
@@ -744,7 +879,7 @@ describe("problems are shown, not hidden", () => {
     expect(modeText()).toBe(t("bbff_voice.mode_idle"));
   });
 
-  test("the speech connection dropping shows a notice; Try again opens a new one", async () => {
+  test("the agent connection dropping shows a notice; Try again opens a new one", async () => {
     await mount();
     const ws = await startVoice();
     await act(async () => {
@@ -760,62 +895,68 @@ describe("problems are shown, not hidden", () => {
     expect(FakeWebSocket.instances).toHaveLength(2);
     await act(async () => {
       FakeWebSocket.instances[1]!.open();
+      FakeWebSocket.instances[1]!.receive(METADATA);
     });
     expect(byTestId("bbff-voice-notice")).toBeNull();
   });
 
-  test("speech limit (429): the notice appears, the written reply stays on screen, listening continues, and the next reply is spoken again", async () => {
+  test("session limit (429): the notice appears with Try again, no socket opens, and Try again works once the limit has passed", async () => {
     const { backend } = await mount();
-    const ws = await startVoice();
-    backend.ttsHandler = () => json({ error: "rate_limited", message: "x" }, 429, { "Retry-After": "30" });
-    await say(ws, "question one");
-    await chatPush(backend.chats[0]!, "Written answer one. More of it.");
-    await chatEnd(backend.chats[0]!);
+    backend.sessionHandler = () => json({ error: "rate_limited", message: "x" }, 429, { "Retry-After": "30" });
+    await act(async () => {
+      micButton()!.click();
+    });
+    await settle();
     expect(noticeText()).toBe(t("bbff_voice.error_rate_limited"));
-    expect(container.textContent).toContain("Written answer one. More of it.");
-    expect(overlayOpen()).toBe(true);
-    expect(modeText()).toBe(t("bbff_voice.mode_listening"));
-    expect(backend.tts).toHaveLength(1);
+    expect(FakeWebSocket.instances).toHaveLength(0);
+    expect(mic.calls).toHaveLength(0);
 
-    backend.ttsHandler = (call) => wav(call.index);
-    await say(ws, "question two");
-    await chatPush(backend.chats[1]!, "Answer two.");
-    await chatEnd(backend.chats[1]!);
+    backend.sessionHandler = () => json({ signedUrl: SIGNED_URL, expiresAt: 1_800_000_060_000 });
+    await act(async () => {
+      (byTestId("bbff-voice-notice")!.querySelector("button") as HTMLButtonElement).click();
+    });
+    await settle();
+    await act(async () => {
+      FakeWebSocket.instances[0]!.open();
+      FakeWebSocket.instances[0]!.receive(METADATA);
+    });
     expect(byTestId("bbff-voice-notice")).toBeNull();
-    expect(backend.tts.map((c) => c.text)).toEqual(["Written answer one.", "Answer two."]);
-    expect(speakerContext().bufferSources).toHaveLength(1);
+    expect(modeText()).toBe(t("bbff_voice.mode_listening"));
   });
 
-  test("daily limit: the notice stays, and no more speech is requested for the rest of the session", async () => {
+  test("daily limit: the notice stays, and no socket is opened while the limit holds", async () => {
     const { backend } = await mount();
-    const ws = await startVoice();
-    backend.ttsHandler = () => json({ error: "daily_limit_reached", message: "x" }, 429, { "Retry-After": "3600" });
-    await say(ws, "question one");
-    await chatPush(backend.chats[0]!, "Answer one.");
-    await chatEnd(backend.chats[0]!);
+    backend.sessionHandler = () => json({ error: "daily_limit_reached", message: "x" }, 429, { "Retry-After": "3600" });
+    await act(async () => {
+      micButton()!.click();
+    });
+    await settle();
     expect(noticeText()).toBe(t("bbff_voice.error_daily_limit"));
-    await say(ws, "question two");
-    await chatPush(backend.chats[1]!, "Answer two. And more.");
-    await chatEnd(backend.chats[1]!);
-    expect(backend.tts).toHaveLength(1);
+    await act(async () => {
+      (byTestId("bbff-voice-notice")!.querySelector("button") as HTMLButtonElement).click();
+    });
+    await settle();
     expect(noticeText()).toBe(t("bbff_voice.error_daily_limit"));
-    expect(container.textContent).toContain("Answer two. And more.");
+    expect(backend.sessionRequests).toHaveLength(2);
+    expect(FakeWebSocket.instances).toHaveLength(0);
   });
 
-  test("a chat error shows in the overlay as well as on the page", async () => {
+  test("a chat error shows in the overlay as well as on the page, and the tool is answered failed", async () => {
     const { backend } = await mount();
     const ws = await startVoice();
     backend.chatStatus = 500;
     await say(ws, "this will fail");
+    await toolCall(ws, "ask_bbff", { request: "this will fail" });
     const pageLine = byTestId("bbff-error-line")?.querySelector("span")?.textContent;
     expect(pageLine).toBeTruthy();
     expect(noticeText()).toBe(pageLine ?? null);
     expect(overlayOpen()).toBe(true);
+    expect(toolResults(ws)).toEqual([expect.objectContaining({ id: "call-1", status: "failed", isError: false })]);
   });
 });
 
 describe("privacy: what was said and heard never leaves the screen", () => {
-  const SECRETS = ["PRIVTRANSCRIPT-4711", "PRIVREPLY-9182", "PRIVGRANT-5521", "PRIVUSER-7743"];
+  const SECRETS = ["PRIVTRANSCRIPT-4711", "PRIVREPLY-9182", "PRIVSIGNED-5521", "PRIVUSER-7743"];
   const METHODS = ["log", "info", "warn", "error", "debug", "trace"] as const;
 
   test("a full turn, then the failure paths: nothing sensitive reaches any console method", async () => {
@@ -828,31 +969,31 @@ describe("privacy: what was said and heard never leaves the screen", () => {
     }
     try {
       const { backend } = await mount({ session: sessionFor("user-a", "PRIVUSER-7743") });
-      backend.sttHandler = () => json({ token: "PRIVGRANT-5521", expiresAt: 1_800_000_030_000 });
+      const signed = "wss://api.elevenlabs.io/v1/convai/conversation?agent_id=a&conversation_signature=PRIVSIGNED-5521";
+      backend.sessionHandler = () => json({ signedUrl: signed, expiresAt: 1_800_000_060_000 });
       const ws = await startVoice();
-      expect(ws.protocols).toEqual(["bearer", "PRIVGRANT-5521"]);
+      expect(ws.url).toBe(signed);
       await say(ws, "PRIVTRANSCRIPT-4711 tell me");
+      await toolCall(ws, "ask_bbff", { request: "PRIVTRANSCRIPT-4711 tell me" });
       await chatPush(backend.chats[0]!, "PRIVREPLY-9182 is the answer. Second.");
       await chatEnd(backend.chats[0]!);
-      expect(backend.tts[0]!.text).toBe("PRIVREPLY-9182 is the answer.");
 
-      // Failure paths: speech failing, chat failing, the socket dropping, an unparseable message.
-      backend.ttsHandler = () => json({ error: "upstream_error", message: "PRIVREPLY-9182 PRIVGRANT-5521" }, 502);
+      // Failure paths: the chat failing, an unparseable message, the socket dropping, the session call failing.
+      backend.chatStatus = 500;
       await say(ws, "PRIVTRANSCRIPT-4711 again");
-      await chatPush(backend.chats[1]!, "PRIVREPLY-9182 once more.");
-      await chatEnd(backend.chats[1]!);
+      await toolCall(ws, "ask_bbff", { request: "PRIVTRANSCRIPT-4711 again" }, "call-2");
       await act(async () => {
         ws.receive("{ PRIVTRANSCRIPT-4711 not json");
         ws.serverClose(1011);
       });
       await settle();
-      mic.rejectWith = "NotAllowedError";
+      backend.sessionHandler = () => json({ error: "upstream_error", message: "PRIVREPLY-9182 PRIVSIGNED-5521" }, 502);
       await act(async () => {
         (byTestId("bbff-voice-notice")!.querySelector("button") as HTMLButtonElement).click();
       });
       await settle();
       const text = container.textContent ?? "";
-      expect(text).not.toContain("PRIVGRANT-5521");
+      expect(text).not.toContain("PRIVSIGNED-5521");
       expect(text).not.toContain("PRIVUSER-7743");
     } finally {
       for (const [method, original] of saved) console[method] = original;

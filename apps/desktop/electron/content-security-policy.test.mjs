@@ -82,13 +82,13 @@ describe("installAppCsp", () => {
 });
 
 describe("buildAppCsp in product mode", () => {
-  const product = { mode: "product", hosts: ["project.example.test", "api.deepgram.com"] };
+  const product = { mode: "product", hosts: ["project.example.test", "api.elevenlabs.io"] };
   const directive = (policy, name) => policy.split("; ").find((part) => part.startsWith(`${name} `)) ?? "";
 
   it("connect-src lists loopback and each allowed host, https and wss only", () => {
     assert.equal(
       directive(buildAppCsp({ egress: product }), "connect-src"),
-      "connect-src 'self' blob: data: http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:* https://project.example.test wss://project.example.test https://api.deepgram.com wss://api.deepgram.com",
+      "connect-src 'self' blob: data: http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:* https://project.example.test wss://project.example.test https://api.elevenlabs.io wss://api.elevenlabs.io",
     );
   });
 

@@ -173,8 +173,6 @@ export class FakeAudioContext {
   static instances: FakeAudioContext[] = [];
   /** "ok": addModule resolves. "reject": it rejects. "none": the context has no audioWorklet at all. */
   static worklet: "ok" | "reject" | "none" = "ok";
-  /** Next decodeAudioData rejects. */
-  static decodeFails = false;
   state = "running";
   sampleRate = 48000;
   currentTime = 0;
@@ -230,10 +228,10 @@ export class FakeAudioContext {
     this.bufferSources.push(source);
     return source;
   }
-  /** The first byte of the audio identifies the chunk; every decoded sound lasts two seconds. */
-  async decodeAudioData(data: ArrayBuffer): Promise<{ id: number; duration: number }> {
-    if (FakeAudioContext.decodeFails) throw new Error("cannot decode");
-    return { id: new Uint8Array(data)[0] ?? -1, duration: 2 };
+  /** A buffer that keeps its samples, so a test can see what was played and for how long. */
+  createBuffer(numberOfChannels: number, length: number, sampleRate: number) {
+    const data = new Float32Array(length);
+    return { numberOfChannels, length, sampleRate, duration: length / sampleRate, data, getChannelData: () => data };
   }
 }
 
@@ -250,7 +248,6 @@ export function installVoiceFakes(): () => void {
   FakeAudioWorkletNode.instances = [];
   FakeAudioContext.instances = [];
   FakeAudioContext.worklet = "ok";
-  FakeAudioContext.decodeFails = false;
   orderLog.length = 0;
   mic.reset();
   g.WebSocket = FakeWebSocket;
@@ -268,11 +265,6 @@ export function installVoiceFakes(): () => void {
 
 export function json(body: unknown, status = 200, headers?: Record<string, string>): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
-}
-
-/** A 200 audio answer whose first byte is `id`. */
-export function wav(id: number): Response {
-  return new Response(new Uint8Array([id, 1, 2, 3]), { status: 200, headers: { "Content-Type": "audio/wav" } });
 }
 
 export const BASE = "https://fake-project.supabase.test";

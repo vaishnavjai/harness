@@ -5,13 +5,12 @@ import { createAccessTokenProvider } from "../src/app/lib/bbff-session";
 import {
   BbffVoiceError,
   createBbffVoiceApi,
-  TTS_MAX_CHARACTERS,
   voiceErrorKey,
   type BbffVoiceReason,
 } from "../src/app/lib/bbff-voice-api";
 import type { SupabaseSession } from "../src/app/lib/supabase-auth";
 import { t } from "../src/i18n";
-import { BASE, CONFIG, json, wav } from "./bbff-voice-fakes";
+import { BASE, CONFIG, json } from "./bbff-voice-fakes";
 
 type Call = { url: string; method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal };
 
@@ -32,6 +31,7 @@ function fakeFetch(replies: Array<Response | Error>) {
   return { impl, calls };
 }
 
+const SIGNED = "wss://api.elevenlabs.io/v1/convai/conversation?agent_id=a&conversation_signature=s";
 const FIRST: SupabaseSession = { accessToken: "user-token-1", refreshToken: "refresh-1", expiresAt: 4_000_000_000 };
 const SECOND: SupabaseSession = { accessToken: "user-token-2", refreshToken: "refresh-2", expiresAt: 4_000_000_100 };
 
@@ -73,60 +73,35 @@ async function rejection(promise: Promise<unknown>): Promise<BbffVoiceError> {
 }
 
 describe("bbff voice api: requests", () => {
-  test("the token request is a bodyless POST with the user's token as bearer and the anon key as apikey", async () => {
-    const { api, calls } = voice([json({ token: "fake-grant-token", expiresAt: 1_800_000_030_000 })]);
-    expect(await api.fetchSttToken()).toEqual({ token: "fake-grant-token", expiresAt: 1_800_000_030_000 });
+  test("the agent session request is a bodyless POST with the user's token as bearer and the anon key as apikey", async () => {
+    const { api, calls } = voice([json({ signedUrl: SIGNED, expiresAt: 1_800_000_060_000 })]);
+    expect(await api.fetchAgentSession()).toEqual({ signedUrl: SIGNED, expiresAt: 1_800_000_060_000 });
     expect(calls).toHaveLength(1);
-    expect(calls[0]!.url).toBe(`${BASE}/functions/v1/bbff-stt-token`);
+    expect(calls[0]!.url).toBe(`${BASE}/functions/v1/bbff-voice-agent-token`);
     expect(calls[0]!.method).toBe("POST");
     expect(calls[0]!.body).toBeUndefined();
     expect(calls[0]!.headers.Authorization).toBe("Bearer user-token-1");
     expect(calls[0]!.headers.apikey).toBe("fake-anon-key");
   });
 
-  test("the speech request posts {text} with the same headers and returns the audio bytes", async () => {
-    const { api, calls } = voice([wav(7)]);
-    const audio = await api.synthesizeSpeech("Hello there.");
-    expect(new Uint8Array(audio)[0]).toBe(7);
-    expect(calls[0]!.url).toBe(`${BASE}/functions/v1/bbff-tts`);
-    expect(calls[0]!.method).toBe("POST");
-    expect(JSON.parse(calls[0]!.body!)).toEqual({ text: "Hello there." });
-    expect(calls[0]!.headers.Authorization).toBe("Bearer user-token-1");
-    expect(calls[0]!.headers.apikey).toBe("fake-anon-key");
-  });
-
   test("the abort signal reaches fetch", async () => {
-    const { api, calls } = voice([json({ token: "t", expiresAt: 1 })]);
+    const { api, calls } = voice([json({ signedUrl: SIGNED, expiresAt: 1 })]);
     const controller = new AbortController();
-    await api.fetchSttToken(controller.signal);
+    await api.fetchAgentSession(controller.signal);
     expect(calls[0]!.signal).toBe(controller.signal);
-  });
-
-  test("text of 1 to 600 characters is sent; empty or longer text is refused before any request", async () => {
-    const { api, calls } = voice([wav(1), wav(2)]);
-    await api.synthesizeSpeech("x");
-    await api.synthesizeSpeech("y".repeat(TTS_MAX_CHARACTERS));
-    expect(calls).toHaveLength(2);
-
-    const tooLong = await rejection(api.synthesizeSpeech("z".repeat(TTS_MAX_CHARACTERS + 1)));
-    expect(tooLong.kind).toBe("bad_request");
-    const empty = await rejection(api.synthesizeSpeech(""));
-    expect(empty.kind).toBe("bad_request");
-    expect(calls).toHaveLength(2);
   });
 
   test("not signed in: unauthorized, and nothing is sent", async () => {
     const { api, calls } = voice([], false);
-    expect((await rejection(api.fetchSttToken())).kind).toBe("unauthorized");
-    expect((await rejection(api.synthesizeSpeech("Hi."))).kind).toBe("unauthorized");
+    expect((await rejection(api.fetchAgentSession())).kind).toBe("unauthorized");
     expect(calls).toHaveLength(0);
   });
 });
 
 describe("bbff voice api: one forced refresh on 401", () => {
   test("a 401 refreshes the token once and repeats the request with the new token", async () => {
-    const { api, calls, refreshCalls } = voice([json({ error: "unauthorized" }, 401), json({ token: "fake-grant-token", expiresAt: 5 })]);
-    expect((await api.fetchSttToken()).token).toBe("fake-grant-token");
+    const { api, calls, refreshCalls } = voice([json({ error: "unauthorized" }, 401), json({ signedUrl: SIGNED, expiresAt: 5 })]);
+    expect((await api.fetchAgentSession()).signedUrl).toBe(SIGNED);
     expect(refreshCalls()).toBe(1);
     expect(calls).toHaveLength(2);
     expect(calls[0]!.headers.Authorization).toBe("Bearer user-token-1");
@@ -134,8 +109,8 @@ describe("bbff voice api: one forced refresh on 401", () => {
   });
 
   test("a second 401 is final: unauthorized, one refresh, two requests, no loop", async () => {
-    const { api, calls, refreshCalls } = voice([json({ error: "unauthorized" }, 401), json({ error: "unauthorized" }, 401), wav(1)]);
-    const error = await rejection(api.synthesizeSpeech("Hello."));
+    const { api, calls, refreshCalls } = voice([json({ error: "unauthorized" }, 401), json({ error: "unauthorized" }, 401)]);
+    const error = await rejection(api.fetchAgentSession());
     expect(error.kind).toBe("unauthorized");
     expect(error.status).toBe(401);
     expect(refreshCalls()).toBe(1);
@@ -184,50 +159,60 @@ describe("bbff voice api: every server error maps to a kind and a voice reason",
   ];
 
   for (const row of table) {
-    test(`${row.name}: token and speech calls`, async () => {
-      const { api } = voice([row.response(), row.response()]);
-      for (const call of [() => api.fetchSttToken(), () => api.synthesizeSpeech("Hello.")]) {
-        const error = await rejection(call());
-        expect(error.kind).toBe(row.kind);
-        expect(error.reason).toBe(row.reason);
-        expect(error.retryAfterSeconds).toBe(row.retryAfterSeconds);
-      }
+    test(`${row.name}: agent session call`, async () => {
+      const { api } = voice([row.response()]);
+      const error = await rejection(api.fetchAgentSession());
+      expect(error.kind).toBe(row.kind);
+      expect(error.reason).toBe(row.reason);
+      expect(error.retryAfterSeconds).toBe(row.retryAfterSeconds);
     });
   }
 
   test("a fetch that cannot be sent is a network error", async () => {
-    const { api } = voice([new Error("offline"), new Error("offline")]);
-    expect((await rejection(api.fetchSttToken())).kind).toBe("network");
-    expect((await rejection(api.synthesizeSpeech("Hi."))).kind).toBe("network");
+    const { api } = voice([new Error("offline")]);
+    expect((await rejection(api.fetchAgentSession())).kind).toBe("network");
   });
 
-  test("a 200 token answer that is malformed is an unavailable server error", async () => {
-    const bad = [json({ token: "" , expiresAt: 5 }), json({ expiresAt: 5 }), json({ token: "t" }), new Response("not json", { status: 200 })];
+  test("a 200 answer that is malformed is an unavailable server error", async () => {
+    const bad = [json({ signedUrl: "", expiresAt: 5 }), json({ expiresAt: 5 }), json({ signedUrl: SIGNED }), new Response("not json", { status: 200 })];
     const { api } = voice(bad);
     for (let i = 0; i < bad.length; i++) {
-      const error = await rejection(api.fetchSttToken());
+      const error = await rejection(api.fetchAgentSession());
       expect(error.kind).toBe("server");
       expect(error.reason).toBe("unavailable");
     }
   });
 
-  test("an empty audio answer is an unavailable server error", async () => {
-    const { api } = voice([new Response(new Uint8Array(0), { status: 200 })]);
-    const error = await rejection(api.synthesizeSpeech("Hello."));
-    expect(error.reason).toBe("unavailable");
+  test("an error never carries the response body or the signed URL", async () => {
+    const { api } = voice([
+      json({ error: "bad_request", message: "SECRET-BODY-TEXT" }, 400),
+      json({ error: "upstream_error", message: "SECRET-BODY-TEXT" }, 502),
+      json({ signedUrl: "wss://evil.example.test/x?conversation_signature=SECRET-SIG", expiresAt: 5 }),
+    ]);
+    const errors = [await rejection(api.fetchAgentSession()), await rejection(api.fetchAgentSession()), await rejection(api.fetchAgentSession())];
+    for (const error of errors) {
+      expect(error.message).not.toContain("SECRET-BODY-TEXT");
+      expect(error.message).not.toContain("SECRET-SIG");
+      expect(JSON.stringify(error)).not.toContain("SECRET-BODY-TEXT");
+      expect(JSON.stringify(error)).not.toContain("SECRET-SIG");
+    }
   });
 
-  test("an error never carries the response body or the spoken text", async () => {
-    const { api } = voice([
-      json({ error: "bad_request", message: "SECRET-BODY-TEXT spoken-text-9913" }, 400),
-      json({ error: "upstream_error", message: "SECRET-BODY-TEXT spoken-text-9913" }, 502),
-    ]);
-    const first = await rejection(api.synthesizeSpeech("spoken-text-9913"));
-    const second = await rejection(api.synthesizeSpeech("spoken-text-9913"));
-    for (const error of [first, second]) {
-      expect(error.message).not.toContain("SECRET-BODY-TEXT");
-      expect(error.message).not.toContain("spoken-text-9913");
-      expect(JSON.stringify(error)).not.toContain("SECRET-BODY-TEXT");
+  test("a signed URL that is not wss: or not on api.elevenlabs.io is refused as unavailable", async () => {
+    const bad = [
+      "ws://api.elevenlabs.io/v1/convai/conversation?x=1",
+      "https://api.elevenlabs.io/v1/convai/conversation?x=1",
+      "wss://api.elevenlabs.io.evil.example.test/v1/convai/conversation",
+      "wss://evil.example.test/v1/convai/conversation",
+      "wss://user@api.elevenlabs.io@evil.example.test/",
+      "not a url",
+    ];
+    const { api } = voice(bad.map((signedUrl) => json({ signedUrl, expiresAt: 5 })));
+    for (const url of bad) {
+      const error = await rejection(api.fetchAgentSession());
+      expect(error.kind).toBe("server");
+      expect(error.reason).toBe("unavailable");
+      expect(error.message).not.toContain(url);
     }
   });
 });
