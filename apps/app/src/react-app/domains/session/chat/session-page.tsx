@@ -117,6 +117,7 @@ import { useSessionInteractions } from "../sync/use-session-interactions";
 import { createClient } from "@/app/lib/opencode";
 import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
 import { HarnessVoiceProvider } from "../../bbff-voice/harness-voice-dock";
+import { createVoiceTaskEngine } from "../../bbff-voice/harness-voice-engine";
 import {
   availableNarrowPane,
   NarrowPaneSwitcher,
@@ -200,6 +201,8 @@ export type SessionPageSidebarProps = {
   onPrefetchSession?: (workspaceId: string, sessionId: string) => void | (() => void);
   onCreateTaskInWorkspace: (workspaceId: string, groupId?: string) => void;
   onCreateSplitTaskInWorkspace: (workspaceId: string) => void;
+  /** Refetches one workspace's session list (after a session is created in the background). */
+  onReloadWorkspaceSessions?: (workspaceId: string) => Promise<unknown>;
   onCreateTaskWithPrompt?: (
     workspaceId: string,
     prompt: string,
@@ -469,11 +472,6 @@ export function SessionPage(props: SessionPageProps) {
   const sidebarOpen = useUiStateStore((state) => state.sidebarOpen);
   const setSidebarOpen = useUiStateStore((state) => state.setSidebarOpen);
   const bbffManagedBuild = isBbffManagedBuild();
-  // A task spoken with no session open: the same entry points as the typed empty-state composer.
-  const createVoiceTask = (task: string) => {
-    if (props.workspaces.length === 0 && !props.selectedSessionId) void props.onChatFirstTask?.(task);
-    else void props.sidebar.onCreateTaskWithPrompt?.(props.sidebar.selectedWorkspaceId, task);
-  };
   useSidebarSessionEffects({ selectedWorkspaceId: props.sidebar.selectedWorkspaceId, selectedSessionId: props.sidebar.selectedSessionId, sessionStatusById: props.sidebar.sessionStatusById });
   useEffect(() => {
     if (bbffManagedBuild) setSidebarOpen(false);
@@ -1124,6 +1122,34 @@ export function SessionPage(props: SessionPageProps) {
       reactSessionToken &&
       props.surface,
   );
+  // Spoken Harness tasks run in background sessions of the selected workspace, without navigating.
+  const voiceEngine = useMemo(() => {
+    const { selectedAgent = null, modelVariant = null, selectedModel = null, environmentRuntimeKey = null } = props.surface ?? {};
+    const context = props.runtimeWorkspaceId && props.harnessServerClient && reactSessionBaseUrl && reactSessionToken
+      ? {
+        workspaceId: props.runtimeWorkspaceId,
+        workspaceRoot: props.selectedWorkspaceRoot,
+        opencodeBaseUrl: reactSessionBaseUrl,
+        harnessToken: reactSessionToken,
+        client: props.harnessServerClient,
+        agent: selectedAgent,
+        variant: modelVariant,
+        model: selectedModel,
+        environmentRuntimeKey,
+      }
+      : null;
+    const focusedId = props.selectedSessionId;
+    const title = props.sidebar.workspaceSessionGroups.find((group) => group.workspace.id === props.selectedWorkspaceId)
+      ?.sessions.find((session) => session.id === focusedId)?.title;
+    return createVoiceTaskEngine({
+      context,
+      focused: focusedId ? { id: focusedId, title: title?.trim() || "Session" } : null,
+      reloadSessions: () => void props.sidebar.onReloadWorkspaceSessions?.(props.selectedWorkspaceId),
+    });
+  }, [
+    props.runtimeWorkspaceId, props.harnessServerClient, reactSessionBaseUrl, reactSessionToken, props.selectedWorkspaceRoot,
+    props.surface, props.selectedSessionId, props.selectedWorkspaceId, props.sidebar,
+  ]);
   const canRenderSplitSurface = Boolean(canRenderReactSurface && splitSession);
   const splitWorkspaceTitle = splitSession
     ? splitSession.workspaceTitle ?? workspaceTitleForId(props.sidebar.workspaceSessionGroups, splitSession.workspaceId)
@@ -1428,7 +1454,7 @@ export function SessionPage(props: SessionPageProps) {
       onOpenReference={handleOpenSessionReference}
     >
     <div data-chat-viewport data-bbff-skin={bbffManagedBuild && !isMobile ? "dark" : undefined} data-theme={bbffManagedBuild && !isMobile ? "dark" : undefined} className="flex h-full min-h-0 flex-col bg-[radial-gradient(circle_at_top,rgba(74,111,255,0.12),transparent_42%),var(--app-bg,#0b1020)] text-dls-text max-lg:fixed max-lg:inset-x-0 max-lg:top-[var(--chat-viewport-top,0px)] max-lg:h-[var(--chat-viewport-height,100dvh)] max-lg:overflow-hidden max-lg:pt-[env(safe-area-inset-top)] mac:bg-transparent">
-      <HarnessVoiceProvider enabled={bbffManagedBuild} createTask={createVoiceTask}>
+      <HarnessVoiceProvider enabled={bbffManagedBuild} engine={bbffManagedBuild ? voiceEngine : null}>
       <SidebarProvider
         open={sidebarOpen}
         onOpenChange={setSidebarOpen}

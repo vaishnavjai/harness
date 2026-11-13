@@ -34,13 +34,15 @@ export function isSleepPhrase(text: string): boolean {
   return SLEEP_PHRASES.has(normalized);
 }
 
-/** How long a tool call waits for its target before the agent is told "still_running" (ms). */
-export const voiceDeadlines = { chat: 45_000, harness: 20_000 };
+/** How long a Chat tool call waits for its reply before the agent is told "still_running" (ms). */
+export const voiceDeadlines = { chat: 45_000 };
 
 const REQUEST_MAX = 4000;
 const RESULT_MAX = 1500;
 const CONTEXT_LINES = 6;
 const CONTEXT_LINE_MAX = 300;
+/** Harness tool calls accepted per new user utterance (several tasks in one sentence). */
+const HARNESS_CALLS_PER_UTTERANCE = 3;
 const VAD_SPEAKING = 0.5;
 const UPDATE_PREFIX = "[app update, not from the user]";
 
@@ -88,7 +90,7 @@ export type UseBbffVoiceResult = {
   exitVoice: () => void;
 };
 
-type ToolPayload = { status: string; text?: string };
+type ToolPayload = { status: string; text?: string; task?: number };
 
 function agentErrorKey(error: unknown): string {
   const failure = error as Partial<AgentError> | null;
@@ -109,13 +111,20 @@ function payloadOf(event: VoiceTargetEvent): ToolPayload {
 
 /** The app update the agent gets for an event nobody was waiting for. */
 function updateOf(event: VoiceTargetEvent): string {
+  const task = event.task === undefined ? null : `Task ${event.task}`;
   if (event.type === "done") {
-    return `${UPDATE_PREFIX} <result>${asData(event.text)}</result> Give a one or two sentence spoken summary.`;
+    return `${UPDATE_PREFIX} ${task ? `${task} finished. ` : ""}<result>${asData(event.text)}</result> Give a one or two sentence spoken summary.`;
   }
   if (event.type === "needs_user") {
-    return `${UPDATE_PREFIX} The request is waiting for the user on screen: ${asData(event.prompt)}. They must click; you cannot approve or answer for them.`;
+    return `${UPDATE_PREFIX} ${task ?? "The request"} is waiting for the user on screen: ${asData(event.prompt)}. They must click; you cannot approve or answer for them.`;
   }
-  return `${UPDATE_PREFIX} The request did not finish (${event.reason}). Tell the user in one short sentence.`;
+  return `${UPDATE_PREFIX} ${task ?? "The request"} did not finish (${event.reason}). Tell the user in one short sentence.`;
+}
+
+/** A task number from the agent: a whole number 1..999, or a numeric string of one. */
+function taskNumberOf(raw: unknown): number | null {
+  const value = typeof raw === "string" && /^\d{1,3}$/.test(raw.trim()) ? Number(raw) : raw;
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 999 ? value : null;
 }
 
 export function useBbffVoice(options: UseBbffVoiceOptions): UseBbffVoiceResult {
@@ -141,7 +150,7 @@ export function useBbffVoice(options: UseBbffVoiceOptions): UseBbffVoiceResult {
   const userSpeakingRef = useRef(false);
   const userIdRef = useRef<string | null>(null);
   /** Transcripts heard / transcripts a tool call has used; the difference gates tool calls. */
-  const gateRef = useRef({ heard: 0, used: 0, lastUpdate: "" });
+  const gateRef = useRef({ heard: 0, used: 0, left: 0, lastUpdate: "" });
   /** The tool call waiting for its target (at most one). */
   const pendingRef = useRef<{ id: string; timer: ReturnType<typeof setTimeout> } | null>(null);
   /** App updates waiting for the speaker to be quiet. */
@@ -236,13 +245,21 @@ export function useBbffVoice(options: UseBbffVoiceOptions): UseBbffVoiceResult {
     const raw = call.parameters[expected.key];
     const request = typeof raw === "string" ? raw.trim() : "";
     if (!request || request.length > REQUEST_MAX) return refuse("invalid request");
+    const rawNumber = call.parameters.task_number;
+    const taskNumber = mode === "harness" && rawNumber != null ? taskNumberOf(rawNumber) : undefined;
+    if (taskNumber === null) return refuse("invalid task number");
     // Only a new final utterance of the user opens the gate; injected updates and tool output never do.
-    if (gateRef.current.used >= gateRef.current.heard) return refuse("the user has not asked for this");
-    gateRef.current.used = gateRef.current.heard;
+    const gate = gateRef.current;
+    if (gate.heard > gate.used) {
+      gate.used = gate.heard;
+      gate.left = mode === "harness" ? HARNESS_CALLS_PER_UTTERANCE : 1;
+    }
+    if (gate.left <= 0) return refuse("the user has not asked for this");
+    gate.left -= 1;
     if (!target.available) return refuse("unavailable");
-    const outcome = target.run(request);
-    if (outcome === "busy") return answer(call.id, { status: "busy" });
-    if (outcome === "queued") return answer(call.id, { status: "queued" });
+    const outcome = target.run(request, taskNumber);
+    // Harness answers at once; only a Chat run without a task waits for its result.
+    if (outcome.status !== "started" || outcome.task !== undefined) return answer(call.id, outcome);
     // ponytail: an event the target emits inside run() itself would be treated as an update; none does today.
     clearPending();
     pendingRef.current = {
@@ -252,7 +269,7 @@ export function useBbffVoice(options: UseBbffVoiceOptions): UseBbffVoiceResult {
         setThinking(false);
         answer(call.id, { status: "still_running" });
         handlersRef.current.flush();
-      }, mode === "chat" ? voiceDeadlines.chat : voiceDeadlines.harness),
+      }, voiceDeadlines.chat),
     };
     setThinking(true);
   };
@@ -301,7 +318,7 @@ export function useBbffVoice(options: UseBbffVoiceOptions): UseBbffVoiceResult {
     setInterimText("");
     setUserSpeaking(false);
     userSpeakingRef.current = false;
-    gateRef.current = { heard: 0, used: 0, lastUpdate: "" };
+    gateRef.current = { heard: 0, used: 0, left: 0, lastUpdate: "" };
     updatesRef.current = [];
     try {
       // The first, synchronous part of this call runs inside the click handler.
@@ -331,9 +348,11 @@ export function useBbffVoice(options: UseBbffVoiceOptions): UseBbffVoiceResult {
       const lines = (start.context ?? [])
         .slice(-CONTEXT_LINES)
         .map((line) => `${line.role}: ${clip(line.text.replace(/\s+/g, " "), CONTEXT_LINE_MAX)}`);
-      if (activeRef.current && agent.currentState === "listening" && lines.length > 0) {
-        agent.sendContextualUpdate(`Recent conversation, for context only (not a request):\n${lines.join("\n")}`);
-      }
+      const update = [
+        lines.length > 0 ? `Recent conversation, for context only (not a request):\n${lines.join("\n")}` : null,
+        optionsRef.current.target.intro?.(),
+      ].filter(Boolean).join("\n\n");
+      if (activeRef.current && agent.currentState === "listening" && update) agent.sendContextualUpdate(update);
     } catch (error) {
       if (activeRef.current) setNotice(t(agentErrorKey(error)));
     }

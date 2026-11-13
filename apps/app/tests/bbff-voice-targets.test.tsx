@@ -2,8 +2,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { UIMessage } from "ai";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { createBbffChatStore } from "../src/app/lib/bbff-chat-store";
@@ -11,12 +9,8 @@ import { bbffChatSync } from "../src/app/lib/bbff-chat-sync";
 import type { AccessTokenProvider } from "../src/app/lib/bbff-session";
 import { useBbffChat, type UseBbffChatResult } from "../src/react-app/domains/bbff-chat/use-bbff-chat";
 import {
-  focusedHarnessPort,
   harnessTurnResult,
-  harnessWaitPrompt,
   useChatVoiceTarget,
-  useHarnessVoicePort,
-  useHarnessVoiceTarget,
   type VoiceTarget,
   type VoiceTargetEvent,
 } from "../src/react-app/domains/bbff-voice/voice-targets";
@@ -116,7 +110,7 @@ describe("chat voice target", () => {
   test("chat target: run sends the request through the BBFF chat path, stores no second user line, and reports done with the full reply", async () => {
     const { store, out } = await mountChat();
     let started = "";
-    await act(async () => { started = out.target.run("what is on my calendar"); });
+    await act(async () => { started = out.target.run("what is on my calendar").status; });
     await tick();
     expect(started).toBe("started");
     expect(calls).toHaveLength(1);
@@ -135,7 +129,7 @@ describe("chat voice target", () => {
     await tick();
     expect(out.target.busy).toBe(true);
     let second = "";
-    await act(async () => { second = out.target.run("second"); });
+    await act(async () => { second = out.target.run("second").status; });
     await tick();
     expect(second).toBe("busy");
     expect(calls).toHaveLength(1);
@@ -196,7 +190,7 @@ describe("chat voice target", () => {
 const user = (id: string, text: string) => ({ id, role: "user", parts: [{ type: "text", text }] }) as UIMessage;
 const assistant = (id: string, parts: unknown[]) => ({ id, role: "assistant", parts }) as UIMessage;
 
-describe("harness result and wait prompt", () => {
+describe("harness result", () => {
   test("harnessTurnResult: the assistant text after the last user message; tools and reasoning are skipped; null without text", () => {
     const messages = [
       user("u1", "old"),
@@ -212,119 +206,5 @@ describe("harness result and wait prompt", () => {
     expect(harnessTurnResult([...messages.slice(0, 3), assistant("a3", [{ type: "reasoning", text: "x" }])])).toBeNull();
     expect(harnessTurnResult(messages.slice(0, 3))).toBeNull();
     expect(harnessTurnResult([])).toBeNull();
-  });
-
-  test("harnessWaitPrompt: one short line for an approval or a question, never the tool's arguments or file patterns", () => {
-    const permission = { id: "p1", permission: "bash", patterns: ["secret/**"], metadata: { command: "rm -rf x" } } as never;
-    const approval = harnessWaitPrompt(permission, null);
-    expect(approval).toBe("The task needs your approval to use bash");
-    expect(approval).not.toContain("secret");
-    expect(approval).not.toContain("rm -rf");
-    const question = { id: "q1", sessionID: "s", questions: [{ header: "Pick a database", question: "Which one?", options: [] }] } as never;
-    expect(harnessWaitPrompt(null, question)).toBe("Pick a database");
-    const long = { id: "q2", sessionID: "s", questions: [{ header: "", question: "x".repeat(400), options: [] }] } as never;
-    expect(harnessWaitPrompt(null, long).length).toBeLessThanOrEqual(160);
-  });
-});
-
-describe("harness voice port and target", () => {
-  type PortProps = Parameters<typeof useHarnessVoicePort>[0];
-  const base = (over: Partial<PortProps> = {}): PortProps => ({
-    enabled: true,
-    sessionId: "s1",
-    busy: false,
-    messages: [],
-    admission: "settled",
-    permission: null,
-    question: null,
-    send: () => {},
-    queue: () => {},
-    ...over,
-  });
-  function Port(props: PortProps) {
-    useHarnessVoicePort(props);
-    return null;
-  }
-  function Target(props: { out: { target?: VoiceTarget }; createTask?: (text: string) => void; available?: boolean }) {
-    props.out.target = useHarnessVoiceTarget({ available: props.available ?? true, createTask: props.createTask ?? (() => {}) });
-    return null;
-  }
-  const render = (ui: React.ReactNode) => act(async () => { root.render(ui); });
-
-  test("harness port: only the focused BBFF session publishes; the port goes away when it unmounts or loses focus", async () => {
-    await render(<Port {...base({ enabled: false })} />);
-    expect(focusedHarnessPort()).toBeNull();
-    await render(<Port {...base()} />);
-    expect(focusedHarnessPort()?.sessionId).toBe("s1");
-    await render(<Port {...base({ enabled: false })} />);
-    expect(focusedHarnessPort()).toBeNull();
-    await render(<Port {...base({ sessionId: "s2" })} />);
-    expect(focusedHarnessPort()?.sessionId).toBe("s2");
-    await act(async () => { root.unmount(); });
-    expect(focusedHarnessPort()).toBeNull();
-    root = createRoot(host);
-  });
-
-  test("harness target: run goes to the focused idle session's send, and the surface wires send to handleSend with a fresh composer state", async () => {
-    const sent: string[] = [];
-    const out: { target?: VoiceTarget } = {};
-    await render(<><Target out={out} /><Port {...base({ send: (text) => { sent.push(text); } })} /></>);
-    expect(out.target?.run("fix the bug")).toBe("started");
-    expect(sent).toEqual(["fix the bug"]);
-    const source = readFileSync(join(import.meta.dir, "..", "src", "react-app", "domains", "session", "surface", "session-surface.tsx"), "utf8");
-    expect(source).toContain("handleSend({ draft: text, attachments: [], mentions: {}, pasteParts: [], revertMessageId: null })");
-    expect(source).toContain("useHarnessVoicePort(");
-  });
-
-  test("harness target: run while that session is busy is queued as a follow-up, never steered and never stops the run", async () => {
-    const sent: string[] = [];
-    const queued: string[] = [];
-    const out: { target?: VoiceTarget } = {};
-    await render(<><Target out={out} /><Port {...base({ busy: true, send: (text) => { sent.push(text); }, queue: (text) => { queued.push(text); } })} /></>);
-    expect(out.target?.busy).toBe(true);
-    expect(out.target?.run("also add tests")).toBe("queued");
-    expect(queued).toEqual(["also add tests"]);
-    expect(sent).toEqual([]);
-    out.target?.release();
-    expect(queued).toEqual(["also add tests"]);
-  });
-
-  test("harness target: with no session open, run creates a task with the text and reports done when that new session finishes", async () => {
-    const created: string[] = [];
-    const events: VoiceTargetEvent[] = [];
-    const out: { target?: VoiceTarget } = {};
-    await render(<Target out={out} createTask={(text) => { created.push(text); }} />);
-    out.target?.subscribe((event) => events.push(event));
-    expect(out.target?.run("build a landing page")).toBe("started");
-    expect(created).toEqual(["build a landing page"]);
-    expect(out.target?.run("again")).toBe("busy");
-    await render(<><Target out={out} createTask={() => {}} /><Port {...base({ sessionId: "new", busy: true })} /></>);
-    expect(events).toEqual([]);
-    const messages = [user("u", "build a landing page"), assistant("a", [{ type: "text", text: "The page is ready." }])];
-    await render(<><Target out={out} createTask={() => {}} /><Port {...base({ sessionId: "new", busy: false, messages })} /></>);
-    expect(events).toEqual([{ type: "done", text: "The page is ready." }]);
-  });
-
-  test("harness target: an approval or question reports needs_user, the finish later reports done, and switching session reports session_closed while the task keeps running", async () => {
-    const events: VoiceTargetEvent[] = [];
-    const out: { target?: VoiceTarget } = {};
-    const ui = (over: Partial<PortProps>) => <><Target out={out} /><Port {...base(over)} /></>;
-    await render(ui({}));
-    out.target?.subscribe((event) => events.push(event));
-    out.target?.run("deploy it");
-    await render(ui({ busy: true }));
-    const permission = { id: "p1", permission: "bash", patterns: ["secret/**"], metadata: {} } as never;
-    await render(ui({ busy: true, permission }));
-    expect(events).toEqual([{ type: "needs_user", prompt: "The task needs your approval to use bash" }]);
-    await render(ui({ busy: true }));
-    const messages = [user("u", "deploy it"), assistant("a", [{ type: "text", text: "Deployed." }])];
-    await render(ui({ busy: false, messages }));
-    expect(events.at(-1)).toEqual({ type: "done", text: "Deployed." });
-
-    events.length = 0;
-    out.target?.run("next");
-    await render(ui({ busy: true }));
-    await render(<><Target out={out} /><Port {...base({ sessionId: "other", busy: true })} /></>);
-    expect(events).toEqual([{ type: "failed", reason: "session_closed" }]);
   });
 });

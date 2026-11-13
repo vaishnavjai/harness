@@ -3671,6 +3671,7 @@ export function SessionRoute() {
         onCreateSplitTaskInWorkspace: (workspaceId) => {
           void handleCreateSplitTaskInWorkspace(workspaceId);
         },
+        onReloadWorkspaceSessions: reloadWorkspaceSessions,
         onCreateTaskWithPrompt: async (
           workspaceId,
           prompt,

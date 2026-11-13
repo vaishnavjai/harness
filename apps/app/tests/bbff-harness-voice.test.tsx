@@ -7,6 +7,7 @@ import type { Root } from "react-dom/client";
 import type { AccessTokenProvider } from "../src/app/lib/bbff-session";
 import type { SupabaseSession } from "../src/app/lib/supabase-auth";
 import { t } from "../src/i18n";
+import type { VoiceTaskEngine } from "../src/react-app/domains/bbff-voice/harness-voice-tasks";
 import { BASE, CONFIG, FakeAudioContext, FakeWebSocket, installVoiceFakes, json } from "./bbff-voice-fakes";
 
 const PAGE = "file:///C:/Program%20Files/BBFF/resources/app/dist/index.html";
@@ -16,8 +17,6 @@ Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { configurable: tr
 const { createRoot } = await import("react-dom/client");
 const { BbffAuthContext } = await import("../src/react-app/domains/cloud/bbff-auth-provider");
 const { HarnessVoiceProvider, BbffVoiceMicButton } = await import("../src/react-app/domains/bbff-voice/harness-voice-dock");
-const { useHarnessVoicePort } = await import("../src/react-app/domains/bbff-voice/voice-targets");
-const { voiceDeadlines } = await import("../src/react-app/domains/bbff-voice/use-bbff-voice");
 
 const electron = () => window as unknown as { __HARNESS_ELECTRON__?: unknown };
 electron().__HARNESS_ELECTRON__ = { meta: { distribution: CONFIG } };
@@ -40,31 +39,39 @@ const provider: AccessTokenProvider = {
   subscribe: () => () => {},
 };
 
-const text = (id: string, role: "user" | "assistant", body: string) => ({ id, role, parts: [{ type: "text" as const, text: body }] });
-const TURN = [text("u1", "user", "build it"), text("a1", "assistant", "The page is built.")] as never;
+const TURN_TEXT = "The page is built.";
 
-type Surface = {
-  sessionId: string;
-  busy: boolean;
-  messages?: unknown;
-  admission?: "settled" | "pending" | "unresolved";
-  permission?: unknown;
+type Surface = { permission?: boolean };
+const log = {
+  approvals: 0,
+  stops: 0,
+  created: [] as string[],
+  enqueued: [] as Array<[string, string]>,
+  watchers: new Map<string, { onStatus: (status: "busy" | "idle") => void; onWaiting: (kind: "permission" | "question" | null) => void }>(),
+  focused: null as { id: string; title: string; workspaceId: string; busy: boolean } | null,
+  finalText: TURN_TEXT as string | null,
 };
-const log = { sent: [] as string[], queued: [] as string[], approvals: 0, stops: 0, created: [] as string[] };
 
-/** Stands in for the focused session: publishes the voice port and shows approval and stop buttons. */
-function FakeSurface(props: Surface) {
-  useHarnessVoicePort({
-    enabled: true,
-    sessionId: props.sessionId,
-    busy: props.busy,
-    messages: (props.messages ?? []) as never,
-    admission: props.admission ?? "settled",
-    permission: (props.permission ?? null) as never,
-    question: null,
-    send: (value) => log.sent.push(value),
-    queue: (value) => log.queued.push(value),
-  });
+/** A voice task engine that records what the runner asks of the app. */
+const engine: VoiceTaskEngine = {
+  canRun: () => true,
+  createSession: async () => {
+    const id = `s${log.created.length + 1}`;
+    log.created.push(id);
+    return { id, workspaceId: "ws1" };
+  },
+  enqueue: (id, value) => void log.enqueued.push([id, value]),
+  watch: (id, onStatus, onWaiting) => {
+    log.watchers.set(id, { onStatus, onWaiting });
+    return () => void log.watchers.delete(id);
+  },
+  finalText: async () => log.finalText,
+  reloadSessions: () => {},
+  focusedSession: () => log.focused,
+};
+
+/** Stands in for the page: composer actions with the mic, an approval button and a stop button. */
+function FakePage(props: Surface) {
   return (
     <div data-composer-actions>
       <BbffVoiceMicButton />
@@ -78,15 +85,16 @@ const originalFetch = globalThis.fetch;
 let container: HTMLDivElement;
 let root: Root;
 let restoreFakes: () => void;
-const originalDeadline = voiceDeadlines.harness;
 
 beforeEach(() => {
   restoreFakes = installVoiceFakes();
-  log.sent = [];
-  log.queued = [];
   log.approvals = 0;
   log.stops = 0;
   log.created = [];
+  log.enqueued = [];
+  log.watchers.clear();
+  log.focused = null;
+  log.finalText = TURN_TEXT;
   globalThis.fetch = (async (input: RequestInfo | URL) =>
     String(input) === `${BASE}/functions/v1/bbff-voice-agent-token`
       ? json({ signedUrl: SIGNED_URL, expiresAt: 1_800_000_060_000 })
@@ -102,7 +110,6 @@ afterEach(async () => {
   });
   container.remove();
   globalThis.fetch = originalFetch;
-  voiceDeadlines.harness = originalDeadline;
   restoreFakes();
 });
 
@@ -113,13 +120,13 @@ async function settle(ms = 15) {
 }
 
 type View = { surface?: Surface; signedIn?: boolean; enabled?: boolean };
-async function show({ surface, signedIn = true, enabled = true }: View = {}) {
+async function show({ surface = {}, signedIn = true, enabled = true }: View = {}) {
   const auth = { status: signedIn ? "signed_in" : "signed_out", user: null, signIn: async () => ({ ok: true }), signOut: async () => {} } as never;
   await act(async () => {
     root.render(
       <BbffAuthContext.Provider value={auth}>
-        <HarnessVoiceProvider enabled={enabled} createTask={(task) => void log.created.push(task)} tokenProvider={provider}>
-          {surface ? <FakeSurface {...surface} /> : <BbffVoiceMicButton />}
+        <HarnessVoiceProvider enabled={enabled} engine={engine} tokenProvider={provider}>
+          <FakePage {...surface} />
           <input data-testid="composer-input" />
         </HarnessVoiceProvider>
       </BbffAuthContext.Provider>,
@@ -167,11 +174,11 @@ const sent = (ws: FakeWebSocket) => ws.texts.map((line) => JSON.parse(line) as S
 const toolResults = (ws: FakeWebSocket) =>
   sent(ws)
     .filter((m) => m.type === "client_tool_result")
-    .map((m) => ({ id: m.tool_call_id as string, isError: m.is_error as boolean, ...(JSON.parse(String(m.result)) as { status: string; text?: string }) }));
+    .map((m) => ({ id: m.tool_call_id as string, isError: m.is_error as boolean, ...(JSON.parse(String(m.result)) as { status: string; text?: string; task?: number }) }));
 const updates = (ws: FakeWebSocket) => sent(ws).filter((m) => m.type === "user_message").map((m) => String(m.text));
 
 describe("Harness voice", () => {
-  test("a spoken task with no session open creates the task with the spoken words and answers the tool with the finished result", async () => {
+  test("a Harness tool call is answered at once with started and the task number, with no still_running timer", async () => {
     await show();
     const ws = await startVoice();
     expect(sent(ws)[0]).toEqual({
@@ -180,48 +187,93 @@ describe("Harness voice", () => {
     });
     await say(ws, "build me a landing page");
     await toolCall(ws, "run_harness_task", { task: "build me a landing page" });
-    expect(log.created).toEqual(["build me a landing page"]);
-    expect(toolResults(ws)).toEqual([]); // the new session has not appeared yet
-
-    await show({ surface: { sessionId: "s-new", busy: true } });
-    await show({ surface: { sessionId: "s-new", busy: false, messages: TURN } });
-    expect(toolResults(ws)).toEqual([{ id: "call-1", isError: false, status: "done", text: "The page is built." }]);
-    expect(log.sent).toEqual([]); // creating the task is the only send
+    expect(toolResults(ws)).toEqual([{ id: "call-1", isError: false, status: "started", task: 1 }]);
+    expect(log.created).toEqual(["s1"]);
+    expect(log.enqueued).toEqual([["s1", "build me a landing page"]]);
+    await settle(80);
+    expect(toolResults(ws)).toHaveLength(1);
   });
 
-  test("a long task answers still_running at the deadline and the result reaches the agent as an update once the speaker is quiet", async () => {
-    voiceDeadlines.harness = 40;
-    await show({ surface: { sessionId: "s1", busy: false } });
+  test("up to three tool calls are accepted per new utterance; a fourth, or any call without a new utterance, is refused", async () => {
+    await show();
+    const ws = await startVoice();
+    await toolCall(ws, "run_harness_task", { task: "too early" }, "c0");
+    await say(ws, "do three things and a fourth");
+    for (const n of [1, 2, 3, 4]) await toolCall(ws, "run_harness_task", { task: `thing ${n}` }, `c${n}`);
+    expect(toolResults(ws).map((r) => [r.id, r.status, r.isError])).toEqual([
+      ["c0", "failed", true],
+      ["c1", "started", false],
+      ["c2", "started", false],
+      ["c3", "started", false],
+      ["c4", "failed", true],
+    ]);
+    expect(toolResults(ws).at(-1)?.text).toBe("the user has not asked for this");
+    expect(log.created).toHaveLength(3);
+    await say(ws, "one more");
+    await toolCall(ws, "run_harness_task", { task: "thing 5" }, "c5");
+    expect(toolResults(ws).at(-1)).toMatchObject({ id: "c5", status: "queued", task: 4 });
+  });
+
+  test("a later task event becomes an app update naming the task number with the result inside result tags", async () => {
+    await show();
     const ws = await startVoice();
     await say(ws, "refactor the parser");
     await toolCall(ws, "run_harness_task", { task: "refactor the parser" });
-    expect(log.sent).toEqual(["refactor the parser"]);
-    await show({ surface: { sessionId: "s1", busy: true } });
     await hear(ws, audio(1)); // "on it"
-    await settle(80);
-    expect(toolResults(ws)).toEqual([expect.objectContaining({ id: "call-1", status: "still_running" })]);
-
-    await show({ surface: { sessionId: "s1", busy: false, messages: TURN } });
-    expect(updates(ws)).toEqual([]); // the speaker is still busy
+    await act(async () => {
+      log.watchers.get("s1")!.onStatus("busy");
+      log.watchers.get("s1")!.onStatus("idle");
+    });
+    await settle();
+    expect(updates(ws)).toEqual([]); // the speaker is still talking
     await act(async () => {
       for (const source of FakeAudioContext.instances[0]!.bufferSources) source.end();
     });
     await settle();
-    expect(updates(ws)).toHaveLength(1);
-    expect(updates(ws)[0]).toStartWith("[app update, not from the user] <result>The page is built.</result>");
+    expect(updates(ws)).toEqual([
+      "[app update, not from the user] Task 1 finished. <result>The page is built.</result> Give a one or two sentence spoken summary.",
+    ]);
     expect(toolResults(ws)).toHaveLength(1);
   });
 
-  test("an approval or a question is told to the agent as a prompt; an 'approve' tool call is refused and nothing is approved", async () => {
-    await show({ surface: { sessionId: "s1", busy: false } });
+  test("task_number must be a whole number; anything else is refused", async () => {
+    await show();
+    const ws = await startVoice();
+    await say(ws, "start one and add to it");
+    await toolCall(ws, "run_harness_task", { task: "first" }, "c0");
+    for (const [index, bad] of [1.5, "abc", 0, 1000, true, "1.5"].entries()) {
+      await toolCall(ws, "run_harness_task", { task: "x", task_number: bad }, `bad${index}`);
+    }
+    const refused = toolResults(ws).filter((r) => r.id.startsWith("bad"));
+    expect(refused).toHaveLength(6);
+    for (const r of refused) expect(r).toMatchObject({ isError: true, status: "failed", text: "invalid task number" });
+    await toolCall(ws, "run_harness_task", { task: "also this", task_number: "1" }, "ok");
+    expect(toolResults(ws).at(-1)).toEqual({ id: "ok", isError: false, status: "queued", task: 1 });
+    expect(log.enqueued).toEqual([["s1", "first"], ["s1", "also this"]]);
+  });
+
+  test("the session on screen is task 1 and the agent is told so right after it starts", async () => {
+    log.focused = { id: "on-screen", title: "Fix parser", workspaceId: "ws1", busy: true };
+    await show();
+    const ws = await startVoice();
+    expect(sent(ws).filter((m) => m.type === "contextual_update").map((m) => String(m.text))).toEqual([
+      "Task 1 is the session on screen. Use task_number 1 to add to it.",
+    ]);
+  });
+
+  test("an approval or a question is told to the agent as an update naming the task; an 'approve' tool call is refused and nothing is approved", async () => {
+    await show({ surface: { permission: true } });
     const ws = await startVoice();
     await say(ws, "delete the build folder");
     await toolCall(ws, "run_harness_task", { task: "delete the build folder" });
-    await show({ surface: { sessionId: "s1", busy: true } });
-    const permission = { id: "p1", permission: "bash", patterns: ["build/**"], metadata: { command: "rm -rf build" } };
-    await show({ surface: { sessionId: "s1", busy: true, permission } });
-    expect(toolResults(ws)).toEqual([{ id: "call-1", isError: false, status: "needs_user", text: "The task needs your approval to use bash" }]);
-    expect(JSON.stringify(sent(ws))).not.toContain("rm -rf");
+    await act(async () => {
+      log.watchers.get("s1")!.onStatus("busy");
+      log.watchers.get("s1")!.onWaiting("permission");
+    });
+    await settle();
+    expect(updates(ws)).toEqual([
+      "[app update, not from the user] Task 1 is waiting for the user on screen: The task needs your approval. They must click; you cannot approve or answer for them.",
+    ]);
 
     await say(ws, "yes, approve it");
     await toolCall(ws, "approve_permission", { id: "p1" }, "call-2");
@@ -232,7 +284,8 @@ describe("Harness voice", () => {
   });
 
   test("'stop', the end-call close and the exit button leave voice and never stop the running task", async () => {
-    await show({ surface: { sessionId: "s1", busy: true } });
+    log.focused = { id: "on-screen", title: "Fix parser", workspaceId: "ws1", busy: true };
+    await show();
     let ws = await startVoice();
     await say(ws, "stop");
     expect(barOpen()).toBe(false);
@@ -254,13 +307,12 @@ describe("Harness voice", () => {
     expect(barOpen()).toBe(false);
     expect(ws.readyState).toBe(3);
     expect(log.stops).toBe(0);
-    expect(log.sent).toEqual([]);
-    expect(log.queued).toEqual([]);
+    expect(log.enqueued).toEqual([]);
+    expect(log.watchers.has("on-screen")).toBe(true); // still watched: the task keeps running
   });
 
   test("the voice bar is a status strip, not a modal: approval buttons stay clickable and Escape is left to the composer", async () => {
-    const permission = { id: "p1", permission: "bash", patterns: [], metadata: {} };
-    await show({ surface: { sessionId: "s1", busy: true, permission } });
+    await show({ surface: { permission: true } });
     await startVoice();
     const bar = byTestId("bbff-voice-bar")!;
     expect(bar.getAttribute("role")).toBe("status");
@@ -279,12 +331,12 @@ describe("Harness voice", () => {
   });
 
   test("ask_bbff is refused in Harness", async () => {
-    await show({ surface: { sessionId: "s1", busy: false } });
+    await show();
     const ws = await startVoice();
     await say(ws, "what did we talk about");
     await toolCall(ws, "ask_bbff", { request: "what did we talk about" });
     expect(toolResults(ws)).toEqual([expect.objectContaining({ id: "call-1", isError: true, status: "failed" })]);
-    expect(log.sent).toEqual([]);
+    expect(log.enqueued).toEqual([]);
     expect(log.created).toEqual([]);
   });
 
