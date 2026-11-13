@@ -3810,6 +3810,8 @@ function createRoutes(
   addRoute(routes, "GET", "/mcp/managed/:workspaceId/:name", "none", managedGatewayHandler);
   addRoute(routes, "DELETE", "/mcp/managed/:workspaceId/:name", "none", managedGatewayHandler);
   addRoute(routes, "POST", "/mcp/bbff/:name", "none", async (ctx) => handleBbffMcpGateway(config, ctx.request, ctx.params.name ?? ""));
+  addRoute(routes, "GET", "/mcp/bbff/:name", "none", async (ctx) => handleBbffMcpGateway(config, ctx.request, ctx.params.name ?? ""));
+  addRoute(routes, "DELETE", "/mcp/bbff/:name", "none", async (ctx) => handleBbffMcpGateway(config, ctx.request, ctx.params.name ?? ""));
 
   addRoute(routes, "POST", "/workspace/:id/mcp", "client", async (ctx) => {
     ensureWritable(config);

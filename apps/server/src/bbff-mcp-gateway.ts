@@ -14,6 +14,9 @@ export const BBFF_MCP_FUNCTIONS: Record<string, string> = { calendar: "bbff-cale
 /** Fixed "workspace" for the HMAC: these MCPs are global, not per workspace. */
 const BBFF_MCP_SCOPE = "bbff-global";
 const FORWARD_TIMEOUT_MS = 30_000;
+/** The engine can initialize before the renderer pushes the user token (seen ~17 ms apart). */
+export const SIGN_IN_WAIT_MS = 15_000;
+const SIGN_IN_POLL_MS = 250;
 export const SIGN_IN_MESSAGE = "Sign in to BBFF to use the calendar.";
 export const UPSTREAM_FAILED_MESSAGE = "The BBFF calendar could not be reached. Try again.";
 
@@ -45,6 +48,7 @@ export async function handleBbffMcpGateway(
   request: Request,
   name: string,
   fetchImpl: (url: string, init?: RequestInit) => Promise<Response> = externalFetch,
+  wait: { waitMs: number; pollMs: number } = { waitMs: SIGN_IN_WAIT_MS, pollMs: SIGN_IN_POLL_MS },
 ): Promise<Response> {
   const host = request.headers.get("host") ?? new URL(request.url).host;
   if (host !== `127.0.0.1:${config.port}` && host !== `localhost:${config.port}`) {
@@ -53,11 +57,23 @@ export async function handleBbffMcpGateway(
   if (!authorizeLocalManagedMcpGateway(config, request, BBFF_MCP_SCOPE, name)) {
     return json(401, { error: "unauthorized" });
   }
+  if (request.method !== "POST") {
+    // No standalone SSE stream: Streamable HTTP says answer 405.
+    return new Response(null, { status: 405, headers: { allow: "POST" } });
+  }
   const fn = Object.hasOwn(BBFF_MCP_FUNCTIONS, name) ? BBFF_MCP_FUNCTIONS[name] : undefined;
   if (!fn) return json(404, { error: "not_found" });
 
   const base = bbffFunctionsBase();
-  const userToken = gatewaySession.get();
+  let userToken = gatewaySession.get();
+  // ponytail: polling; a gatewaySession subscription is the upgrade.
+  if (base) {
+    const deadline = Date.now() + wait.waitMs;
+    while (!userToken && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, Math.min(wait.pollMs, Math.max(deadline - Date.now(), 0))));
+      userToken = gatewaySession.get();
+    }
+  }
   if (!base || !userToken) {
     const id = await requestId(request);
     // A notification has no id and expects no reply body.

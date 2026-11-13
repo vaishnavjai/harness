@@ -10,6 +10,7 @@ import type { ServerConfig } from "./types.js";
 const config = { port: 4821 } as unknown as ServerConfig;
 const USER_TOKEN = "user-access-token-XYZ";
 const originalBase = process.env.HARNESS_GATEWAY_BASE_URL;
+const NO_WAIT = { waitMs: 0, pollMs: 1 };
 const FUNCTIONS = "https://proj.example.test/functions/v1";
 
 type Call = { url: string; init: RequestInit };
@@ -84,7 +85,7 @@ describe("BBFF MCP forwarder", () => {
   test("without a BBFF sign-in the forwarder answers with a sign-in message and calls nothing", async () => {
     const calls: Call[] = [];
     const f = fakeFetch(() => new Response("{}"), calls);
-    const response = await handleBbffMcpGateway(config, req(), "calendar", f);
+    const response = await handleBbffMcpGateway(config, req(), "calendar", f, NO_WAIT);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ jsonrpc: "2.0", id: 7, error: { code: -32001, message: SIGN_IN_MESSAGE } });
     expect(calls).toHaveLength(0);
@@ -96,11 +97,53 @@ describe("BBFF MCP forwarder", () => {
       fetch: (async (input: any, init: any) => {
         const r = new Request(input, init);
         r.headers.set("host", `127.0.0.1:${config.port}`);
-        return handleBbffMcpGateway(config, r, "calendar", f);
+        return handleBbffMcpGateway(config, r, "calendar", f, NO_WAIT);
       }) as typeof globalThis.fetch,
     });
     await expect(client.connect(transport)).rejects.toThrow(SIGN_IN_MESSAGE);
     expect(calls).toHaveLength(0);
+  });
+
+  test("an initialize that arrives before the sign-in waits, and is forwarded with the token once the sign-in lands", async () => {
+    const calls: Call[] = [];
+    const f = fakeFetch(() => new Response("{}", { headers: { "content-type": "application/json" } }), calls);
+    const pending = handleBbffMcpGateway(config, req(), "calendar", f, { waitMs: 2000, pollMs: 5 });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(calls).toHaveLength(0);
+    gatewaySession.set(USER_TOKEN);
+    const response = await pending;
+    expect(response.status).toBe(200);
+    expect(calls).toHaveLength(1);
+    expect((calls[0]!.init.headers as Record<string, string>).Authorization).toBe(`Bearer ${USER_TOKEN}`);
+  });
+
+  test("with no sign-in after the wait, the sign-in error is answered (and a notification still gets 202)", async () => {
+    const calls: Call[] = [];
+    const f = fakeFetch(() => new Response("{}"), calls);
+    const opts = { waitMs: 40, pollMs: 5 };
+    const started = Date.now();
+    const response = await handleBbffMcpGateway(config, req(), "calendar", f, opts);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(35);
+    expect(await response.json()).toEqual({ jsonrpc: "2.0", id: 7, error: { code: -32001, message: SIGN_IN_MESSAGE } });
+    const note = req({ body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) });
+    expect((await handleBbffMcpGateway(config, note, "calendar", f, opts)).status).toBe(202);
+    expect(calls).toHaveLength(0);
+  });
+
+  test("GET and DELETE are 405 with Allow: POST, after the host and engine-token checks", async () => {
+    const make = (method: string, o: { token?: string | null; host?: string } = {}) => {
+      const headers: Record<string, string> = { host: o.host ?? `127.0.0.1:${config.port}` };
+      if (o.token !== null) headers.authorization = `Bearer ${o.token ?? bbffMcpToken(config, "calendar")}`;
+      return new Request(`http://127.0.0.1:${config.port}/mcp/bbff/calendar`, { method, headers });
+    };
+    const f = fakeFetch(() => new Response("{}"));
+    for (const method of ["GET", "DELETE"]) {
+      const ok = await handleBbffMcpGateway(config, make(method), "calendar", f, NO_WAIT);
+      expect(ok.status).toBe(405);
+      expect(ok.headers.get("allow")).toBe("POST");
+      expect((await handleBbffMcpGateway(config, make(method, { host: "evil.example:4821" }), "calendar", f, NO_WAIT)).status).toBe(403);
+      expect((await handleBbffMcpGateway(config, make(method, { token: null }), "calendar", f, NO_WAIT)).status).toBe(401);
+    }
   });
 
   test("the forwarder posts the body unchanged to the calendar function with the user's token, never the engine token or other headers, and streams the reply back", async () => {
@@ -161,7 +204,7 @@ describe("BBFF MCP forwarder", () => {
       await handleBbffMcpGateway(config, req({ token: "wrong" }), "calendar", f);
       await handleBbffMcpGateway(config, req(), "calendar", fakeFetch(() => { throw new Error(USER_TOKEN); }));
       gatewaySession.clear();
-      await handleBbffMcpGateway(config, req(), "calendar", f);
+      await handleBbffMcpGateway(config, req(), "calendar", f, NO_WAIT);
     } finally {
       Object.assign(console, original);
     }
