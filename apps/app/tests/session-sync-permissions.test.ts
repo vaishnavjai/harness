@@ -6,7 +6,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 
 import { createClient } from "../src/app/lib/opencode";
-import { useSessionInteractions, type UseSessionInteractionsInput } from "../src/react-app/domains/session/sync/use-session-interactions";
+import { replyToPermission, replyToQuestion, useSessionInteractions, type UseSessionInteractionsInput } from "../src/react-app/domains/session/sync/use-session-interactions";
 import type { HarnessSessionHistory, HarnessSessionSnapshot } from "../src/app/lib/harness-server";
 import { getReactQueryClient } from "../src/react-app/infra/query-client";
 import { useSessionActivityStore } from "../src/react-app/domains/session/status/session-activity-store";
@@ -1924,5 +1924,58 @@ describe("session transcript sync", () => {
     } finally {
       __disposeWorkspaceSessionSyncForTest(syncInput);
     }
+  });
+});
+
+describe("shared interaction reply helpers", () => {
+  async function withReplyFetch(status: number, run: (client: ReturnType<typeof createClient>, calls: Request[]) => Promise<void>) {
+    const originalFetch = globalThis.fetch;
+    const calls: Request[] = [];
+    Object.defineProperty(globalThis, "fetch", {
+      configurable: true,
+      writable: true,
+      value: async (input: RequestInfo | URL, init?: RequestInit) => {
+        calls.push(new Request(input, init));
+        return status === 200 ? Response.json(true) : Response.json({ message: "engine down" }, { status });
+      },
+    });
+    try {
+      await run(createClient("http://localhost/opencode", "/project"), calls);
+    } finally {
+      Object.defineProperty(globalThis, "fetch", { configurable: true, writable: true, value: originalFetch });
+    }
+  }
+
+  test("a legacy once reply posts to the engine and settles the cache and the waiting marker", async () => {
+    seedPermissionState("workspace-a", "session-a", [permission("perm-a", "session-a")]);
+    const pending = (getReactQueryClient().getQueryData(permissionKey("workspace-a", "session-a")) as any[])[0];
+    await withReplyFetch(200, async (client, calls) => {
+      await replyToPermission({ client, workspaceId: "workspace-a", workspaceRoot: "/project", requestID: "perm-a", permission: pending, reply: "once" });
+      expect(calls.map((call) => `${call.method} ${new URL(call.url).pathname}`)).toEqual(["POST /opencode/permission/perm-a/reply"]);
+      expect(await calls[0]!.json()).toMatchObject({ reply: "once" });
+    });
+    expect(getReactQueryClient().getQueryData(permissionKey("workspace-a", "session-a"))).toEqual([]);
+    expect(useSessionActivityStore.getState().waitingByWorkspaceId["workspace-a"]?.["session-a"]).toBeUndefined();
+  });
+
+  test("an engine error rejects the helper and leaves the ask waiting", async () => {
+    seedPermissionState("workspace-a", "session-a", [permission("perm-a", "session-a")]);
+    const pending = (getReactQueryClient().getQueryData(permissionKey("workspace-a", "session-a")) as any[])[0];
+    await withReplyFetch(500, async (client) => {
+      await expect(replyToPermission({ client, workspaceId: "workspace-a", workspaceRoot: "/project", requestID: "perm-a", permission: pending, reply: "reject" })).rejects.toThrow();
+    });
+    expect(getReactQueryClient().getQueryData(permissionKey("workspace-a", "session-a"))).toMatchObject([{ id: "perm-a" }]);
+    expect(useSessionActivityStore.getState().waitingByWorkspaceId["workspace-a"]?.["session-a"]).toBe("permission");
+  });
+
+  test("a question reply posts the answers and settles the cache", async () => {
+    seedQuestionState("workspace-a", "session-a", [question("q-a", "session-a")]);
+    const pending = (getReactQueryClient().getQueryData(questionKey("workspace-a", "session-a")) as any[])[0];
+    await withReplyFetch(200, async (client, calls) => {
+      await replyToQuestion({ client, workspaceId: "workspace-a", workspaceRoot: "/project", question: pending, answers: [["Yes"]] });
+      expect(calls.map((call) => `${call.method} ${new URL(call.url).pathname}`)).toEqual(["POST /opencode/question/q-a/reply"]);
+      expect(await calls[0]!.json()).toMatchObject({ answers: [["Yes"]] });
+    });
+    expect(getReactQueryClient().getQueryData(questionKey("workspace-a", "session-a"))).toEqual([]);
   });
 });

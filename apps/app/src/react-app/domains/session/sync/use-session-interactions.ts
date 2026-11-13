@@ -288,6 +288,52 @@ function createInteractionHydration(client: Client, workspaceId: string, session
   };
 }
 
+export type PermissionReplyInput = {
+  client: Client;
+  workspaceId: string;
+  workspaceRoot: string;
+  requestID: string;
+  permission?: PendingPermission;
+  reply: "once" | "reject";
+};
+
+// One reply path for the focused panel and the pending-approvals list. Throws on
+// engine errors (the ask stays waiting); callers toast.
+export async function replyToPermission(input: PermissionReplyInput) {
+  const { client, workspaceId, workspaceRoot, requestID, permission, reply } = input;
+  if (permission?.evaluation) {
+    // A development-only proof request has no engine-side request to answer.
+  } else if (permission?.protocol === "v2") {
+    const result = await client.v2.session.permission.reply({
+      sessionID: permission.sessionID,
+      requestID,
+      reply,
+    });
+    if (result.error !== undefined) unwrap(result);
+  } else {
+    unwrap(
+      await client.permission.reply({
+        requestID,
+        reply,
+        directory: workspaceRoot || undefined,
+      }),
+    );
+  }
+  if (permission) settlePermissionState(workspaceId, permission.sessionID, requestID);
+}
+
+export async function replyToQuestion(input: {
+  client: Client;
+  workspaceId: string;
+  workspaceRoot: string;
+  question: PendingQuestion;
+  answers: string[][];
+}) {
+  const { client, workspaceId, workspaceRoot, question, answers } = input;
+  unwrap(await client.question.reply({ requestID: question.id, answers, directory: workspaceRoot || undefined }));
+  settleQuestionState(workspaceId, question.sessionID, question.id);
+}
+
 export type UseSessionInteractionsInput = {
   client: Client | null;
   workspaceId: string;
@@ -381,28 +427,14 @@ export function useSessionInteractions(input: UseSessionInteractionsInput) {
       permissionReplyBusyRef.current = true;
       setPermissionReplyBusy(true);
       try {
-        const pendingPermission = pendingPermissions.find((permission) => permission.id === requestID);
-        if (pendingPermission?.evaluation) {
-          // A development-only proof request has no engine-side request to answer.
-        } else if (pendingPermission?.protocol === "v2") {
-          const result = await client.v2.session.permission.reply({
-            sessionID: pendingPermission.sessionID,
-            requestID,
-            reply,
-          });
-          if (result.error !== undefined) unwrap(result);
-        } else {
-          unwrap(
-            await client.permission.reply({
-              requestID,
-              reply,
-              directory: workspaceRoot || undefined,
-            }),
-          );
-        }
-        if (pendingPermission) {
-          settlePermissionState(workspaceId, pendingPermission.sessionID, requestID);
-        }
+        await replyToPermission({
+          client,
+          workspaceId,
+          workspaceRoot,
+          requestID,
+          permission: pendingPermissions.find((permission) => permission.id === requestID),
+          reply,
+        });
       } catch (error) {
         toast.error(t("app.error_request_failed"), {
           description: describeRouteError(error),
@@ -425,10 +457,7 @@ export function useSessionInteractions(input: UseSessionInteractionsInput) {
       questionReplyBusyRef.current = true;
       setQuestionReplyBusy(true);
       try {
-        unwrap(
-          await client.question.reply({ requestID, answers, directory: workspaceRoot || undefined }),
-        );
-        settleQuestionState(workspaceId, pendingQuestion.sessionID, requestID);
+        await replyToQuestion({ client, workspaceId, workspaceRoot, question: pendingQuestion, answers });
       } catch (error) {
         toast.error(t("app.error_request_failed"), {
           description: describeRouteError(error),
