@@ -222,9 +222,10 @@ const defaultSessionStatusFetcher: SessionStatusFetcher = async (baseUrl, harnes
 
 let syncSubscriptionFactory = defaultSyncSubscriptionFactory;
 let sessionStatusFetcher = defaultSessionStatusFetcher;
-const defaultSessionPermissionFetcher = async (baseUrl: string, token: string, sessionID: string, signal: AbortSignal) =>
-  unwrap(await createSyncClient(baseUrl, token).v2.session.permission.list({ sessionID }, { signal })).data;
-let sessionPermissionFetcher = defaultSessionPermissionFetcher;
+// Recent messages of one session, used only to see which tool calls have ended.
+const defaultSessionMessagesFetcher = async (baseUrl: string, token: string, sessionID: string, signal: AbortSignal) =>
+  unwrap(await createSyncClient(baseUrl, token).session.messages({ sessionID, limit: 20 }, { signal }));
+let sessionMessagesFetcher = defaultSessionMessagesFetcher;
 
 const defaultDeltaFlushScheduler: DeltaFlushScheduler = (lane, run) => {
   if (
@@ -1613,20 +1614,26 @@ function clearSessionRetry(entry: SyncEntry, workspaceId: string, sessionId: str
   return;
 }
 
+// A background session never mounts a surface, so an ask whose run was aborted
+// stays listed. Read the recent messages once, only for sessions that hold an
+// ask, and settle the asks whose tool call has ended.
 async function reconcileSessionPermissions(entry: SyncEntry, sessionId: string) {
-  return;
+  const { workspaceId } = entry.input;
+  const queryClient = getReactQueryClient();
+  const hasAsk =
+    (queryClient.getQueryData<PendingPermission[]>(permissionKey(workspaceId, sessionId))?.length ?? 0) > 0 ||
+    (queryClient.getQueryData<PendingQuestion[]>(questionKey(workspaceId, sessionId))?.length ?? 0) > 0;
+  if (!hasAsk) return;
   entry.permissionReconciles.get(sessionId)?.abort();
   const controller = new AbortController();
   entry.permissionReconciles.set(sessionId, controller);
-  const snapshotStartedAt = Date.now();
-  const snapshotRevision = getReactQueryClient().getQueryState(permissionKey(entry.input.workspaceId, sessionId))?.dataUpdateCount ?? 0;
   try {
-    const permissions = await sessionPermissionFetcher(entry.input.baseUrl, entry.harnessToken, sessionId,
+    const messages = await sessionMessagesFetcher(entry.input.baseUrl, entry.harnessToken, sessionId,
       AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]));
     if (controller.signal.aborted || syncs.get(syncKey(entry.input)) !== entry) return;
-    seedPermissionState(entry.input.workspaceId, sessionId, permissions, { snapshotStartedAt, snapshotRevision });
+    settleOrphanedInteractions(workspaceId, sessionId, terminalToolCallIds(messages));
   } catch {
-    // Failed reads are not permission settlements. Reconnect will retry.
+    // A failed read settles nothing. The next terminal edge or reconnect retries.
   } finally {
     if (entry.permissionReconciles.get(sessionId) === controller) entry.permissionReconciles.delete(sessionId);
   }
@@ -2240,6 +2247,6 @@ export function __setWorkspaceSessionSyncStatusFetcherForTest(fetcher: SessionSt
   sessionStatusFetcher = fetcher ?? defaultSessionStatusFetcher;
 }
 
-export function __setWorkspaceSessionSyncPermissionFetcherForTest(fetcher: typeof defaultSessionPermissionFetcher | null) {
-  sessionPermissionFetcher = fetcher ?? defaultSessionPermissionFetcher;
+export function __setWorkspaceSessionSyncMessagesFetcherForTest(fetcher: typeof defaultSessionMessagesFetcher | null) {
+  sessionMessagesFetcher = fetcher ?? defaultSessionMessagesFetcher;
 }

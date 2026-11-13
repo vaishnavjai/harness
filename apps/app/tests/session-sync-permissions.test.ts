@@ -19,7 +19,7 @@ import {
   __hasWorkspaceSessionSyncForTest,
   __queueSessionSyncDeltaForTest,
   __setSessionSyncDeltaFlushSchedulerForTest,
-  __setWorkspaceSessionSyncPermissionFetcherForTest,
+  __setWorkspaceSessionSyncMessagesFetcherForTest,
   __setWorkspaceSessionSyncStatusFetcherForTest,
   __revalidateWorkspaceSyncsForTest,
   applyPendingDeltasToTranscript,
@@ -215,7 +215,7 @@ async function withInteractionHydration(
 }
 
 afterEach(() => {
-  __setWorkspaceSessionSyncPermissionFetcherForTest(null);
+  __setWorkspaceSessionSyncMessagesFetcherForTest(null);
   __setWorkspaceSessionSyncStatusFetcherForTest(null);
   setSystemTime();
   getReactQueryClient().clear();
@@ -297,7 +297,7 @@ describe("independent session status and todo hydration", () => {
       const cleanup = __createWorkspaceSessionSyncForTest(input);
       const release = trackWorkspaceSessionSync(input, "session-a");
       __setWorkspaceSessionSyncStatusFetcherForTest(async () => ({}));
-      __setWorkspaceSessionSyncPermissionFetcherForTest(async () => []);
+      __setWorkspaceSessionSyncMessagesFetcherForTest(async () => []);
       let completed = false;
       let todoReads = 0;
       try {
@@ -400,7 +400,7 @@ describe("independent session status and todo hydration", () => {
       const input = { workspaceId: "workspace-a", baseUrl: "http://localhost/opencode2", harnessToken: "token" };
       const cleanup = __createWorkspaceSessionSyncForTest(input);
       const release = trackWorkspaceSessionSync(input, "session-a");
-      __setWorkspaceSessionSyncPermissionFetcherForTest(async () => []);
+      __setWorkspaceSessionSyncMessagesFetcherForTest(async () => []);
       const held = Promise.withResolvers<Response>();
       let reads = 0;
       try {
@@ -1977,5 +1977,57 @@ describe("shared interaction reply helpers", () => {
       expect(await calls[0]!.json()).toMatchObject({ answers: [["Yes"]] });
     });
     expect(getReactQueryClient().getQueryData(questionKey("workspace-a", "session-a"))).toEqual([]);
+  });
+});
+
+describe("orphaned asks of background sessions", () => {
+  const input = { workspaceId: "workspace-a", baseUrl: "http://localhost/opencode", harnessToken: "token" };
+  const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+  const askWithTool = (id: string, sessionID: string) => ({ ...permission(id, sessionID), tool: { messageID: "msg-1", callID: "call-1" } });
+  const toolPart = (status: "running" | "error") => ({
+    id: "part-1", type: "tool", callID: "call-1", tool: "bash", sessionID: "session-b", messageID: "msg-1",
+    state: status === "running" ? { status, input: {}, time: { start: 1 } } : { status, input: {}, error: "aborted", time: { start: 1, end: 2 } },
+  });
+  const waiting = () => useSessionActivityStore.getState().waitingByWorkspaceId["workspace-a"]?.["session-b"];
+
+  test("an interrupted untracked session settles an ask whose tool call ended", async () => {
+    const cleanup = __createWorkspaceSessionSyncForTest(input);
+    const reads: string[] = [];
+    __setWorkspaceSessionSyncMessagesFetcherForTest(async (_baseUrl, _token, sessionID) => {
+      reads.push(sessionID);
+      return [{ info: {}, parts: [toolPart("error")] }] as any;
+    });
+    try {
+      seedPermissionState("workspace-a", "session-b", [askWithTool("perm-b", "session-b")]);
+      expect(waiting()).toBe("permission");
+      __applySessionSyncEventForTest(input, { type: "session.execution.interrupted", properties: { sessionID: "session-b", sequence: 2, reason: "shutdown" } });
+      await flush();
+      expect(reads).toEqual(["session-b"]);
+      expect(getReactQueryClient().getQueryData(permissionKey("workspace-a", "session-b"))).toEqual([]);
+      expect(waiting()).toBeUndefined();
+    } finally { cleanup(); }
+  });
+
+  test("a tool call that is still running keeps its ask", async () => {
+    const cleanup = __createWorkspaceSessionSyncForTest(input);
+    __setWorkspaceSessionSyncMessagesFetcherForTest(async () => [{ info: {}, parts: [toolPart("running")] }] as any);
+    try {
+      seedPermissionState("workspace-a", "session-b", [askWithTool("perm-b", "session-b")]);
+      __applySessionSyncEventForTest(input, { type: "session.execution.interrupted", properties: { sessionID: "session-b", sequence: 2, reason: "shutdown" } });
+      await flush();
+      expect(getReactQueryClient().getQueryData(permissionKey("workspace-a", "session-b"))).toMatchObject([{ id: "perm-b" }]);
+      expect(waiting()).toBe("permission");
+    } finally { cleanup(); }
+  });
+
+  test("a session without cached asks makes no message read", async () => {
+    const cleanup = __createWorkspaceSessionSyncForTest(input);
+    let reads = 0;
+    __setWorkspaceSessionSyncMessagesFetcherForTest(async () => { reads += 1; return []; });
+    try {
+      __applySessionSyncEventForTest(input, { type: "session.execution.interrupted", properties: { sessionID: "session-b", sequence: 2, reason: "user" } });
+      await flush();
+      expect(reads).toBe(0);
+    } finally { cleanup(); }
   });
 });

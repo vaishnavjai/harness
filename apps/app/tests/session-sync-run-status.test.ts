@@ -13,7 +13,7 @@ import {
   __hasWorkspaceSessionSyncForTest,
   __resetWorkspaceSyncReconcileHealthForTest,
   __revalidateWorkspaceSyncsForTest,
-  __setWorkspaceSessionSyncPermissionFetcherForTest,
+  __setWorkspaceSessionSyncMessagesFetcherForTest,
   __setWorkspaceSessionSyncStatusFetcherForTest,
   __setWorkspaceSessionSyncSubscriptionFactoryForTest,
   ensureWorkspaceSessionSync,
@@ -224,7 +224,7 @@ afterEach(() => {
   subscriptions.length = 0;
   __setWorkspaceSessionSyncSubscriptionFactoryForTest(null);
   __setWorkspaceSessionSyncStatusFetcherForTest(null);
-  __setWorkspaceSessionSyncPermissionFetcherForTest(null);
+  __setWorkspaceSessionSyncMessagesFetcherForTest(null);
   useSessionActivityStore.setState({ recordsByWorkspaceId: {}, statusesByWorkspaceId: {} });
   useWorkspaceSyncStreamStore.setState({ phasesByKey: {} });
   __resetWorkspaceSyncReconcileHealthForTest();
