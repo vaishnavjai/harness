@@ -715,7 +715,7 @@ function enterpriseClient(diagnostics?: EnterpriseMcpDiagnosticEvent[]) {
   });
 }
 
-function serverOrigin(config: ServerConfig): string {
+export function serverOrigin(config: ServerConfig): string {
   return `http://127.0.0.1:${config.port}`;
 }
 
@@ -731,7 +731,7 @@ function gatewaySecret(config: ServerConfig): Buffer {
   return secret;
 }
 
-function gatewayToken(config: ServerConfig, workspaceId: string, name: string): string {
+export function gatewayToken(config: ServerConfig, workspaceId: string, name: string): string {
   return createHmac("sha256", gatewaySecret(config)).update(`${workspaceId}\0${name}`).digest("base64url");
 }
 

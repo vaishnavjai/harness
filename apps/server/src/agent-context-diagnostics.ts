@@ -1290,7 +1290,7 @@ export async function runAgentContextDiagnostics(input: {
   // The injected engine config file is rendered from the ENGINE_GLOBAL row
   // only; the merged per-workspace runtime row informs MCP inventory below
   // but is not part of the injected file.
-  const expectedRuntimeConfig = buildHarnessRuntimeConfigObjectFromSnapshot(globalRuntimeInspection.config);
+  const expectedRuntimeConfig = buildHarnessRuntimeConfigObjectFromSnapshot(globalRuntimeInspection.config, input.config);
   const expectedAgents = isRecord(expectedRuntimeConfig.agent) ? expectedRuntimeConfig.agent : {};
   const expectedAgent = isRecord(expectedAgents.harness) ? expectedAgents.harness : null;
   const effectiveHarnessAgent = effectiveEngine?.agents.find((agent) => agent.name === "harness") ?? null;
