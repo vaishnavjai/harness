@@ -227,6 +227,18 @@ const defaultSessionMessagesFetcher = async (baseUrl: string, token: string, ses
   unwrap(await createSyncClient(baseUrl, token).session.messages({ sessionID, limit: 20 }, { signal }));
 let sessionMessagesFetcher = defaultSessionMessagesFetcher;
 
+// Directory-wide lists of the asks the engine is still waiting on (legacy
+// protocol). The mount scopes them to this workspace.
+const defaultInteractionListFetcher = async (baseUrl: string, token: string, signal: AbortSignal) => {
+  const client = createSyncClient(baseUrl, token);
+  const [permissions, questions] = await Promise.all([
+    client.permission.list(undefined, { signal }).then(unwrap),
+    client.question.list(undefined, { signal }).then(unwrap),
+  ]);
+  return { permissions, questions };
+};
+let interactionListFetcher = defaultInteractionListFetcher;
+
 const defaultDeltaFlushScheduler: DeltaFlushScheduler = (lane, run) => {
   if (
     lane === "foreground" &&
@@ -1496,6 +1508,7 @@ function startSync(input: SyncOptions, entry: SyncEntry) {
     // stream was down.
     onConnected: (signal) => {
       void reconcileSessionRunStatuses(entry, input, signal, "connect-reconcile");
+      void reconcileWorkspaceInteractions(entry, signal);
     },
     onPhaseChange: (phase) => {
       useWorkspaceSyncStreamStore.getState().publishPhase(streamKey, phase);
@@ -1636,6 +1649,36 @@ async function reconcileSessionPermissions(entry: SyncEntry, sessionId: string) 
     // A failed read settles nothing. The next terminal edge or reconnect retries.
   } finally {
     if (entry.permissionReconciles.get(sessionId) === controller) entry.permissionReconciles.delete(sessionId);
+  }
+}
+
+// Asks raised while the stream was down or before the first connect are never
+// replayed. Read the engine's lists once per connect and seed every session that
+// has asks, plus sessions already holding some so a vanished ask settles.
+async function reconcileWorkspaceInteractions(entry: SyncEntry, signal: AbortSignal) {
+  const { workspaceId } = entry.input;
+  const snapshotStartedAt = Date.now();
+  let lists: Awaited<ReturnType<typeof defaultInteractionListFetcher>>;
+  try {
+    lists = await interactionListFetcher(entry.input.baseUrl, entry.harnessToken, signal);
+  } catch {
+    // A failed read settles nothing. The next connect retries.
+    return;
+  }
+  if (signal.aborted || syncs.get(syncKey(entry.input)) !== entry) return;
+  const queryClient = getReactQueryClient();
+  const sessionIds = new Set([
+    ...lists.permissions.map((item) => item.sessionID),
+    ...lists.questions.map((item) => item.sessionID),
+    ...Object.keys(useSessionActivityStore.getState().waitingByWorkspaceId[workspaceId] ?? {}),
+  ]);
+  for (const sessionId of sessionIds) {
+    // The lists are legacy-protocol only; keep cached v2 asks as they are.
+    const keptV2 = (queryClient.getQueryData<PendingPermission[]>(permissionKey(workspaceId, sessionId)) ?? [])
+      .filter((item) => item.protocol === "v2") as unknown as PermissionSeed[];
+    seedPermissionState(workspaceId, sessionId, [...lists.permissions.filter((item) => item.sessionID === sessionId), ...keptV2], { snapshotStartedAt });
+    seedQuestionState(workspaceId, sessionId, lists.questions.filter((item) => item.sessionID === sessionId), { snapshotStartedAt });
+    void reconcileSessionPermissions(entry, sessionId);
   }
 }
 
@@ -2245,6 +2288,10 @@ export function __setWorkspaceSessionSyncSubscriptionFactoryForTest(factory: Syn
 
 export function __setWorkspaceSessionSyncStatusFetcherForTest(fetcher: SessionStatusFetcher | null) {
   sessionStatusFetcher = fetcher ?? defaultSessionStatusFetcher;
+}
+
+export function __setWorkspaceSessionSyncInteractionListFetcherForTest(fetcher: typeof defaultInteractionListFetcher | null) {
+  interactionListFetcher = fetcher ?? defaultInteractionListFetcher;
 }
 
 export function __setWorkspaceSessionSyncMessagesFetcherForTest(fetcher: typeof defaultSessionMessagesFetcher | null) {

@@ -19,7 +19,9 @@ import {
   __hasWorkspaceSessionSyncForTest,
   __queueSessionSyncDeltaForTest,
   __setSessionSyncDeltaFlushSchedulerForTest,
+  __setWorkspaceSessionSyncInteractionListFetcherForTest,
   __setWorkspaceSessionSyncMessagesFetcherForTest,
+  __setWorkspaceSessionSyncSubscriptionFactoryForTest,
   __setWorkspaceSessionSyncStatusFetcherForTest,
   __revalidateWorkspaceSyncsForTest,
   applyPendingDeltasToTranscript,
@@ -216,6 +218,8 @@ async function withInteractionHydration(
 
 afterEach(() => {
   __setWorkspaceSessionSyncMessagesFetcherForTest(null);
+  __setWorkspaceSessionSyncInteractionListFetcherForTest(null);
+  __setWorkspaceSessionSyncSubscriptionFactoryForTest(null);
   __setWorkspaceSessionSyncStatusFetcherForTest(null);
   setSystemTime();
   getReactQueryClient().clear();
@@ -2029,5 +2033,57 @@ describe("orphaned asks of background sessions", () => {
       await flush();
       expect(reads).toBe(0);
     } finally { cleanup(); }
+  });
+});
+
+describe("hydrating waiting asks on stream connect", () => {
+  const input = { workspaceId: "workspace-a", baseUrl: "http://localhost/opencode", harnessToken: "token" };
+  const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 20));
+  const idleStream = async (_baseUrl: string, _token: string, signal: AbortSignal) => {
+    async function* stream() {
+      await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));
+    }
+    return stream();
+  };
+  const busy = { type: "busy" } as const;
+  const waiting = (sessionId: string) => useSessionActivityStore.getState().waitingByWorkspaceId["workspace-a"]?.[sessionId];
+
+  test("a connect lists once and seeds asks for untracked sessions", async () => {
+    __setWorkspaceSessionSyncSubscriptionFactoryForTest(idleStream);
+    __setWorkspaceSessionSyncStatusFetcherForTest(async () => ({ "session-a": busy, "session-b": busy }));
+    let lists = 0;
+    __setWorkspaceSessionSyncInteractionListFetcherForTest(async () => {
+      lists += 1;
+      return { permissions: [permission("perm-a", "session-a")], questions: [question("q-b", "session-b")] } as any;
+    });
+    const release = ensureWorkspaceSessionSync(input);
+    try {
+      await settle();
+      expect(lists).toBe(1);
+      expect(getReactQueryClient().getQueryData(permissionKey("workspace-a", "session-a"))).toMatchObject([{ id: "perm-a" }]);
+      expect(getReactQueryClient().getQueryData(questionKey("workspace-a", "session-b"))).toMatchObject([{ id: "q-b" }]);
+      expect(waiting("session-a")).toBe("permission");
+      expect(waiting("session-b")).toBe("question");
+    } finally { release(); __disposeWorkspaceSessionSyncForTest(input); }
+  });
+
+  test("a cached ask missing from a newer list is settled but one received during the list is kept", async () => {
+    setSystemTime(1_000);
+    seedPermissionState("workspace-a", "session-a", [permission("perm-old", "session-a")]);
+    __setWorkspaceSessionSyncSubscriptionFactoryForTest(idleStream);
+    __setWorkspaceSessionSyncStatusFetcherForTest(async () => ({ "session-a": busy }));
+    __setWorkspaceSessionSyncInteractionListFetcherForTest(async () => {
+      setSystemTime(Date.now() + 500);
+      __applySessionSyncEventForTest(input, { type: "permission.asked", properties: permission("perm-new", "session-a") } as any);
+      return { permissions: [], questions: [] };
+    });
+    setSystemTime(2_000);
+    const release = ensureWorkspaceSessionSync(input);
+    try {
+      await settle();
+      const cached = getReactQueryClient().getQueryData<Array<{ id: string }>>(permissionKey("workspace-a", "session-a")) ?? [];
+      expect(cached.map((item) => item.id)).toEqual(["perm-new"]);
+      expect(waiting("session-a")).toBe("permission");
+    } finally { release(); __disposeWorkspaceSessionSyncForTest(input); }
   });
 });
