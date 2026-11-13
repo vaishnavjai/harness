@@ -2297,3 +2297,19 @@ export function __setWorkspaceSessionSyncInteractionListFetcherForTest(fetcher: 
 export function __setWorkspaceSessionSyncMessagesFetcherForTest(fetcher: typeof defaultSessionMessagesFetcher | null) {
   sessionMessagesFetcher = fetcher ?? defaultSessionMessagesFetcher;
 }
+
+// The reply client of a workspace whose stream this window runs, or null when
+// none does (the list then offers only "Open session").
+const interactionClients = new Map<string, { key: string; client: ReturnType<typeof createSyncClient> }>();
+export function workspaceInteractionClient(workspaceId: string) {
+  for (const entry of syncs.values()) {
+    if (entry.input.workspaceId !== workspaceId) continue;
+    const key = `${entry.input.baseUrl}\u0000${entry.harnessToken}`;
+    const cached = interactionClients.get(workspaceId);
+    if (cached?.key === key) return cached.client;
+    const client = createSyncClient(entry.input.baseUrl, entry.harnessToken);
+    interactionClients.set(workspaceId, { key, client });
+    return client;
+  }
+  return null;
+}
