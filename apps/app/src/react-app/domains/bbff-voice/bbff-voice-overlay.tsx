@@ -1,10 +1,10 @@
 /** @jsxImportSource react */
 import { useEffect, useRef } from "react";
-import { Mic, X } from "lucide-react";
+import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { BbffVoiceVisualizer } from "./bbff-voice-visualizer";
+import { LiveAvatar, voiceModeLabel } from "./live-avatar";
 import type { BbffVoiceMode } from "./use-bbff-voice";
 
 export type BbffVoiceOverlayProps = {
@@ -20,14 +20,8 @@ export type BbffVoiceOverlayProps = {
   onRetry?: () => void;
   /** "bar": a slim status strip (no modal, no Escape key) for screens whose own buttons must stay usable. */
   variant?: "overlay" | "bar";
-};
-
-const RING_BY_MODE: Record<BbffVoiceMode, string> = {
-  idle: "ring-border",
-  starting: "ring-border animate-pulse",
-  listening: "ring-primary/70",
-  thinking: "ring-primary/70 animate-pulse",
-  speaking: "ring-primary shadow-lg",
+  /** Bar only: returns to the live screen. */
+  onBackToLive?: () => void;
 };
 
 /** Covers the BBFF Chat page (not the window chrome) while a voice session runs. Escape or the button ends it. */
@@ -41,6 +35,7 @@ export function BbffVoiceOverlay({
   onExit,
   onRetry,
   variant = "overlay",
+  onBackToLive,
 }: BbffVoiceOverlayProps) {
   const bar = variant === "bar";
   const exitButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -61,7 +56,7 @@ export function BbffVoiceOverlay({
     if (!bar) exitButtonRef.current?.focus();
   }, [bar]);
 
-  const label = userSpeaking && mode === "listening" ? t("bbff_voice.mode_hearing") : t(`bbff_voice.mode_${mode}`);
+  const label = voiceModeLabel(mode, userSpeaking);
 
   if (bar) {
     return (
@@ -80,6 +75,11 @@ export function BbffVoiceOverlay({
         {notice && onRetry && (
           <Button type="button" variant="outline" size="xs" onClick={onRetry} className="shrink-0">
             {t("bbff_voice.retry")}
+          </Button>
+        )}
+        {onBackToLive && (
+          <Button type="button" variant="outline" size="xs" onClick={onBackToLive} className="shrink-0" data-testid="bbff-voice-back-to-live">
+            {t("bbff_voice.back_to_live")}
           </Button>
         )}
         <Button type="button" variant="outline" size="xs" onClick={onExit} className="shrink-0 gap-1" aria-label={t("bbff_voice.exit_label")} data-testid="bbff-voice-exit">
@@ -140,34 +140,7 @@ export function BbffVoiceOverlay({
       )}
 
       <section className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 p-6">
-        <div
-          className={cn(
-            "grid size-40 place-items-center rounded-full bg-muted text-6xl ring-2 transition-all duration-500",
-            RING_BY_MODE[mode],
-          )}
-          role="img"
-          aria-label={label}
-        >
-          {avatarText ? <span aria-hidden="true">{avatarText}</span> : <Mic className="size-14 text-muted-foreground" aria-hidden="true" />}
-        </div>
-
-        <BbffVoiceVisualizer analyser={analyser} active={mode === "speaking"} />
-
-        {/* Lights up while the speech service hears the user, so they can see the microphone works. */}
-        <div
-          className="flex h-6 items-end gap-[3px]"
-          aria-label={userSpeaking ? t("bbff_voice.mic_activity") : undefined}
-          data-testid="bbff-voice-mic-level"
-          data-active={userSpeaking ? "true" : "false"}
-        >
-          {[0, 1, 2, 3, 4].map((i) => (
-            <span
-              key={i}
-              className={cn("w-1.5 rounded-full transition-all", userSpeaking ? "bg-primary" : "bg-muted")}
-              style={{ height: userSpeaking ? `${45 + Math.sin(i * 1.3) * 35}%` : "20%" }}
-            />
-          ))}
-        </div>
+        <LiveAvatar mode={mode} userSpeaking={userSpeaking} analyser={analyser} avatarText={avatarText} />
 
         <p
           className="min-h-10 max-w-xl text-center text-lg leading-snug text-foreground/90"

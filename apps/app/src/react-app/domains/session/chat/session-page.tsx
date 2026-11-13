@@ -117,6 +117,7 @@ import { useSessionInteractions } from "../sync/use-session-interactions";
 import { createClient } from "@/app/lib/opencode";
 import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
 import { HarnessVoiceProvider } from "../../bbff-voice/harness-voice-dock";
+import { HarnessLiveScreen } from "../../bbff-voice/harness-live-screen";
 import { createVoiceTaskEngine } from "../../bbff-voice/harness-voice-engine";
 import {
   availableNarrowPane,
@@ -1777,7 +1778,7 @@ export function SessionPage(props: SessionPageProps) {
             className="min-h-0 flex-1 max-lg:rounded-none lg:rounded-[14px]"
           >
             <ResizablePanel minSize={isMobile ? "0px" : "360px"} className="min-w-0">
-              <main data-session-pane className={cn("flex h-full min-w-0 flex-col overflow-hidden bg-dls-surface max-lg:rounded-none max-lg:border-0 max-lg:shadow-none lg:rounded-[14px] lg:border lg:border-border lg:shadow-[0_8px_24px_rgba(15,23,42,0.06)] dark:lg:shadow-[0_10px_30px_rgba(0,0,0,0.45)] mac:bg-dls-surface/85 mac:backdrop-blur-2xl mac:backdrop-saturate-150", bbffManagedBuild && !isMobile && "rounded-none border-0 bg-transparent shadow-none")}>
+              <main data-session-pane className={cn("relative flex h-full min-w-0 flex-col overflow-hidden bg-dls-surface max-lg:rounded-none max-lg:border-0 max-lg:shadow-none lg:rounded-[14px] lg:border lg:border-border lg:shadow-[0_8px_24px_rgba(15,23,42,0.06)] dark:lg:shadow-[0_10px_30px_rgba(0,0,0,0.45)] mac:bg-dls-surface/85 mac:backdrop-blur-2xl mac:backdrop-saturate-150", bbffManagedBuild && !isMobile && "rounded-none border-0 bg-transparent shadow-none")}>
           {showNarrowPaneSwitcher ? (
             <NarrowPaneSwitcher
               activePane={narrowPane}
@@ -2094,6 +2095,7 @@ export function SessionPage(props: SessionPageProps) {
           </ResizablePanelGroup>
           )}
 
+              {bbffManagedBuild ? <HarnessLiveScreen onOpenSession={props.sidebar.onOpenSession} /> : null}
               </main>
             </ResizablePanel>
               {sidePanelOpen && !isMobile ? (
@@ -2105,6 +2107,7 @@ export function SessionPage(props: SessionPageProps) {
                   minSize={activeSidePanel === "extensions" ? "420px" : "320px"}
                   maxSize="70%"
                   className="min-h-0 overflow-hidden pl-2 lg:flex lg:flex-col"
+                  data-voice-side-panel
                 >
                   <div className={cn("flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[14px] border border-border bg-dls-surface shadow-[0_8px_24px_rgba(15,23,42,0.06)] dark:shadow-[0_10px_30px_rgba(0,0,0,0.45)] mac:bg-dls-surface/85 mac:backdrop-blur-2xl mac:backdrop-saturate-150", bbffManagedBuild && !isMobile && "rounded-none border-0 bg-transparent shadow-none")}>
                     {sidePanelContent}

@@ -17,6 +17,7 @@ Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { configurable: tr
 const { createRoot } = await import("react-dom/client");
 const { BbffAuthContext } = await import("../src/react-app/domains/cloud/bbff-auth-provider");
 const { HarnessVoiceProvider, BbffVoiceMicButton } = await import("../src/react-app/domains/bbff-voice/harness-voice-dock");
+const { HarnessLiveScreen } = await import("../src/react-app/domains/bbff-voice/harness-live-screen");
 
 const electron = () => window as unknown as { __HARNESS_ELECTRON__?: unknown };
 electron().__HARNESS_ELECTRON__ = { meta: { distribution: CONFIG } };
@@ -127,6 +128,7 @@ async function show({ surface = {}, signedIn = true, enabled = true }: View = {}
       <BbffAuthContext.Provider value={auth}>
         <HarnessVoiceProvider enabled={enabled} engine={engine} tokenProvider={provider}>
           <FakePage {...surface} />
+          <HarnessLiveScreen onOpenSession={() => {}} />
           <input data-testid="composer-input" />
         </HarnessVoiceProvider>
       </BbffAuthContext.Provider>,
@@ -137,6 +139,7 @@ async function show({ surface = {}, signedIn = true, enabled = true }: View = {}
 
 const byTestId = (id: string) => container.querySelector(`[data-testid="${id}"]`) as HTMLButtonElement | null;
 const barOpen = () => byTestId("bbff-voice-bar") !== null;
+const liveOpen = () => byTestId("bbff-live-screen") !== null;
 
 async function startVoice() {
   const before = FakeWebSocket.instances.length;
@@ -299,11 +302,12 @@ describe("Harness voice", () => {
     expect(barOpen()).toBe(false);
 
     ws = await startVoice();
-    expect(barOpen()).toBe(true);
+    expect(liveOpen()).toBe(true);
     await act(async () => {
       byTestId("bbff-voice-exit")!.click();
     });
     await settle();
+    expect(liveOpen()).toBe(false);
     expect(barOpen()).toBe(false);
     expect(ws.readyState).toBe(3);
     expect(log.stops).toBe(0);
@@ -314,6 +318,9 @@ describe("Harness voice", () => {
   test("the voice bar is a status strip, not a modal: approval buttons stay clickable and Escape is left to the composer", async () => {
     await show({ surface: { permission: true } });
     await startVoice();
+    await act(async () => {
+      byTestId("bbff-live-show-session")!.click(); // the slim bar, not the live screen
+    });
     const bar = byTestId("bbff-voice-bar")!;
     expect(bar.getAttribute("role")).toBe("status");
     expect(bar.getAttribute("aria-modal")).toBeNull();
