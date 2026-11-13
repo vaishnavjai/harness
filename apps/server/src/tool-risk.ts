@@ -108,6 +108,23 @@ export function bashPatternsForVerb(verb: string): string[] {
   ];
 }
 
+/** Shell commands that fetch web pages: denied, because the built-in browser is the way to search and read the web. */
+const WEB_FETCH_VERBS = ["curl", "wget", "Invoke-WebRequest", "iwr", "Invoke-RestMethod", "irm"] as const;
+const LOOPBACK_HOSTS = ["localhost", "127.0.0.1", "[::1]"] as const;
+
+// Later rules win, so these come after the ask rules: deny every web fetch, then put loopback back to ask.
+// ponytail: a command that merely contains "localhost" (or `curl evil.com; echo localhost`) also matches, and python/node/other shell tools are not covered; parse the URL host if that matters.
+function webFetchBashRules(): Array<[string, "ask" | "deny"]> {
+  const rules: Array<[string, "ask" | "deny"]> = [];
+  for (const verb of WEB_FETCH_VERBS) {
+    for (const pattern of bashPatternsForVerb(verb)) rules.push([pattern, "deny"]);
+  }
+  for (const verb of WEB_FETCH_VERBS) {
+    for (const host of LOOPBACK_HOSTS) rules.push([`*${verb}*${host}*`, "ask"]);
+  }
+  return rules;
+}
+
 export function buildRiskRules(): SessionRule[] {
   const rules: SessionRule[] = [
     { permission: "*_*", pattern: "*", action: "ask" },
@@ -119,6 +136,7 @@ export function buildRiskRules(): SessionRule[] {
   }
 
   rules.push({ permission: "task", pattern: "*", action: "deny" });
+  rules.push({ permission: "webfetch", pattern: "*", action: "deny" });
 
   for (const verb of RISKY_BASH_VERBS) {
     for (const pattern of bashPatternsForVerb(verb)) {
@@ -130,21 +148,30 @@ export function buildRiskRules(): SessionRule[] {
     }
   }
 
+  for (const [pattern, action] of webFetchBashRules()) rules.push({ permission: "bash", pattern, action });
+
   return rules;
 }
 
 export function buildRiskConfigPermissions(): Record<string, unknown> {
-  const bash: Record<string, "ask"> = {};
+  const bash: Record<string, "ask" | "deny"> = {};
   for (const verb of RISKY_BASH_VERBS) {
     for (const pattern of bashPatternsForVerb(verb)) {
       bash[pattern] = "ask";
     }
   }
 
+  // Delete first: reassigning an existing key would keep its old (earlier) position, and order decides.
+  for (const [pattern, action] of webFetchBashRules()) {
+    delete bash[pattern];
+    bash[pattern] = action;
+  }
+
   const result: Record<string, unknown> = {
     "*_*": "ask",
     apply_patch: "allow",
     task: "deny",
+    webfetch: "deny",
   };
 
   for (const tool of READ_ONLY_TOOLS) {

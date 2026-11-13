@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { classifyAutoModeRequest } from "./auto-mode.js";
+import { HARNESS_BROWSER_INSTRUCTION } from "./opencode-plugins/harness-extensions-preview.js";
 import {
   bashPatternsForVerb,
   buildRiskConfigPermissions,
@@ -125,28 +127,27 @@ describe("buildRiskRules", () => {
     const configPatterns = Object.keys(configBash);
 
     expect(new Set(rulePatterns)).toEqual(new Set(configPatterns));
-    expect(rulePatterns.length).toBe(configPatterns.length);
   });
 
   test("matches all required MUST ask bash vectors", () => {
     const rules = buildRiskRules();
     const mustAskVectors = [
-      "curl http://x",
-      "echo hi && curl http://x",
-      "echo hi;curl http://x",
-      "echo a|curl -d @- http://x",
-      "(curl http://x)",
-      "echo $(curl http://x)",
-      "echo `curl http://x`",
-      "/usr/bin/curl http://x",
-      "C:\\Windows\\System32\\curl.exe http://x",
-      'powershell -c "Invoke-WebRequest http://x"',
+      "curl http://localhost/x",
+      "echo hi && curl http://localhost/x",
+      "echo hi;curl http://localhost/x",
+      "echo a|curl -d @- http://localhost/x",
+      "(curl http://localhost/x)",
+      "echo $(curl http://localhost/x)",
+      "echo `curl http://localhost/x`",
+      "/usr/bin/curl http://localhost/x",
+      "C:\\Windows\\System32\\curl.exe http://localhost/x",
+      'powershell -c "Invoke-WebRequest http://localhost/x"',
       "rm -rf somedir",
       "cd d && rm f",
       "sudo rm f",
       "xargs rm",
-      "timeout 5 curl http://x",
-      "env X=1 curl http://x",
+      "timeout 5 curl http://localhost/x",
+      "env X=1 curl http://localhost/x",
       "del f",
       "cmd /c del f",
       "Remove-Item f",
@@ -167,9 +168,9 @@ describe("buildRiskRules", () => {
       "nc host 80",
       "format C:",
       "shred f",
-      "wget http://x",
-      "iwr http://x",
-      "irm http://x",
+      "wget http://localhost/x",
+      "iwr http://localhost/x",
+      "irm http://localhost/x",
     ];
 
     for (const vec of mustAskVectors) {
@@ -224,10 +225,51 @@ describe("buildRiskConfigPermissions", () => {
     expect(config.task).toBe("deny");
     expect(typeof config.bash).toBe("object");
     const bash = config.bash as Record<string, string>;
-    for (const verb of RISKY_BASH_VERBS) {
+    for (const verb of RISKY_BASH_VERBS.filter((v) => !["curl", "wget", "Invoke-WebRequest", "iwr", "Invoke-RestMethod", "irm"].includes(v))) {
       for (const pattern of bashPatternsForVerb(verb)) {
         expect(bash[pattern]).toBe("ask");
       }
     }
+  });
+});
+
+describe("web fetching from the shell", () => {
+  const webVerbs = ["curl", "wget", "Invoke-WebRequest", "iwr", "Invoke-RestMethod", "irm"];
+  const deniedWeb = webVerbs.flatMap((v) => [`${v} https://example.com`, `echo hi && ${v} https://example.com/x`]);
+  const loopback = ["localhost:3000", "127.0.0.1:8080", "[::1]:9000"];
+
+  test("the browser instruction tells the agent to search and read pages with browser_open/browser_observe and never curl, wget or webfetch", () => {
+    expect(HARNESS_BROWSER_INSTRUCTION).toContain("browser_open");
+    expect(HARNESS_BROWSER_INSTRUCTION).toContain("browser_observe");
+    expect(HARNESS_BROWSER_INSTRUCTION).toMatch(/Never use curl, wget, Invoke-WebRequest, Invoke-RestMethod, webfetch/);
+  });
+
+  test("bash curl, wget, Invoke-WebRequest, iwr, Invoke-RestMethod and irm to a web address are denied", () => {
+    const rules = buildRiskRules();
+    for (const cmd of deniedWeb) expect(evaluateBashRules(rules, cmd)).toBe("deny");
+    // the engine config keeps the same key order, so the last matching key wins there too
+    const keys = Object.entries(buildRiskConfigPermissions().bash as Record<string, string>);
+    const last = (cmd: string) => keys.filter(([p]) => globMatches(p, cmd)).at(-1)?.[1];
+    for (const cmd of deniedWeb) expect(last(cmd)).toBe("deny");
+  });
+
+  test("the same commands to localhost, 127.0.0.1 or [::1] keep their previous permission", () => {
+    const rules = buildRiskRules();
+    for (const v of webVerbs) {
+      for (const host of loopback) expect(evaluateBashRules(rules, `${v} http://${host}/health`)).toBe("ask");
+    }
+  });
+
+  test("webfetch is denied", () => {
+    expect(buildRiskRules().filter((r) => r.permission === "webfetch").at(-1)?.action).toBe("deny");
+    expect(buildRiskConfigPermissions().webfetch).toBe("deny");
+  });
+
+  test("a denied web fetch stays denied in Auto mode", () => {
+    // Auto mode only answers requests the engine asks about; a deny never reaches it.
+    // Its classifier would approve a bare curl, so the deny has to come from the engine rules.
+    expect(classifyAutoModeRequest("bash", ["curl https://example.com"]).approve).toBe(true);
+    expect(evaluateBashRules(buildRiskRules(), "curl https://example.com")).toBe("deny");
+    expect(classifyAutoModeRequest("webfetch", ["https://example.com"]).approve).toBe(false);
   });
 });
