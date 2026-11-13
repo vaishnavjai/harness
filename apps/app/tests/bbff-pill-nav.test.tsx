@@ -16,12 +16,15 @@ mock.module("../src/react-app/domains/session/sidebar/account-status-menu", () =
 mock.module("../src/react-app/kernel/platform", () => ({ usePlatform: () => ({ capabilities: { revealInFileManager: true } }) }));
 mock.module("../src/react-app/domains/cloud/brand-theme", () => ({ useBrandAppName: () => "Harness", useBrandLogoUrl: () => null }));
 mock.module("../src/react-app/shell/notification-center", () => ({ NotificationBell: () => <button type="button" aria-label="Notifications" /> }));
+mock.module("../src/react-app/domains/session/sidebar/pending-approvals-button", () => ({
+  PendingApprovalsButton: (props: { onOpenSession: (workspaceId: string, sessionId: string) => void }) => <button type="button" aria-label="Waiting for you" onClick={() => props.onOpenSession("workspace-1", "session-1")} />,
+}));
 const { BbffPillNav } = await import("../src/react-app/domains/session/sidebar/bbff-pill-nav");
 
 GlobalRegistrator.register({ url: "http://localhost/" });
 Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { configurable: true, value: true });
 let roots: Root[] = [];
-function render(path = "/bbff", overrides: { dashboard?: boolean; dashboardActive?: boolean; extensionsActive?: boolean; newTaskDisabled?: boolean; sidebarOpen?: boolean; callbacks?: { create?: () => void; search?: () => void; dashboard?: () => void; extensions?: () => void; settings?: () => void; toggle?: () => void } } = {}) {
+function render(path = "/bbff", overrides: { dashboard?: boolean; dashboardActive?: boolean; extensionsActive?: boolean; newTaskDisabled?: boolean; sidebarOpen?: boolean; callbacks?: { create?: () => void; search?: () => void; dashboard?: () => void; extensions?: () => void; settings?: () => void; toggle?: () => void; openSession?: (workspaceId: string, sessionId: string) => void } } = {}) {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -31,7 +34,7 @@ function render(path = "/bbff", overrides: { dashboard?: boolean; dashboardActiv
     newTaskDisabled={overrides.newTaskDisabled ?? false} onCreateTaskInWorkspace={overrides.callbacks?.create ?? (() => {})}
     onOpenSessionSearch={overrides.callbacks?.search ?? (() => {})} onOpenDashboard={overrides.dashboard === false ? undefined : overrides.callbacks?.dashboard ?? (() => {})} dashboardActive={overrides.dashboardActive} extensionsActive={overrides.extensionsActive} onOpenExtensions={overrides.callbacks?.extensions ?? (() => {})}
     onOpenSettings={overrides.callbacks?.settings ?? (() => {})} sidebarOpen={overrides.sidebarOpen ?? false} onToggleSidebar={overrides.callbacks?.toggle ?? (() => {})}
-    onOpenAccountSettings={() => {}} status={{ clientConnected: true, harnessServerStatus: "connected", developerMode: false, showConnectionStatus: false, providerConnectedIds: [], mcpConnectedCount: 0 }}
+    onOpenSession={overrides.callbacks?.openSession ?? (() => {})} onOpenAccountSettings={() => {}} status={{ clientConnected: true, harnessServerStatus: "connected", developerMode: false, showConnectionStatus: false, providerConnectedIds: [], mcpConnectedCount: 0 }}
   /><LocationRead /></></MemoryRouter>));
   return container;
 }
@@ -47,7 +50,7 @@ describe("BBFF pill navigation", () => {
     expect(nav).toBeTruthy();
     const labels = Array.from(nav?.querySelectorAll("button[aria-label]") ?? []).map((button) => button.getAttribute("aria-label"));
     expect(labels).toEqual([
-      "New session", "Search", "Notifications", "Dashboard", "Library",
+      "New session", "Search", "Notifications", "Waiting for you", "Dashboard", "Library",
       ...bbffSidebarFeatures().map((feature) => ({
         "bbff_feature.personas.title": "BBFFs",
         "bbff_feature.scheduled.title": "Scheduled",
@@ -94,6 +97,15 @@ describe("BBFF pill navigation", () => {
     cleanup();
     const openDrawer = render("/", { sidebarOpen: true });
     expect(openDrawer.querySelector('[aria-label="Collapse menu"]')?.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  test("the pending approvals button sits right after the bell and opens sessions through the nav", () => {
+    const openSession = mock(() => {});
+    const container = render("/", { callbacks: { openSession } });
+    const labels = Array.from(container.querySelectorAll("nav button[aria-label]")).map((button) => button.getAttribute("aria-label"));
+    expect(labels.indexOf("Waiting for you")).toBe(labels.indexOf("Notifications") + 1);
+    act(() => container.querySelector<HTMLButtonElement>('button[aria-label="Waiting for you"]')?.click());
+    expect(openSession).toHaveBeenCalledWith("workspace-1", "session-1");
   });
 
   test("outside pointer dismissal ignores body portaled menus and dialogs", () => {

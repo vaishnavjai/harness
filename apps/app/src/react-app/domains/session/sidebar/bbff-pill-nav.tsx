@@ -9,6 +9,7 @@ import { isBbffManagedBuild } from "@/app/lib/bbff-mode";
 import { GlassSurface } from "@/react-app/design-system/bbff";
 import { bbffSidebarFeatures, isBbffFeaturePathActive } from "../../../shell/bbff-features";
 import { NotificationBell } from "../../../shell/notification-center";
+import { PendingApprovalsButton } from "./pending-approvals-button";
 import { useBrandAppName, useBrandLogoUrl } from "../../cloud/brand-theme";
 import { AccountStatusMenu, type AccountStatusMenuProps } from "./account-status-menu";
 import type { WorkspaceSessionGroup } from "../../../../app/types";
@@ -28,6 +29,7 @@ type Props = {
   newTaskDisabled: boolean;
   onCreateTaskInWorkspace: (workspaceId: string) => void;
   onOpenSessionSearch?: () => void;
+  onOpenSession: (workspaceId: string, sessionId: string) => void;
   dashboardActive?: boolean;
   onOpenDashboard?: () => void;
   extensionsActive?: boolean;
@@ -76,6 +78,7 @@ export function BbffPillNav(props: Props) {
       {row(SquarePen, label("session.new_task"), props.newTaskDisabled ? undefined : () => props.onCreateTaskInWorkspace(props.selectedWorkspaceId), false, isMacPlatform() ? "⌘N" : "Ctrl+N")}
       {row(Search, label("bbff_pillnav.search"), props.onOpenSessionSearch, false, isMacPlatform() ? "⌘⇧F" : "Ctrl+Shift+F")}
       <div className="flex h-11 w-full shrink-0 items-center gap-1 px-2"><NotificationBell align="start" bbffPill /><span className={`text-[14px] text-[var(--bbff-text-muted)] transition-opacity ${expanded ? "opacity-100" : "sr-only opacity-0"}`}>{label("notifications.title")}</span></div>
+      <div className="flex h-11 w-full shrink-0 items-center gap-1 px-2"><PendingApprovalsButton selectedWorkspaceId={props.selectedWorkspaceId} workspaceSessionGroups={props.workspaceSessionGroups} onOpenSession={props.onOpenSession} /><span className={`text-[14px] text-[var(--bbff-text-muted)] transition-opacity ${expanded ? "opacity-100" : "sr-only opacity-0"}`}>{label("approvals.title")}</span></div>
       {props.onOpenDashboard ? row(Blocks, "Dashboard", props.onOpenDashboard, props.dashboardActive) : null}
       {row(LayoutGrid, label("settings.tab_extensions"), props.onOpenExtensions, props.extensionsActive)}
       {features.map((feature) => row(feature.icon, label(feature.titleKey), () => navigate(feature.path), isBbffFeaturePathActive(feature, location.pathname)))}

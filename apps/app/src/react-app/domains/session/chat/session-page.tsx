@@ -1556,6 +1556,7 @@ export function SessionPage(props: SessionPageProps) {
             newTaskDisabled={props.sidebar.newTaskDisabled}
             onCreateTaskInWorkspace={props.sidebar.onCreateTaskInWorkspace}
             onOpenSessionSearch={props.sidebar.onOpenSessionSearch}
+            onOpenSession={props.sidebar.onOpenSession}
             dashboardActive={props.sidebar.dashboardActive}
             onOpenDashboard={props.sidebar.onOpenDashboard}
             extensionsActive={props.extensionsActive}
