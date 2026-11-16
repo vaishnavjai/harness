@@ -41,6 +41,10 @@ const browserCandidate = {
   source: "reviewed", catalogId: "gmail", name: "Gmail", connectionName: "gmail", kind: "browser-fallback", reviewed: true,
   capabilities: "Your mail, in the built-in browser", hosts: ["mail.google.com"], siteUrl: "https://mail.google.com/",
 };
+const programCandidate = {
+  source: "reviewed", catalogId: "fake-local", name: "Fake Local", connectionName: "fake-local", kind: "local-program", reviewed: true,
+  capabilities: "Runs on this PC.", hosts: ["api.example.com"], program: { runtime: "npx", args: ["-y", "@example/fake-mcp@1.2.3"] },
+};
 const proposal = (...candidates: unknown[]) => ({
   ok: true, kind: "service-connection-proposal", proposalId: "scp_card1", candidates, sourceSessionId: "ses_src",
   note: "Nothing is connected yet; the person must click Connect on the card.",
@@ -270,6 +274,15 @@ describe("service connection card", () => {
     const ui = await renderCard(proposal(oauthCandidate));
     expect(ui.row("linear")?.dataset.state).toBe("connected");
     expect(ui.el("[data-connect-service]")).toBeNull();
+    expect(posts()).toEqual([]);
+  });
+
+  test("a local program says it runs a program on this PC and shows the command", async () => {
+    connections = [];
+    fakeServer(() => Response.json({ name: "fake-local", status: "connected" }));
+    const ui = await renderCard(proposal(programCandidate));
+    expect(ui.row("fake-local")?.textContent).toContain("Runs a program on this PC (npx -y @example/fake-mcp@1.2.3)");
+    expect(ui.row("fake-local")?.textContent).not.toContain("Connects to");
     expect(posts()).toEqual([]);
   });
 

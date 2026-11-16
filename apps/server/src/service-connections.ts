@@ -17,7 +17,7 @@ import {
 
 import { recordGlobalAudit } from "./audit.js";
 import { BBFF_CALENDAR_MCP_NAME } from "./bbff-mcp-gateway.js";
-import { allowServiceHosts } from "./egress-policy.js";
+import { allowServiceHosts, revokeServiceHosts } from "./egress-policy.js";
 import { ApiError } from "./errors.js";
 import {
   completeLocalManagedMcpAuthorization,
@@ -28,7 +28,12 @@ import {
   startLocalManagedMcpAuthorization,
   type ManagedServiceMetadata,
 } from "./local-managed-mcp.js";
-import { ENGINE_GLOBAL_RUNTIME_CONFIG_ID, readGlobalRuntimeMcpConfig } from "./runtime-opencode-config-store.js";
+import {
+  ENGINE_GLOBAL_RUNTIME_CONFIG_ID,
+  readGlobalRuntimeMcpConfig,
+  runtimeMcpMap,
+  writeGlobalRuntimeOpencodeConfig,
+} from "./runtime-opencode-config-store.js";
 import { publishServerEvent } from "./server-events.js";
 import { loopbackFetch } from "./server-fetch.js";
 import { reviewedServices } from "./service-catalog.js";
@@ -40,6 +45,7 @@ const FOLLOW_UP_DEADLINE_MS = 10_000;
 const SAFE_API_KEY = /^[^\s\u0000-\u001f\u007f]+$/;
 
 type RemoteKind = ManagedServiceMetadata["kind"];
+type LocalProgram = Extract<ReviewedService, { kind: "local-program" }>;
 
 type TrustedService = {
   name: string;
@@ -66,6 +72,24 @@ export type ServiceConnections = {
   list: () => Promise<ServiceConnectionSummary[]>;
   disconnect: (name: string) => Promise<void>;
 };
+
+function localProgramsOf(catalog: readonly ReviewedService[]): LocalProgram[] {
+  return catalog.filter((service): service is LocalProgram => service.kind === "local-program");
+}
+
+async function isLocalProgramConnected(config: ServerConfig, program: LocalProgram): Promise<boolean> {
+  return (await readGlobalRuntimeMcpConfig(config, program.id))?.type === "local";
+}
+
+/** At startup, allows the reviewed hosts of every local program that is still connected. */
+export async function restoreLocalProgramHosts(
+  config: ServerConfig,
+  catalog: readonly ReviewedService[] = reviewedServices,
+): Promise<void> {
+  for (const program of localProgramsOf(catalog)) {
+    if (await isLocalProgramConnected(config, program)) allowServiceHosts(program.id, program.hosts);
+  }
+}
 
 function isRemoteKind(kind: string): kind is RemoteKind {
   return kind === "remote-oauth" || kind === "remote-key" || kind === "remote-none";
@@ -235,6 +259,39 @@ export function createServiceConnections(deps: ServiceConnectionsDependencies): 
     return { name, status: "connected" };
   }
 
+  async function removeLocalProgram(name: string): Promise<void> {
+    await writeGlobalRuntimeOpencodeConfig(config, (current) => ({
+      ...current,
+      mcp: Object.fromEntries(Object.entries(runtimeMcpMap(current)).filter(([key]) => key !== name)),
+    }));
+    revokeServiceHosts(name);
+    await deps.unregisterEverywhere(name).catch(() => undefined);
+  }
+
+  async function connectLocalProgram(program: LocalProgram, origin: Origin | undefined): Promise<ServiceConnectResult> {
+    await claimName(program.id);
+    await writeGlobalRuntimeOpencodeConfig(config, (current) => ({
+      ...current,
+      mcp: { ...runtimeMcpMap(current), [program.id]: { type: "local", command: [program.runtime, ...program.args], enabled: true } },
+    }));
+    try {
+      allowServiceHosts(program.id, program.hosts);
+      await deps.registerEverywhere(program.id);
+    } catch (error) {
+      await removeLocalProgram(program.id);
+      throw error;
+    }
+    recordGlobalAudit({
+      kind: "service.connected",
+      actor: "user",
+      subject: program.id,
+      detail: { kind: program.kind, reviewed: true, hosts: program.hosts.join(",") },
+    });
+    notify(program.id, "connected");
+    await followUp(origin, `${readableName(program.name)} is now connected and its tools are available. Continue the person's earlier request.`);
+    return { name: program.id, status: "connected" };
+  }
+
   async function signedInToBrowser(
     candidate: ServiceConnectRequest["candidate"],
     origin: Origin | undefined,
@@ -262,6 +319,8 @@ export function createServiceConnections(deps: ServiceConnectionsDependencies): 
       const { candidate, apiKey, workspaceId, sourceSessionId } = parsed.data;
       const origin = originOf(workspaceId, sourceSessionId);
       if (candidate.kind === "browser-fallback") return signedInToBrowser(candidate, origin);
+      const program = candidate.source === "reviewed" ? localProgramsOf(catalog).find((entry) => entry.id === candidate.catalogId) : undefined;
+      if (program) return connectLocalProgram(program, origin);
       return connectRemote(trustedService(candidate), apiKey, origin);
     },
 
@@ -282,7 +341,21 @@ export function createServiceConnections(deps: ServiceConnectionsDependencies): 
 
     async list() {
       const { connections } = await listLocalManagedMcpConnectionsSafe(config, ENGINE_GLOBAL_RUNTIME_CONFIG_ID);
-      return connections.flatMap((connection) => connection.service
+      const programs: ServiceConnectionSummary[] = [];
+      for (const program of localProgramsOf(catalog)) {
+        if (!(await isLocalProgramConnected(config, program))) continue;
+        programs.push({
+          name: program.id,
+          displayName: program.name,
+          kind: program.kind,
+          reviewed: true,
+          ...(program.icon ? { icon: program.icon } : {}),
+          status: "connected",
+          hosts: program.hosts,
+          lastError: null,
+        });
+      }
+      const remote = connections.flatMap((connection) => connection.service
         ? [{
           name: connection.name,
           displayName: connection.service.displayName,
@@ -294,9 +367,17 @@ export function createServiceConnections(deps: ServiceConnectionsDependencies): 
           lastError: connection.lastError,
         }]
         : []);
+      return [...programs, ...remote];
     },
 
     async disconnect(name) {
+      const program = localProgramsOf(catalog).find((entry) => entry.id === name);
+      if (program && await isLocalProgramConnected(config, program)) {
+        await removeLocalProgram(name);
+        recordGlobalAudit({ kind: "service.disconnected", actor: "user", subject: name, detail: { kind: program.kind, reviewed: true } });
+        notify(name, "removed");
+        return;
+      }
       const existing = await existingServiceConnection(name);
       if (!existing?.service) throw new ApiError(404, "service_not_found", "That connection does not exist");
       await deleteLocalManagedMcp(config, ENGINE_GLOBAL_RUNTIME_CONFIG_ID, name);

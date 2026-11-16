@@ -110,7 +110,11 @@ function CandidateRow({ candidate, client, workspaceId, sourceSessionId, connect
         </span>
       </div>
       <div className="text-muted-foreground">{candidate.capabilities}</div>
-      <div className="text-xs text-muted-foreground">Connects to {candidate.hosts.join(", ")}</div>
+      <div className="text-xs text-muted-foreground">
+        {candidate.program
+          ? `Runs a program on this PC (${candidate.program.runtime} ${candidate.program.args.join(" ")})`
+          : `Connects to ${candidate.hosts.join(", ")}`}
+      </div>
       {error ? <div className="text-xs text-destructive" role="alert">{error}</div> : null}
       {state === "connected" ? <div className="font-medium">Connected</div> : null}
       {state === "signed_in" ? <div className="font-medium">Your assistant has been told you are signed in</div> : null}

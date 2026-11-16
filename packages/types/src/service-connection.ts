@@ -130,7 +130,7 @@ export type ServiceConnectResult = z.infer<typeof serviceConnectResultSchema>
 export const serviceConnectionSummarySchema = z.strictObject({
   name: serviceConnectionNameSchema,
   displayName: z.string(),
-  kind: z.enum(["remote-oauth", "remote-key", "remote-none"]),
+  kind: z.enum(["remote-oauth", "remote-key", "remote-none", "local-program"]),
   reviewed: z.boolean(),
   icon: z.string().optional(),
   status: z.enum(["needs_auth", "connecting", "connected", "reconnect_required"]),

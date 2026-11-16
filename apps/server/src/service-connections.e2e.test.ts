@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { ReviewedService } from "@harness/types/service-connection";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
@@ -13,6 +14,7 @@ import { listLocalManagedMcpConnectionsSafe } from "./local-managed-mcp.js";
 import { ENGINE_GLOBAL_RUNTIME_CONFIG_ID, readGlobalRuntimeMcpConfig, runtimeDbPath, runtimeStorageDir } from "./runtime-opencode-config-store.js";
 import { onServerEvent, type ServerEvent } from "./server-events.js";
 import { startServer } from "./server.js";
+import { createServiceConnections, restoreLocalProgramHosts } from "./service-connections.js";
 import type { ServerConfig } from "./types.js";
 
 type Body = Record<string, unknown>;
@@ -467,5 +469,96 @@ describe("connect, list and disconnect a service", () => {
     const gateway = await connectGateway(after!);
     expect((await gateway.listTools()).tools.map((tool) => tool.name)).toContain("fake_echo");
     await gateway.close();
+  }, 30_000);
+});
+
+const localProgram: ReviewedService = {
+  id: "fake-local",
+  name: "Fake Local",
+  aliases: [],
+  capabilities: "Runs on this PC.",
+  docsUrl: "https://docs.example.com/fake-local",
+  hosts: ["api.example.com"],
+  kind: "local-program",
+  runtime: "npx",
+  args: ["-y", "@example/fake-mcp@1.2.3"],
+};
+
+function localConnections(app: App, overrides: { registerEverywhere?: (name: string) => Promise<void> } = {}) {
+  const registered: string[] = [];
+  const unregistered: string[] = [];
+  const connections = createServiceConnections({
+    config: app.config,
+    registerEverywhere: overrides.registerEverywhere ?? (async (name) => { registered.push(name); }),
+    unregisterEverywhere: async (name) => { unregistered.push(name); },
+    warn: () => undefined,
+    catalog: [localProgram],
+  });
+  const body = (extra: Body = {}) => ({
+    candidate: {
+      source: "reviewed", catalogId: "fake-local", name: "Fake Local", connectionName: "fake-local", kind: "local-program",
+      reviewed: true, capabilities: "Runs on this PC.", hosts: ["api.example.com"],
+      program: { runtime: "npx", args: ["-y", "something-else@9.9.9"] },
+    },
+    workspaceId: "ws_0",
+    sourceSessionId: SOURCE_SESSION,
+    ...extra,
+  });
+  return { connections, registered, unregistered, body };
+}
+
+describe("reviewed local programs", () => {
+  test("a reviewed local program is written as a local engine entry from the catalog, registered, listed and allowed its hosts", async () => {
+    const app = await boot();
+    const local = localConnections(app);
+    expect(allowedServiceHosts("fake-local")).toEqual([]);
+
+    expect(await local.connections.connect(local.body())).toEqual({ name: "fake-local", status: "connected" });
+    expect(await readGlobalRuntimeMcpConfig(app.config, "fake-local")).toEqual({
+      type: "local",
+      command: ["npx", "-y", "@example/fake-mcp@1.2.3"],
+      enabled: true,
+    });
+    expect(local.registered).toEqual(["fake-local"]);
+    expect(allowedServiceHosts("fake-local")).toEqual(["api.example.com"]);
+    expect(await local.connections.list()).toEqual([{
+      name: "fake-local", displayName: "Fake Local", kind: "local-program", reviewed: true, status: "connected", hosts: ["api.example.com"], lastError: null,
+    }]);
+    expect(app.events).toContainEqual({ type: "harness.service_connections.changed", properties: { name: "fake-local", status: "connected" } });
+    expect(app.engines[0]!.prompts()).toHaveLength(1);
+    await flushGlobalAudit();
+    expect(await readFile(process.env.HARNESS_AUDIT_LOG!, "utf8")).toContain("service.connected");
+
+    await expect(local.connections.connect(local.body())).rejects.toMatchObject({ code: "service_name_in_use" });
+  }, 30_000);
+
+  test("a local program whose registration fails leaves no entry, registration or host", async () => {
+    const app = await boot();
+    const local = localConnections(app, { registerEverywhere: async () => { throw new Error("engine config could not be written"); } });
+
+    await expect(local.connections.connect(local.body())).rejects.toThrow("engine config could not be written");
+    expect(await readGlobalRuntimeMcpConfig(app.config, "fake-local")).toBeNull();
+    expect(allowedServiceHosts("fake-local")).toEqual([]);
+    expect(local.unregistered).toEqual(["fake-local"]);
+    expect(await local.connections.list()).toEqual([]);
+    expect(app.events.filter((event) => event.properties.status === "connected")).toEqual([]);
+  }, 30_000);
+
+  test("disconnecting a local program removes it everywhere, and a restart allows its hosts again", async () => {
+    const app = await boot();
+    const local = localConnections(app);
+    await local.connections.connect(local.body());
+    resetServiceHostsForTesting();
+    await restoreLocalProgramHosts(app.config, [localProgram]);
+    expect(allowedServiceHosts("fake-local")).toEqual(["api.example.com"]);
+
+    await local.connections.disconnect("fake-local");
+    expect(await readGlobalRuntimeMcpConfig(app.config, "fake-local")).toBeNull();
+    expect(allowedServiceHosts("fake-local")).toEqual([]);
+    expect(local.unregistered).toEqual(["fake-local"]);
+    expect(await local.connections.list()).toEqual([]);
+    expect(app.events).toContainEqual({ type: "harness.service_connections.changed", properties: { name: "fake-local", status: "removed" } });
+    await restoreLocalProgramHosts(app.config, [localProgram]);
+    expect(allowedServiceHosts("fake-local")).toEqual([]);
   }, 30_000);
 });

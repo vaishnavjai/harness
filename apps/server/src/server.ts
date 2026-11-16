@@ -3,7 +3,7 @@ import { createTaskRecovery, setTaskRecovery } from "./task-recovery.js";
 import { startScheduledTasks } from "./scheduled-tasks.js";
 import { registerScheduledTaskRoutes } from "./routes/scheduled-tasks.js";
 import { registerServiceConnectionRoutes } from "./routes/service-connections.js";
-import { createServiceConnections } from "./service-connections.js";
+import { createServiceConnections, restoreLocalProgramHosts } from "./service-connections.js";
 import { readFile, realpath, writeFile, rm, stat } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -872,6 +872,7 @@ export async function startServer(
   const logger = createServerLogger(config);
   try {
     await reconcileLocalManagedMcpRuntimeEntries(config);
+    await restoreLocalProgramHosts(config);
   } catch (error) {
     logger.log("warn", "Failed to reconcile Harness-managed MCP connections during startup.", {
       error: error instanceof Error ? error.message : "unknown",
