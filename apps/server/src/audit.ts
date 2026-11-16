@@ -32,6 +32,11 @@ export function resetGlobalAuditForTesting(): void {
   globalAudit = null;
 }
 
+/** Resolves once every record queued so far is on disk. */
+export function flushGlobalAudit(): Promise<void> {
+  return globalAudit?.flush() ?? Promise.resolve();
+}
+
 function globalAuditLog(): AuditLogger {
   globalAudit ??= createAuditLogger({
     filePath: harnessAuditLogPath(),

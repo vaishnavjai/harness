@@ -9,12 +9,16 @@ import { resetGlobalAuditForTesting } from "./audit.js";
 import { probeCloudEndpointTransport } from "./agent-context-transport-probe.js";
 import {
   EgressBlockedError,
+  allowServiceHosts,
+  allowedServiceHosts,
   assertEgressAllowed,
   egressPolicyFromEnv,
   engineProxyHooks,
   isEgressAllowed,
   productEngineEnv,
   resetEgressAuditForTesting,
+  resetServiceHostsForTesting,
+  revokeServiceHosts,
 } from "./egress-policy.js";
 import { createLocalManagedMcpGuardedFetch } from "./local-managed-mcp-url-guard.js";
 import { externalFetch, loopbackFetch, runtimeDiagnosticFetch } from "./server-fetch.js";
@@ -39,6 +43,7 @@ beforeEach(() => {
   process.env.HARNESS_AUDIT_LOG = join(tempDir, `audit-${testNumber += 1}.log`);
   resetGlobalAuditForTesting();
   resetEgressAuditForTesting();
+  resetServiceHostsForTesting();
 });
 
 afterEach(() => {
@@ -150,6 +155,52 @@ describe("managed MCP fetch", () => {
       const { port } = server.address() as AddressInfo;
       await expect(createLocalManagedMcpGuardedFetch()(`http://127.0.0.1:${port}/mcp`)).rejects.toMatchObject({ code: "egress_blocked" });
       expect(hits).toEqual(["/mcp"]);
+    } finally {
+      server.close();
+    }
+  });
+});
+
+describe("service hosts", () => {
+  test("a service's hosts are allowed once granted and blocked again once revoked, for every egress path", async () => {
+    product("project.example.test");
+    const policy = egressPolicyFromEnv();
+    const hooks = engineProxyHooks(policy);
+    const serviceUrl = "https://mcp.service.example.test/mcp";
+    expect(isEgressAllowed(policy, serviceUrl)).toBe(false);
+    expect(hooks.isAllowed("mcp.service.example.test", 443)).toBe(false);
+    expect(() => assertEgressAllowed(serviceUrl, "managed-mcp")).toThrow(EgressBlockedError);
+    await expect(createLocalManagedMcpGuardedFetch()(serviceUrl)).rejects.toMatchObject({ code: "egress_blocked" });
+
+    allowServiceHosts("notes", ["MCP.service.example.test", "auth.service.example.test"]);
+    expect(allowedServiceHosts("notes")).toEqual(["auth.service.example.test", "mcp.service.example.test"]);
+    expect(isEgressAllowed(policy, serviceUrl)).toBe(true);
+    expect(isEgressAllowed(policy, "https://auth.service.example.test/token")).toBe(true);
+    expect(isEgressAllowed(policy, "http://mcp.service.example.test/mcp")).toBe(false);
+    expect(isEgressAllowed(policy, serviceUrl, { loopbackOnly: true })).toBe(false);
+    expect(isEgressAllowed(policy, "https://unrelated.example.test/")).toBe(false);
+    expect(hooks.isAllowed("mcp.service.example.test", 443)).toBe(true);
+    expect(hooks.isAllowed("mcp.service.example.test", 8443)).toBe(false);
+    expect(() => assertEgressAllowed(serviceUrl, "managed-mcp")).not.toThrow();
+
+    revokeServiceHosts("notes");
+    expect(allowedServiceHosts("notes")).toEqual([]);
+    expect(isEgressAllowed(policy, serviceUrl)).toBe(false);
+    expect(hooks.isAllowed("mcp.service.example.test", 443)).toBe(false);
+  });
+
+  test("a sign-in attempt may reach any host and records each host it touches", async () => {
+    product("project.example.test");
+    process.env.HARNESS_ALLOW_PRIVATE_MCP_URLS = "1";
+    expect(isEgressAllowed(egressPolicyFromEnv(), "https://sign-in.example.test/", { alsoAllow: () => true })).toBe(true);
+    const visited: string[] = [];
+    const server = http.createServer((_req, res) => res.writeHead(200).end("ok"));
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+    try {
+      const { port } = server.address() as AddressInfo;
+      const response = await createLocalManagedMcpGuardedFetch({ onHost: (host) => visited.push(host) })(`http://127.0.0.1:${port}/mcp`);
+      expect(response.status).toBe(200);
+      expect(visited).toEqual(["127.0.0.1"]);
     } finally {
       server.close();
     }

@@ -39,7 +39,10 @@ import {
 import { ApiError } from "./errors.js";
 import { sanitizeDiagnosticString } from "./diagnostic-sanitizer.js";
 import { runtimeStorageDir } from "./runtime-db.js";
+import { allowServiceHosts, revokeServiceHosts } from "./egress-policy.js";
 import {
+  ENGINE_GLOBAL_RUNTIME_CONFIG_ID,
+  isEngineGlobalRuntimeConfigId,
   readRuntimeOpencodeConfig,
   runtimeMcpMap,
   writeRuntimeOpencodeConfig,
@@ -53,6 +56,19 @@ import {
 } from "./local-managed-mcp-url-guard.js";
 
 type LocalManagedMcpStatus = "needs_auth" | "connecting" | "connected" | "reconnect_required";
+
+/** Non-secret facts about a connection made from the chat card. */
+export type ManagedServiceMetadata = {
+  displayName: string;
+  kind: "remote-oauth" | "remote-key" | "remote-none";
+  reviewed: boolean;
+  catalogId?: string;
+  icon?: string;
+  hosts: string[];
+};
+
+/** How a connection signs in when it is not OAuth: absent means OAuth. */
+type StoredAuth = { kind: "api-key"; apiKey: string } | { kind: "none" };
 
 type StoredAuthorization = {
   revision: string;
@@ -74,6 +90,8 @@ type StoredLocalManagedMcpConnection = {
     clientId?: string;
     clientSecret?: string;
   };
+  auth?: StoredAuth;
+  service?: ManagedServiceMetadata;
   status: LocalManagedMcpStatus;
   lastError?: string;
   createdAt: number;
@@ -110,6 +128,7 @@ type LocalManagedMcpIndexEntry = {
     authorizationServerIssuer?: string;
     clientId?: string;
   };
+  service?: ManagedServiceMetadata;
   status: LocalManagedMcpStatus;
   lastError?: string;
   createdAt: number;
@@ -143,6 +162,7 @@ export type LocalManagedMcpPublicConnection = {
   lastError: string | null;
   hasCredential: boolean;
   updatedAt: number;
+  service?: ManagedServiceMetadata;
 };
 
 export type CreateLocalManagedMcpInput = {
@@ -156,6 +176,8 @@ export type CreateLocalManagedMcpInput = {
     clientId?: string;
     clientSecret?: string;
   };
+  auth?: StoredAuth;
+  service?: ManagedServiceMetadata;
 };
 
 const VAULT_AAD = Buffer.from("harness-local-managed-mcp-v1", "utf8");
@@ -251,6 +273,17 @@ function isConnectionStatus(value: unknown): value is LocalManagedMcpStatus {
   return value === "needs_auth" || value === "connecting" || value === "connected" || value === "reconnect_required";
 }
 
+function isServiceMetadata(value: unknown): value is ManagedServiceMetadata {
+  return isRecord(value)
+    && typeof value.displayName === "string"
+    && (value.kind === "remote-oauth" || value.kind === "remote-key" || value.kind === "remote-none")
+    && typeof value.reviewed === "boolean"
+    && (value.catalogId === undefined || typeof value.catalogId === "string")
+    && (value.icon === undefined || typeof value.icon === "string")
+    && Array.isArray(value.hosts)
+    && value.hosts.every((host) => typeof host === "string");
+}
+
 function isVaultIndexEntry(value: unknown): value is LocalManagedMcpIndexEntry {
   if (!isRecord(value) || !isRecord(value.oauth)) return false;
   const oauth = value.oauth;
@@ -264,6 +297,7 @@ function isVaultIndexEntry(value: unknown): value is LocalManagedMcpIndexEntry {
       || (Array.isArray(oauth.requestedScopes) && oauth.requestedScopes.every((scope) => typeof scope === "string")))
     && (oauth.authorizationServerIssuer === undefined || typeof oauth.authorizationServerIssuer === "string")
     && (oauth.clientId === undefined || typeof oauth.clientId === "string")
+    && (value.service === undefined || isServiceMetadata(value.service))
     && isConnectionStatus(value.status)
     && (value.lastError === undefined || typeof value.lastError === "string")
     && typeof value.createdAt === "number"
@@ -334,6 +368,7 @@ function vaultIndexEntry(connection: StoredLocalManagedMcpConnection): LocalMana
       ...(connection.oauth.authorizationServerIssuer ? { authorizationServerIssuer: connection.oauth.authorizationServerIssuer } : {}),
       ...(connection.oauth.clientId ? { clientId: connection.oauth.clientId } : {}),
     },
+    ...(connection.service ? { service: connection.service } : {}),
     status: connection.status,
     ...(connection.lastError === undefined ? {} : { lastError: connection.lastError }),
     createdAt: connection.createdAt,
@@ -404,6 +439,7 @@ function rebuiltConnection(entry: LocalManagedMcpIndexEntry): StoredLocalManaged
       ...(entry.oauth.authorizationServerIssuer ? { authorizationServerIssuer: entry.oauth.authorizationServerIssuer } : {}),
       ...(entry.oauth.clientId ? { clientId: entry.oauth.clientId } : {}),
     },
+    ...(entry.service ? { service: entry.service } : {}),
     status: "reconnect_required",
     lastError: VAULT_RECOVERED_LAST_ERROR,
     createdAt: entry.createdAt,
@@ -421,17 +457,18 @@ function isManagedGatewayRuntimeEntry(entry: Record<string, unknown>): boolean {
 
 /** Best effort: drop managed gateway runtime entries that lost their vault connection. */
 async function pruneOrphanedManagedRuntimeEntries(config: ServerConfig, vault: LocalManagedMcpVault): Promise<void> {
-  for (const workspace of config.workspaces) {
+  const workspaceIds = [...config.workspaces.map((workspace) => workspace.id), ENGINE_GLOBAL_RUNTIME_CONFIG_ID];
+  for (const workspaceId of workspaceIds) {
     try {
-      const mcp = runtimeMcpMap(await readRuntimeOpencodeConfig(config, workspace.id));
+      const mcp = runtimeMcpMap(await readRuntimeOpencodeConfig(config, workspaceId));
       for (const [name, entry] of Object.entries(mcp)) {
         if (!isManagedGatewayRuntimeEntry(entry)) continue;
-        if (vault.connections[connectionKey(workspace.id, name)]) continue;
-        await removeManagedRuntimeEntry(config, workspace.id, name);
+        if (vault.connections[connectionKey(workspaceId, name)]) continue;
+        await removeManagedRuntimeEntry(config, workspaceId, name);
       }
     } catch (error) {
       console.warn(
-        `[managed-mcp] Failed to prune managed runtime entries for workspace ${workspace.id} after vault recovery: ${error instanceof Error ? error.message : String(error)}`,
+        `[managed-mcp] Failed to prune managed runtime entries for workspace ${workspaceId} after vault recovery: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
   }
@@ -521,6 +558,7 @@ function publicConnection(connection: StoredLocalManagedMcpConnection): LocalMan
     lastError: connection.lastError ?? null,
     hasCredential: Boolean(connection.credential),
     updatedAt: connection.updatedAt,
+    ...(connection.service ? { service: connection.service } : {}),
   };
 }
 
@@ -690,24 +728,25 @@ function createPersistence(config: ServerConfig, workspaceId: string, name: stri
 
 async function enterpriseConnection(config: ServerConfig, workspaceId: string, name: string): Promise<EnterpriseMcpConnection> {
   const connection = await withVaultRead(config, (vault) => requireConnection(vault, workspaceId, name));
-  return {
-    id: connection.id,
-    serverUrl: connection.serverUrl,
-    authorization: {
-      type: "oauth",
-      persistence: createPersistence(config, workspaceId, name),
-      configuration: {
-        applicationType: connection.oauth.applicationType,
-        ...(connection.oauth.requestedScopes ? { requestedScopes: connection.oauth.requestedScopes } : {}),
-        ...(connection.oauth.authorizationServerIssuer ? { authorizationServerIssuer: connection.oauth.authorizationServerIssuer } : {}),
-      },
-    },
-  };
+  const authorization: EnterpriseMcpConnection["authorization"] = connection.auth?.kind === "api-key"
+    ? { type: "api-key", token: connection.auth.apiKey }
+    : connection.auth?.kind === "none"
+      ? { type: "none" }
+      : {
+        type: "oauth",
+        persistence: createPersistence(config, workspaceId, name),
+        configuration: {
+          applicationType: connection.oauth.applicationType,
+          ...(connection.oauth.requestedScopes ? { requestedScopes: connection.oauth.requestedScopes } : {}),
+          ...(connection.oauth.authorizationServerIssuer ? { authorizationServerIssuer: connection.oauth.authorizationServerIssuer } : {}),
+        },
+      };
+  return { id: connection.id, serverUrl: connection.serverUrl, authorization };
 }
 
-function enterpriseClient(diagnostics?: EnterpriseMcpDiagnosticEvent[]) {
+function enterpriseClient(diagnostics?: EnterpriseMcpDiagnosticEvent[], onHost?: (host: string) => void) {
   return createEnterpriseMcpClient({
-    fetch: guardedFetch,
+    fetch: onHost ? createLocalManagedMcpGuardedFetch({ onHost }) : guardedFetch,
     clientName: "Harness Local MCP Gateway",
     clientVersion: "1.0.0",
     operationTimeoutMs: 45_000,
@@ -767,8 +806,12 @@ async function removeManagedRuntimeEntry(config: ServerConfig, workspaceId: stri
 export async function reconcileLocalManagedMcpRuntimeEntries(config: ServerConfig): Promise<void> {
   const connections = await withVaultRead(config, (vault) => Object.values(vault.connections));
   for (const connection of connections) {
-    if (!config.workspaces.some((workspace) => workspace.id === connection.workspaceId)) continue;
+    const global = isEngineGlobalRuntimeConfigId(connection.workspaceId);
+    if (!global && !config.workspaces.some((workspace) => workspace.id === connection.workspaceId)) continue;
     await writeManagedRuntimeEntry(config, connection.workspaceId, connection.name, connection.enabled);
+    if (global && connection.service && connection.status === "connected") {
+      allowServiceHosts(connection.name, connection.service.hosts);
+    }
   }
 }
 
@@ -807,6 +850,8 @@ export async function createLocalManagedMcpConnection(config: ServerConfig, inpu
         ...(input.oauth.clientId ? { clientId: input.oauth.clientId } : {}),
         ...(input.oauth.clientSecret ? { clientSecret: input.oauth.clientSecret } : {}),
       },
+      ...(input.auth ? { auth: input.auth } : {}),
+      ...(input.service ? { service: input.service } : {}),
       status: "needs_auth",
       createdAt: now,
       updatedAt: now,
@@ -832,6 +877,7 @@ function indexPublicConnection(entry: LocalManagedMcpIndexEntry): LocalManagedMc
     lastError: entry.lastError ?? null,
     hasCredential: entry.hasCredential,
     updatedAt: entry.updatedAt,
+    ...(entry.service ? { service: entry.service } : {}),
   };
 }
 
@@ -1122,9 +1168,10 @@ async function verifyTools(
   name: string,
   redirectUri: string,
   diagnostics: EnterpriseMcpDiagnosticEvent[],
+  onHost?: (host: string) => void,
 ): Promise<void> {
   const connection = await enterpriseConnection(config, workspaceId, name);
-  await enterpriseClient(diagnostics).listTools({ connection, redirectUri });
+  await enterpriseClient(diagnostics, onHost).listTools({ connection, redirectUri });
   await updateConnectionStatus(config, workspaceId, name, "connected");
 }
 
@@ -1135,13 +1182,15 @@ async function markReconnectWhenCredentialIsGone(
   error: unknown,
   fallback: string,
 ): Promise<boolean> {
-  const { hasCredential, alreadyReconnectRequired } = await withVaultRead(config, (vault) => {
+  const { usesOAuth, hasCredential, alreadyReconnectRequired } = await withVaultRead(config, (vault) => {
     const connection = requireConnection(vault, workspaceId, name);
     return {
+      usesOAuth: connection.auth === undefined,
       hasCredential: Boolean(connection.credential),
       alreadyReconnectRequired: connection.status === "reconnect_required",
     };
   });
+  if (!usesOAuth) return false;
   // A connection that already needs a reconnect keeps its original reason
   // (e.g. the secure-storage recovery copy); later tool-discovery failures
   // must not overwrite it. Every other status still records this error.
@@ -1149,6 +1198,32 @@ async function markReconnectWhenCredentialIsGone(
     await updateConnectionStatus(config, workspaceId, name, "reconnect_required", error instanceof Error ? error.message : fallback);
   }
   return !hasCredential;
+}
+
+/**
+ * A connection made from the chat card may reach whatever hosts its sign-in
+ * names while the person's attempt runs. The hosts it reached are stored on the
+ * connection so they can be allowed once it connects.
+ */
+async function withSignInAttempt<T>(
+  config: ServerConfig,
+  workspaceId: string,
+  name: string,
+  run: (onHost?: (host: string) => void) => Promise<T>,
+): Promise<T> {
+  const { service } = await withVaultRead(config, (vault) => requireConnection(vault, workspaceId, name));
+  if (!service) return run();
+  const reached = new Set<string>();
+  try {
+    return await run((host) => reached.add(host));
+  } finally {
+    await withVaultMutation(config, (vault) => {
+      const stored = vault.connections[connectionKey(workspaceId, name)]?.service;
+      if (!stored) return false;
+      stored.hosts = [...new Set([...stored.hosts, ...reached])].sort();
+      return true;
+    }, (changed) => changed);
+  }
 }
 
 export async function startLocalManagedMcpAuthorization(config: ServerConfig, workspaceId: string, name: string) {
@@ -1163,17 +1238,28 @@ export async function startLocalManagedMcpAuthorization(config: ServerConfig, wo
   const redirectUri = localManagedMcpCallbackUrl(config);
   const diagnostics: EnterpriseMcpDiagnosticEvent[] = [];
   try {
-    const connection = await enterpriseConnection(config, workspaceId, name);
-    const result = await enterpriseClient(diagnostics).connect({ connection, redirectUri, authorizationId });
-    if (result.status === "connected") {
-      await verifyTools(config, workspaceId, name, redirectUri, diagnostics);
-      return { status: "connected" as const };
-    }
-    await updateConnectionStatus(config, workspaceId, name, "needs_auth");
-    return { status: "needs_auth" as const, authorizeUrl: result.authorizeUrl };
+    return await withSignInAttempt(config, workspaceId, name, async (onHost) => {
+      const connection = await enterpriseConnection(config, workspaceId, name);
+      const result = await enterpriseClient(diagnostics, onHost).connect({ connection, redirectUri, authorizationId });
+      if (result.status === "connected") {
+        await verifyTools(config, workspaceId, name, redirectUri, diagnostics, onHost);
+        return { status: "connected" as const };
+      }
+      await updateConnectionStatus(config, workspaceId, name, "needs_auth");
+      return { status: "needs_auth" as const, authorizeUrl: result.authorizeUrl };
+    });
   } catch (error) {
     return rethrowConnectionFailure(config, workspaceId, name, error, diagnostics, "Connection failed");
   }
+}
+
+/** Which connection a signed callback state belongs to. */
+export async function localManagedMcpAuthorizationTarget(
+  config: ServerConfig,
+  state: string,
+): Promise<{ workspaceId: string; name: string }> {
+  const { workspaceId, name } = await verifyAuthorizationState(config, state);
+  return { workspaceId, name };
 }
 
 export async function completeLocalManagedMcpAuthorization(
@@ -1185,15 +1271,17 @@ export async function completeLocalManagedMcpAuthorization(
   const payload = await verifyAuthorizationState(config, state);
   const diagnostics: EnterpriseMcpDiagnosticEvent[] = [];
   try {
-    const connection = await enterpriseConnection(config, payload.workspaceId, payload.name);
-    await enterpriseClient(diagnostics).completeAuthorization({
-      connection,
-      redirectUri: payload.redirectUri,
-      code,
-      authorizationId: state,
-      responseIssuer,
+    await withSignInAttempt(config, payload.workspaceId, payload.name, async (onHost) => {
+      const connection = await enterpriseConnection(config, payload.workspaceId, payload.name);
+      await enterpriseClient(diagnostics, onHost).completeAuthorization({
+        connection,
+        redirectUri: payload.redirectUri,
+        code,
+        authorizationId: state,
+        responseIssuer,
+      });
+      await verifyTools(config, payload.workspaceId, payload.name, payload.redirectUri, diagnostics, onHost);
     });
-    await verifyTools(config, payload.workspaceId, payload.name, payload.redirectUri, diagnostics);
     await writeManagedRuntimeEntry(config, payload.workspaceId, payload.name, true);
     return {
       connection: await getLocalManagedMcpConnection(config, payload.workspaceId, payload.name),
@@ -1244,7 +1332,10 @@ export async function deleteLocalManagedMcp(config: ServerConfig, workspaceId: s
     delete vault.connections[key];
     return true;
   }, (changed) => changed);
-  if (removed) await removeManagedRuntimeEntry(config, workspaceId, name);
+  if (removed) {
+    await removeManagedRuntimeEntry(config, workspaceId, name);
+    if (isEngineGlobalRuntimeConfigId(workspaceId)) revokeServiceHosts(name);
+  }
   return removed;
 }
 

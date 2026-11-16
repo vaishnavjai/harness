@@ -44,14 +44,46 @@ function isLoopbackHostname(hostname: string): boolean {
 
 const NETWORK_SCHEMES = new Set(["http:", "https:", "ws:", "wss:"]);
 
-export function isEgressAllowed(policy: ServerEgressPolicy, input: UrlInput, options: { loopbackOnly?: boolean } = {}): boolean {
+const serviceHostsById = new Map<string, Set<string>>();
+
+/** Hosts of a connected service: allowed from the moment it connects until it is revoked. */
+export function allowServiceHosts(id: string, hosts: readonly string[]): void {
+  serviceHostsById.set(id, new Set(hosts.map((host) => host.trim().toLowerCase()).filter(Boolean)));
+}
+
+export function revokeServiceHosts(id: string): void {
+  serviceHostsById.delete(id);
+}
+
+export function allowedServiceHosts(id: string): string[] {
+  return [...(serviceHostsById.get(id) ?? [])].sort();
+}
+
+export function resetServiceHostsForTesting(): void {
+  serviceHostsById.clear();
+}
+
+function isServiceHost(host: string): boolean {
+  for (const hosts of serviceHostsById.values()) if (hosts.has(host)) return true;
+  return false;
+}
+
+export type EgressCheckOptions = {
+  loopbackOnly?: boolean;
+  /** Extra hosts the caller may reach, such as every hop of one sign-in attempt. */
+  alsoAllow?: (host: string) => boolean;
+};
+
+export function isEgressAllowed(policy: ServerEgressPolicy, input: UrlInput, options: EgressCheckOptions = {}): boolean {
   if (policy.mode !== "product") return true;
   const url = parseUrl(input);
   if (!url) return false;
   if (!NETWORK_SCHEMES.has(url.protocol)) return true;
   if (isLoopbackHostname(url.hostname)) return true;
   if (options.loopbackOnly) return false;
-  return (url.protocol === "https:" || url.protocol === "wss:") && policy.hosts.includes(url.hostname.toLowerCase());
+  if (url.protocol !== "https:" && url.protocol !== "wss:") return false;
+  const host = url.hostname.toLowerCase();
+  return policy.hosts.includes(host) || isServiceHost(host) || (options.alsoAllow?.(host) ?? false);
 }
 
 const recorded = new Set<string>();
@@ -73,7 +105,7 @@ function recordOnce(kind: "network.egress" | "network.blocked", host: string, vi
  * records each host once per process. `loopbackOnly` is for calls that must
  * only ever reach this machine (the engine).
  */
-export function assertEgressAllowed(input: UrlInput, via: EgressVia, options: { loopbackOnly?: boolean; policy?: ServerEgressPolicy } = {}): void {
+export function assertEgressAllowed(input: UrlInput, via: EgressVia, options: EgressCheckOptions & { policy?: ServerEgressPolicy } = {}): void {
   const policy = options.policy ?? egressPolicyFromEnv();
   const url = parseUrl(input);
   const host = url?.host.toLowerCase() ?? "unknown";

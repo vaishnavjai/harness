@@ -3,6 +3,7 @@ import { createTaskRecovery, setTaskRecovery } from "./task-recovery.js";
 import { startScheduledTasks } from "./scheduled-tasks.js";
 import { registerScheduledTaskRoutes } from "./routes/scheduled-tasks.js";
 import { registerServiceConnectionRoutes } from "./routes/service-connections.js";
+import { createServiceConnections } from "./service-connections.js";
 import { readFile, realpath, writeFile, rm, stat } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -122,6 +123,7 @@ import { UiControlMailbox } from "./ui-control.js";
 import { reportUnhandledServerError, isExpectedRequestCancellation } from "./unhandled-error-observer.js";
 import {
   completeLocalManagedMcpAuthorization,
+  localManagedMcpAuthorizationTarget,
   createLocalManagedMcpConnection,
   deleteLocalManagedMcp,
   disconnectLocalManagedMcp,
@@ -151,6 +153,7 @@ import {
   mergeRuntimeProviderUpdate,
   migrateWorkspaceRuntimeConfigToEngineGlobal,
   readEffectiveRuntimeOpencodeConfig,
+  isEngineGlobalRuntimeConfigId,
   readGlobalRuntimeOpencodeConfig,
   readRuntimeOpencodeConfig,
   runtimeDisabledProviderList,
@@ -2333,7 +2336,19 @@ function createRoutes(
   });
 
   registerScheduledTaskRoutes({ routes, config, jsonResponse, readJsonBody, ensureWritable, requireClientScope });
-  registerServiceConnectionRoutes({ routes, jsonResponse });
+  const serviceConnections = createServiceConnections({
+    config,
+    registerEverywhere: async (name) => {
+      await registerMcpInEngines(config, engineMcpServerState, name);
+      await writeHarnessRuntimeConfigFile(config);
+    },
+    unregisterEverywhere: async (name) => {
+      await removeMcpFromEngines(config, engineMcpServerState, name);
+      await writeHarnessRuntimeConfigFile(config);
+    },
+    warn: (message) => logger.log("warn", message),
+  });
+  registerServiceConnectionRoutes({ routes, config, jsonResponse, readJsonBody, ensureWritable, requireClientScope, serviceConnections });
 
   registerSessionGroupRoutes({
     routes,
@@ -3017,7 +3032,7 @@ function createRoutes(
     const firstSignIn = gatewaySession.get() === null;
     gatewaySession.set(body.accessToken);
     recordGlobalAudit({ kind: "gateway.session.set", actor: "user", detail: { storage: "in-memory" } });
-    if (firstSignIn) await registerBbffCalendarInEngines(config, engineMcpServerState);
+    if (firstSignIn) await registerMcpInEngines(config, engineMcpServerState, BBFF_CALENDAR_MCP_NAME);
     return new Response(null, { status: 204 });
   });
 
@@ -3025,7 +3040,7 @@ function createRoutes(
     const wasSignedIn = gatewaySession.get() !== null;
     gatewaySession.clear();
     recordGlobalAudit({ kind: "gateway.session.removed", actor: "user" });
-    if (wasSignedIn) await removeBbffCalendarFromEngines(config, engineMcpServerState);
+    if (wasSignedIn) await removeMcpFromEngines(config, engineMcpServerState, BBFF_CALENDAR_MCP_NAME);
     return new Response(null, { status: 204 });
   });
 
@@ -3815,13 +3830,21 @@ function createRoutes(
     const state = ctx.url.searchParams.get("state") ?? "";
     const code = ctx.url.searchParams.get("code") ?? "";
     if (!state || !code) throw new ApiError(400, "managed_mcp_oauth_callback_invalid", "OAuth callback is missing code or state");
-    const { connection, workspaceId } = await completeLocalManagedMcpAuthorization(config, state, code, ctx.url.searchParams.get("iss") ?? undefined);
-    const workspace = config.workspaces.find((item) => item.id === workspaceId);
-    if (workspace) {
-      await syncRuntimeMcpToOpencodeEngine(config, workspace, [connection.name], undefined, engineMcpServerState).catch(() => undefined);
+    const issuer = ctx.url.searchParams.get("iss") ?? undefined;
+    const target = await localManagedMcpAuthorizationTarget(config, state);
+    let connectedName: string;
+    if (isEngineGlobalRuntimeConfigId(target.workspaceId)) {
+      connectedName = await serviceConnections.completeAuthorization(state, code, issuer);
+    } else {
+      const { connection, workspaceId } = await completeLocalManagedMcpAuthorization(config, state, code, issuer);
+      const workspace = config.workspaces.find((item) => item.id === workspaceId);
+      if (workspace) {
+        await syncRuntimeMcpToOpencodeEngine(config, workspace, [connection.name], undefined, engineMcpServerState).catch(() => undefined);
+      }
+      connectedName = connection.name;
     }
     return new Response(
-      `<!doctype html><meta charset="utf-8"><title>Connected</title><main style="font:16px system-ui;padding:40px;max-width:560px"><h1>Connected</h1><p>${connection.name} is ready in BBFF Desktop. You can close this window.</p><script>setTimeout(()=>window.close(),1200)</script></main>`,
+      `<!doctype html><meta charset="utf-8"><title>Connected</title><main style="font:16px system-ui;padding:40px;max-width:560px"><h1>Connected</h1><p>${connectedName} is ready in BBFF Desktop. You can close this window.</p><script>setTimeout(()=>window.close(),1200)</script></main>`,
       { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } },
     );
   });
@@ -6151,26 +6174,29 @@ function localEngineWorkspaces(config: ServerConfig): WorkspaceInfo[] {
   return config.workspaces.filter((workspace) => workspace.workspaceType !== "remote");
 }
 
-// The calendar is registered only while the person is signed in, so the engine
-// never connects it before the forwarder holds a token. Failures are recorded
-// by the sync itself; sign-in must not fail because an engine is unreachable.
-async function registerBbffCalendarInEngines(
+// An MCP that depends on something that appears later (the calendar needs a
+// sign-in, a connected service needs its vault record) is added to every local
+// engine on demand. Failures are recorded by the sync itself; the caller must
+// not fail because an engine is unreachable.
+async function registerMcpInEngines(
   config: ServerConfig,
   serverState: EngineMcpServerState,
+  name: string,
 ): Promise<void> {
   await Promise.all(localEngineWorkspaces(config).map((workspace) =>
-    syncRuntimeMcpToOpencodeEngine(config, workspace, [BBFF_CALENDAR_MCP_NAME], { throwOnFailure: false }, serverState)
+    syncRuntimeMcpToOpencodeEngine(config, workspace, [name], { throwOnFailure: false }, serverState)
       .catch(() => undefined)
   ));
 }
 
-async function removeBbffCalendarFromEngines(
+async function removeMcpFromEngines(
   config: ServerConfig,
   serverState: EngineMcpServerState,
+  name: string,
 ): Promise<void> {
   await Promise.all(localEngineWorkspaces(config).map(async (workspace) => {
-    deleteEngineMcpRegistration(config, serverState, workspace, BBFF_CALENDAR_MCP_NAME);
-    await disconnectMcpFromOpencodeEngine(config, workspace, BBFF_CALENDAR_MCP_NAME).catch(() => undefined);
+    deleteEngineMcpRegistration(config, serverState, workspace, name);
+    await disconnectMcpFromOpencodeEngine(config, workspace, name).catch(() => undefined);
   }));
 }
 

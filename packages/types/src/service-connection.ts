@@ -103,3 +103,49 @@ export const serviceConnectionResolveResultSchema = z.strictObject({
   candidates: z.array(serviceConnectionCandidateSchema).max(3),
 })
 export type ServiceConnectionResolveResult = z.infer<typeof serviceConnectionResolveResultSchema>
+
+/**
+ * What the card sends when the person clicks Connect. A connect request may carry
+ * a plain-http MCP URL only so a development server can be tried on this PC; the
+ * server still refuses it unless it runs in development mode.
+ */
+export const serviceConnectCandidateSchema = serviceConnectionCandidateSchema.extend({ url: z.url().optional() })
+
+export const serviceConnectRequestSchema = z.strictObject({
+  candidate: serviceConnectCandidateSchema,
+  apiKey: z.string().min(1).max(4096).optional(),
+  workspaceId: z.string().min(1).max(200).optional(),
+  sourceSessionId: z.string().min(1).max(200).nullable().optional(),
+})
+export type ServiceConnectRequest = z.infer<typeof serviceConnectRequestSchema>
+
+/** The answer to a connect request. It never carries a key or a token. */
+export const serviceConnectResultSchema = z.strictObject({
+  name: serviceConnectionNameSchema,
+  status: z.enum(["connected", "needs_auth", "signed_in"]),
+  authorizeUrl: z.url().optional(),
+})
+export type ServiceConnectResult = z.infer<typeof serviceConnectResultSchema>
+
+export const serviceConnectionSummarySchema = z.strictObject({
+  name: serviceConnectionNameSchema,
+  displayName: z.string(),
+  kind: z.enum(["remote-oauth", "remote-key", "remote-none"]),
+  reviewed: z.boolean(),
+  icon: z.string().optional(),
+  status: z.enum(["needs_auth", "connecting", "connected", "reconnect_required"]),
+  hosts: z.array(z.string()),
+  lastError: z.string().nullable(),
+})
+export type ServiceConnectionSummary = z.infer<typeof serviceConnectionSummarySchema>
+
+export const serviceConnectionListSchema = z.strictObject({ connections: z.array(serviceConnectionSummarySchema) })
+export type ServiceConnectionList = z.infer<typeof serviceConnectionListSchema>
+
+export const SERVICE_CONNECTIONS_CHANGED_EVENT = "harness.service_connections.changed"
+
+export const serviceConnectionsChangedPropertiesSchema = z.strictObject({
+  name: serviceConnectionNameSchema,
+  status: z.enum(["connected", "failed", "removed"]),
+})
+export type ServiceConnectionsChangedProperties = z.infer<typeof serviceConnectionsChangedPropertiesSchema>

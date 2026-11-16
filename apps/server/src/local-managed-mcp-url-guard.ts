@@ -233,13 +233,24 @@ async function guardedTransportFetch(input: string | URL, init?: RequestInit): P
   return await undiciFetch(input, requestInit) as unknown as Response;
 }
 
-export function createLocalManagedMcpGuardedFetch(): FetchLike {
+export type GuardedFetchOptions = {
+  /**
+   * Marks a sign-in attempt: every host the attempt reaches, redirects included,
+   * is reported here and allowed for this attempt only. The private-address and
+   * HTTPS checks still apply to each hop.
+   */
+  onHost?: (host: string) => void;
+};
+
+export function createLocalManagedMcpGuardedFetch(options: GuardedFetchOptions = {}): FetchLike {
+  const { onHost } = options;
   return async (input, init) => {
     let current = new URL(String(input));
     let currentInit: RequestInit = { ...init, redirect: "manual" };
     for (let redirectCount = 0; ; redirectCount += 1) {
       // Every hop, redirects included, must be on the allow-list in product mode.
-      assertEgressAllowed(current, "managed-mcp");
+      onHost?.(current.hostname.toLowerCase());
+      assertEgressAllowed(current, "managed-mcp", onHost ? { alsoAllow: () => true } : {});
       const parsed = parseHttpUrl(current.toString());
       if (!allowPrivateUrls() && parsed.protocol !== "https:") {
         throw new LocalManagedMcpPrivateUrlError(current.toString(), "managed MCP egress requires HTTPS");
