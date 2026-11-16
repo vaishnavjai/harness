@@ -2672,6 +2672,11 @@ export default {
   "bbff_feature.scheduled.delete_title": "Delete this task?",
   "bbff_feature.scheduled.delete_message": "\"{name}\" and its run history will be removed. This cannot be undone.",
   "bbff_feature.scheduled.action_failed": "That did not work: {reason}",
+  "bbff_feature.connected_services.title": "Connected services",
+  "bbff_feature.connected_services.settings_description": "The services your assistant is connected to. Disconnect one to remove its access.",
+  "bbff_feature.connected_services.empty": "No services are connected yet. Ask your assistant to connect one.",
+  "bbff_feature.connected_services.disconnect": "Disconnect",
+  "bbff_feature.connected_services.action_failed": "That did not work: {reason}",
   // ---- BBFF feature strings: END ----
 } as const;
 

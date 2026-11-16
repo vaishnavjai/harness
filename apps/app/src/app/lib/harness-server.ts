@@ -9,6 +9,7 @@ import {
   type AgentContextDiagnosticsRequest,
 } from "@harness/types/agent-context-diagnostics";
 import { normalizeBaseUrl } from "@harness/types/url";
+import type { ServiceConnectRequest, ServiceConnectResult, ServiceConnectionList } from "@harness/types/service-connection";
 import {
   AGENT_CONTEXT_DIAGNOSTICS_REQUEST_TIMEOUT_MS,
   requestAgentContextDiagnosticsPayload,
@@ -1702,6 +1703,17 @@ export function createHarnessServerClient(options: { baseUrl: string; token?: st
       }),
     deleteScheduledTask: async (taskId: string) => {
       await requestJson<unknown>(baseUrl, `/scheduled-tasks/${encodeURIComponent(taskId)}`, {
+        token, hostToken, method: "DELETE", timeoutMs: timeouts.config,
+      });
+    },
+    listServiceConnections: (signal?: AbortSignal) =>
+      requestJson<ServiceConnectionList>(baseUrl, "/service-connections", { token, hostToken, signal, timeoutMs: timeouts.config }),
+    connectService: (body: ServiceConnectRequest) =>
+      requestJson<ServiceConnectResult>(baseUrl, "/service-connections", {
+        token, hostToken, method: "POST", body, timeoutMs: timeouts.cloudMcpReconcile,
+      }),
+    disconnectService: async (name: string) => {
+      await requestJson<unknown>(baseUrl, `/service-connections/${encodeURIComponent(name)}`, {
         token, hostToken, method: "DELETE", timeoutMs: timeouts.config,
       });
     },

@@ -44,6 +44,7 @@ import { GrepTool } from "@/components/tools/grep"
 import { LspTool } from "@/components/tools/lsp"
 import { QuestionTool } from "@/components/tools/question"
 import { ScheduledTaskProposalTool, isScheduledProposalToolPart } from "@/components/tools/scheduled-task-proposal"
+import { ServiceConnectionTool, isServiceConnectionToolPart } from "@/components/tools/service-connection-card"
 import { SkillTool } from "@/components/tools/skill"
 import { TodoWriteTool } from "@/components/tools/todowrite"
 import { WebfetchTool } from "@/components/tools/webfetch"
@@ -314,6 +315,10 @@ const ToolMessageInner = ({ part }: ToolMessageProps) => {
 
   if (part.type === "dynamic-tool" && isScheduledProposalToolPart(part)) {
     return <ScheduledTaskProposalTool part={part} />
+  }
+
+  if (part.type === "dynamic-tool" && isServiceConnectionToolPart(part)) {
+    return <ServiceConnectionTool part={part} />
   }
 
   // Harness's own connection reports render as the native card: the host is

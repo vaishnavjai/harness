@@ -2,7 +2,9 @@ import type { UIMessage } from "ai";
 import { create } from "zustand";
 import type { FilePart, Part, PermissionRequest, PermissionV2Request, QuestionRequest, Session, SessionStatus, Todo } from "@opencode-ai/sdk/v2/client";
 
+import { SERVICE_CONNECTIONS_CHANGED_EVENT } from "@harness/types/service-connection";
 import { getReactQueryClient } from "../../../infra/query-client";
+import { SERVICE_CONNECTIONS_QUERY_KEY } from "../../connections/service-connections-query";
 import { readGatewayUsageScope } from "@/app/lib/gateway-usage-scope";
 import { refreshGatewayUsageAfterCompletion } from "../../cloud/gateway-usage-refresh";
 import { gatewayUsageQueryPrefix } from "../../cloud/gateway-usage-state";
@@ -1127,6 +1129,11 @@ function applyEvent(entry: SyncEntry, workspaceId: string, event: OpencodeEvent)
     if (!props.sessionID || !props.todos) return;
     if (!isTrackedSession(entry, props.sessionID)) return;
     queryClient.setQueryData(todoKey(workspaceId, props.sessionID), props.todos);
+    return;
+  }
+
+  if (event.type === SERVICE_CONNECTIONS_CHANGED_EVENT) {
+    void queryClient.invalidateQueries({ queryKey: SERVICE_CONNECTIONS_QUERY_KEY });
     return;
   }
 
