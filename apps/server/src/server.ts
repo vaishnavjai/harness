@@ -49,7 +49,7 @@ import {
   type McpAppLaunchContext,
 } from "./mcp-app-host.js";
 import { CONNECT_MCP_SERVER_NAME_PREFIX } from "./connect-mcp-server-catalog.js";
-import { handleBbffMcpGateway } from "./bbff-mcp-gateway.js";
+import { BBFF_CALENDAR_MCP_NAME, bbffMcpRuntimeEntries, handleBbffMcpGateway } from "./bbff-mcp-gateway.js";
 import {
   buildMcpAppSandboxCsp,
   MCP_APP_SANDBOX_PROXY_CSS,
@@ -2992,14 +2992,18 @@ function createRoutes(
     if (!isRecord(body) || !isValidGatewayAccessToken(body.accessToken)) {
       throw new ApiError(400, "invalid_payload", "accessToken must be a non-empty string of at most 8192 characters");
     }
+    const firstSignIn = gatewaySession.get() === null;
     gatewaySession.set(body.accessToken);
     recordGlobalAudit({ kind: "gateway.session.set", actor: "user", detail: { storage: "in-memory" } });
+    if (firstSignIn) await registerBbffCalendarInEngines(config, engineMcpServerState);
     return new Response(null, { status: 204 });
   });
 
   addRoute(routes, "DELETE", "/gateway-session", "client", async () => {
+    const wasSignedIn = gatewaySession.get() !== null;
     gatewaySession.clear();
     recordGlobalAudit({ kind: "gateway.session.removed", actor: "user" });
+    if (wasSignedIn) await removeBbffCalendarFromEngines(config, engineMcpServerState);
     return new Response(null, { status: 204 });
   });
 
@@ -4982,7 +4986,7 @@ async function runRuntimeMcpSyncToOpencodeEngine(
   }
 
   const runtimeConfig = await readEffectiveRuntimeOpencodeConfig(config, workspace.id);
-  const entries = Object.entries(runtimeMcpMap(runtimeConfig)).filter(
+  const entries = Object.entries({ ...runtimeMcpMap(runtimeConfig), ...bbffMcpRuntimeEntries(config) }).filter(
     ([name]) => !name.startsWith(CONNECT_MCP_SERVER_NAME_PREFIX)
       && (!onlyNames || onlyNames.includes(name)),
   );
@@ -6119,6 +6123,33 @@ async function disconnectMcpFromOpencodeEngine(
       body,
     });
   }
+}
+
+function localEngineWorkspaces(config: ServerConfig): WorkspaceInfo[] {
+  return config.workspaces.filter((workspace) => workspace.workspaceType !== "remote");
+}
+
+// The calendar is registered only while the person is signed in, so the engine
+// never connects it before the forwarder holds a token. Failures are recorded
+// by the sync itself; sign-in must not fail because an engine is unreachable.
+async function registerBbffCalendarInEngines(
+  config: ServerConfig,
+  serverState: EngineMcpServerState,
+): Promise<void> {
+  await Promise.all(localEngineWorkspaces(config).map((workspace) =>
+    syncRuntimeMcpToOpencodeEngine(config, workspace, [BBFF_CALENDAR_MCP_NAME], { throwOnFailure: false }, serverState)
+      .catch(() => undefined)
+  ));
+}
+
+async function removeBbffCalendarFromEngines(
+  config: ServerConfig,
+  serverState: EngineMcpServerState,
+): Promise<void> {
+  await Promise.all(localEngineWorkspaces(config).map(async (workspace) => {
+    deleteEngineMcpRegistration(config, serverState, workspace, BBFF_CALENDAR_MCP_NAME);
+    await disconnectMcpFromOpencodeEngine(config, workspace, BBFF_CALENDAR_MCP_NAME).catch(() => undefined);
+  }));
 }
 
 async function requireApproval(

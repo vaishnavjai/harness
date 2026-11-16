@@ -7,6 +7,7 @@
 import { gatewayToken, authorizeLocalManagedMcpGateway } from "./local-managed-mcp.js";
 import { gatewaySession } from "./gateway-session.js";
 import { parseGatewayBaseUrl } from "./harness-runtime-config.js";
+import { serverOrigin } from "./local-managed-mcp.js";
 import { externalFetch } from "./server-fetch.js";
 import type { ServerConfig } from "./types.js";
 
@@ -14,11 +15,10 @@ export const BBFF_MCP_FUNCTIONS: Record<string, string> = { calendar: "bbff-cale
 /** Fixed "workspace" for the HMAC: these MCPs are global, not per workspace. */
 const BBFF_MCP_SCOPE = "bbff-global";
 const FORWARD_TIMEOUT_MS = 30_000;
-/** The engine can initialize before the renderer pushes the user token (seen ~17 ms apart). */
-export const SIGN_IN_WAIT_MS = 15_000;
-const SIGN_IN_POLL_MS = 250;
 export const SIGN_IN_MESSAGE = "Sign in to BBFF to use the calendar.";
 export const UPSTREAM_FAILED_MESSAGE = "The BBFF calendar could not be reached. Try again.";
+
+export const BBFF_CALENDAR_MCP_NAME = "bbff-calendar";
 
 export function bbffMcpToken(config: ServerConfig, name: string): string {
   return gatewayToken(config, BBFF_MCP_SCOPE, name);
@@ -28,6 +28,23 @@ export function bbffMcpToken(config: ServerConfig, name: string): string {
 export function bbffFunctionsBase(): string | null {
   const model = parseGatewayBaseUrl(process.env.HARNESS_GATEWAY_BASE_URL);
   return model ? model.replace(/\/[^/]+$/, "") : null;
+}
+
+/**
+ * Engine registration for the BBFF-hosted MCPs. Empty until the person is
+ * signed in, so the engine never connects before the forwarder has a token.
+ */
+export function bbffMcpRuntimeEntries(config: ServerConfig): Record<string, Record<string, unknown>> {
+  if (!bbffFunctionsBase() || !gatewaySession.get()) return {};
+  return {
+    [BBFF_CALENDAR_MCP_NAME]: {
+      type: "remote",
+      url: `${serverOrigin(config)}/mcp/bbff/calendar`,
+      headers: { Authorization: `Bearer ${bbffMcpToken(config, "calendar")}` },
+      oauth: false,
+      enabled: true,
+    },
+  };
 }
 
 function json(status: number, body: unknown): Response {
@@ -48,7 +65,6 @@ export async function handleBbffMcpGateway(
   request: Request,
   name: string,
   fetchImpl: (url: string, init?: RequestInit) => Promise<Response> = externalFetch,
-  wait: { waitMs: number; pollMs: number } = { waitMs: SIGN_IN_WAIT_MS, pollMs: SIGN_IN_POLL_MS },
 ): Promise<Response> {
   const host = request.headers.get("host") ?? new URL(request.url).host;
   if (host !== `127.0.0.1:${config.port}` && host !== `localhost:${config.port}`) {
@@ -65,15 +81,7 @@ export async function handleBbffMcpGateway(
   if (!fn) return json(404, { error: "not_found" });
 
   const base = bbffFunctionsBase();
-  let userToken = gatewaySession.get();
-  // ponytail: polling; a gatewaySession subscription is the upgrade.
-  if (base) {
-    const deadline = Date.now() + wait.waitMs;
-    while (!userToken && Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, Math.min(wait.pollMs, Math.max(deadline - Date.now(), 0))));
-      userToken = gatewaySession.get();
-    }
-  }
+  const userToken = gatewaySession.get();
   if (!base || !userToken) {
     const id = await requestId(request);
     // A notification has no id and expects no reply body.

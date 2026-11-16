@@ -50,8 +50,6 @@ import {
 import { CONNECT_MCP_SERVER_NAME_PREFIX } from "./connect-mcp-server-catalog.js";
 import { HARNESS_AGENT_PROMPT } from "./harness-agent-prompt.js";
 import { BBFF_PROVIDER_ID } from "./gateway-session.js";
-import { bbffMcpToken } from "./bbff-mcp-gateway.js";
-import { serverOrigin } from "./local-managed-mcp.js";
 
 /** Model calls an unattended scheduled run may take before the engine forces a final answer. */
 const SCHEDULED_AGENT_STEPS = 50;
@@ -88,12 +86,11 @@ export async function buildHarnessRuntimeConfigObject(
   // engine-pool fingerprint. Per-workspace MCPs reach the engine through the
   // dynamic push path instead.
   const runtimeConfig = config ? await readGlobalRuntimeOpencodeConfig(config) : {};
-  return buildHarnessRuntimeConfigObjectFromSnapshot(runtimeConfig, config);
+  return buildHarnessRuntimeConfigObjectFromSnapshot(runtimeConfig);
 }
 
 export function buildHarnessRuntimeConfigObjectFromSnapshot(
   runtimeConfig: RuntimeOpencodeConfig,
-  serverConfig?: ServerConfig,
 ): Record<string, unknown> {
   const gatewayBaseUrl = parseGatewayBaseUrl(process.env.HARNESS_GATEWAY_BASE_URL);
   // OpenCode Zen is a hosted model service nobody configured; model traffic
@@ -221,22 +218,8 @@ export function buildHarnessRuntimeConfigObjectFromSnapshot(
       ...runtimePluginList(runtimeConfig),
     ],
     disabled_providers: disabledProviders,
-    mcp: {
-      ...Object.fromEntries(Object.entries(runtimeMcpMap(runtimeConfig))
-        .filter(([name]) => !name.startsWith(CONNECT_MCP_SERVER_NAME_PREFIX))),
-      // Computed here, never stored: the engine reaches BBFF calendar through the local forwarder.
-      ...(gatewayBaseUrl && serverConfig
-        ? {
-            "bbff-calendar": {
-              type: "remote",
-              url: `${serverOrigin(serverConfig)}/mcp/bbff/calendar`,
-              headers: { Authorization: `Bearer ${bbffMcpToken(serverConfig, "calendar")}` },
-              oauth: false,
-              enabled: true,
-            },
-          }
-        : {}),
-    },
+    mcp: Object.fromEntries(Object.entries(runtimeMcpMap(runtimeConfig))
+      .filter(([name]) => !name.startsWith(CONNECT_MCP_SERVER_NAME_PREFIX))),
     ...(Object.keys(provider).length ? { provider } : {}),
     ...(gatewayBaseUrl
       ? {
