@@ -404,6 +404,8 @@ export type PendingPermission = Omit<ApiPermissionRequest, "always"> & {
   v2?: Pick<PermissionV2Request, "action" | "resources" | "save">;
   /** Development-only deterministic UI proof request; never comes from OpenCode. */
   evaluation?: true;
+  /** Set by the Harness server when it will answer this ask itself (auto mode, unattended run). */
+  harnessAutoAnswer?: boolean;
 };
 
 export type PendingQuestion = QuestionRequest & {

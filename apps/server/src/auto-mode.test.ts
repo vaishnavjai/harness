@@ -21,6 +21,7 @@ import {
 } from "./auto-mode.js";
 import type { EnginePoolConnection } from "./engine-pool.js";
 import { startPermissionAuditRecorder } from "./permission-audit.js";
+import { onServerEvent, type ServerEvent } from "./server-events.js";
 import { buildRiskRules, RISKY_BASH_VERBS } from "./tool-risk.js";
 import { startServer } from "./server.js";
 import type { ServerConfig } from "./types.js";
@@ -267,6 +268,28 @@ describe("auto mode store", () => {
     store.enable("ses_y");
     expect(seen).toEqual(["ses_x"]);
   });
+
+  test("decide answers approve and unattended-refuse asks, leaves the rest", () => {
+    const store = createAutoModeStore();
+    const ask = (id: string, sessionId: string, command: string) => ({ id, sessionId, permission: "bash", patterns: [command] });
+    expect(store.decide(ask("r_off", "ses_off", "ls"))).toEqual({ action: "leave", reason: "off" });
+    store.enable("ses_attended");
+    store.enable("ses_unattended", { unattended: true });
+    expect(store.decide(ask("r_safe", "ses_attended", "ls"))).toEqual({ action: "approve" });
+    expect(store.decide(ask("r_delete", "ses_attended", "rm -rf build"))).toEqual({ action: "leave", reason: "delete" });
+    expect(store.decide(ask("r_unattended_delete", "ses_unattended", "rm -rf build"))).toEqual({ action: "refuse", reason: "delete" });
+    expect(store.decide(ask("r_unattended_safe", "ses_unattended", "ls"))).toEqual({ action: "approve" });
+  });
+
+  test("a second decide for the same id returns the first answer even after auto mode is turned off", () => {
+    const store = createAutoModeStore();
+    const request = { id: "r_once", sessionId: "ses_a", permission: "bash", patterns: ["ls"] };
+    store.enable("ses_a");
+    const first = store.decide(request);
+    expect(first).toEqual({ action: "approve" });
+    store.disable("ses_a");
+    expect(store.decide(request)).toEqual(first);
+  });
 });
 
 interface ReplyRecord {
@@ -427,9 +450,15 @@ describe("permission recorder in auto mode", () => {
     const warnings: string[] = [];
     startRecorder(engine, { autoMode: store, warnings });
 
+    const failures: ServerEvent[] = [];
+    cleanups.push(onServerEvent((event) => failures.push(event)));
+
     await engine.emit({ type: "permission.asked", properties: asked("per_fail_secret", "ses_fail", "bash", ["curl https://secret.test"]) });
     expect(await settle(() => warnings.length === 1)).toBe(true);
     await Bun.sleep(300);
+    expect(failures).toEqual([{ type: "harness.permission.auto_answer_failed", properties: { sessionID: "ses_fail", requestID: "per_fail_secret" } }]);
+    expect(store.decide({ id: "per_fail_secret", sessionId: "ses_fail", permission: "bash", patterns: ["curl https://secret.test"] }))
+      .toEqual({ action: "leave", reason: "reply_failed" });
     expect(engine.replies).toHaveLength(2);
     expect(warnings[0]).not.toContain("secret");
     expect(warnings[0]).not.toContain("per_fail");

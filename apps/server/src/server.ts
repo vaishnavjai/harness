@@ -73,7 +73,8 @@ import {
   setProviderKey,
 } from "./provider-key-vault.js";
 import { gatewaySession, isValidGatewayAccessToken } from "./gateway-session.js";
-import { autoModeStore, isValidAutoModeSessionId } from "./auto-mode.js";
+import { autoModeStore, isValidAutoModeSessionId, withAutoAnswerFlag } from "./auto-mode.js";
+import { onServerEvent } from "./server-events.js";
 import { ReloadEventStore } from "./events.js";
 import { computeReloadFingerprint } from "./reload-fingerprint.js";
 import { startReloadWatchers } from "./reload-watcher.js";
@@ -1676,7 +1677,7 @@ async function proxyEngineAggregateRead(input: {
       const identity = pendingItemIdentity(item);
       if (seen.has(identity)) continue;
       seen.add(identity);
-      items.push(item);
+      items.push(result.connection.role === "primary" && isRecord(item) ? withAutoAnswerFlag(item) : item);
     }
   }
   if (containerKey && isRecord(primary.payload)) {
@@ -1699,6 +1700,16 @@ function parseSsePayload(frame: string): unknown {
   }
 }
 
+/** The merged stream's frame for a primary-engine permission ask, flagged when the server will answer it. */
+function flagAutoAnswerFrame(frame: string): string {
+  if (!frame.includes('"permission.asked"')) return frame;
+  const payload = parseSsePayload(frame);
+  if (!isRecord(payload) || payload.type !== "permission.asked" || !isRecord(payload.properties)) return frame;
+  const flagged = withAutoAnswerFlag(payload.properties);
+  if (flagged === payload.properties) return frame;
+  return `data: ${JSON.stringify({ ...payload, properties: flagged })}`;
+}
+
 function mergedEventBody(input: {
   pool: EnginePool;
   streams: Array<{ connection: EnginePoolConnection; body: ReadableStream<Uint8Array> }>;
@@ -1708,13 +1719,18 @@ function mergedEventBody(input: {
   const readers = input.streams.map((entry) => ({ connection: entry.connection, reader: entry.body.getReader() }));
   let cancelled = false;
   let pingTimer: ReturnType<typeof setInterval> | null = null;
+  let unsubscribeServerEvents: (() => void) | null = null;
   return new ReadableStream<Uint8Array>({
     start(controller) {
       let active = readers.length;
       let closed = false;
+      unsubscribeServerEvents = onServerEvent((event) => {
+        if (!closed && !cancelled) controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+      });
       const close = () => {
         if (closed) return;
         closed = true;
+        unsubscribeServerEvents?.();
         if (pingTimer) clearInterval(pingTimer);
         input.lease.signal.removeEventListener("abort", abort);
         input.lease.release();
@@ -1745,7 +1761,10 @@ function mergedEventBody(input: {
               for (const frame of parsed.frames) {
                 const forward = mode === "forward"
                   || (mode === "filter" && input.pool.shouldForwardEvent(entry.connection.generationId, parseSsePayload(frame)));
-                if (forward) controller.enqueue(encoder.encode(`${frame}\n\n`));
+                if (forward) {
+                  const out = entry.connection.role === "primary" ? flagAutoAnswerFrame(frame) : frame;
+                  controller.enqueue(encoder.encode(`${out}\n\n`));
+                }
               }
             }
             if (parsed.overflow) {
@@ -1779,6 +1798,7 @@ function mergedEventBody(input: {
     },
     async cancel(reason) {
       cancelled = true;
+      unsubscribeServerEvents?.();
       if (pingTimer) clearInterval(pingTimer);
       input.lease.release();
       await Promise.all(readers.map((entry) => entry.reader.cancel(reason).catch(() => undefined)));

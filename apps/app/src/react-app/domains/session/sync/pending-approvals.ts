@@ -1,17 +1,13 @@
 // Every permission ask and question the desktop is waiting on, across the
 // workspaces whose streams are running. No store of its own: it reads the
 // waiting index and the per-session ask caches the stream already keeps.
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import type { PendingPermission, PendingQuestion } from "@/app/types";
 import { useQueryCacheArrayState } from "@/react-app/infra/query-cache-state";
 import { getReactQueryClient } from "@/react-app/infra/query-client";
 import { useSessionActivityStore } from "../status/session-activity-store";
 import { permissionKey, questionKey } from "./session-sync";
-
-// ponytail: a fixed 1.5 s grace hides asks that auto mode or an unattended run
-// answers server-side; make it a setting only if that window proves wrong.
-export const pendingApprovalGraceMs = 1500;
 
 type Waiting = Record<string, Record<string, unknown>>;
 type RowBase = { workspaceId: string; sessionId: string; id: string; receivedAt: number };
@@ -35,6 +31,7 @@ export function buildPendingApprovalRows(
   }
   const rows: PendingApprovalRow[] = [];
   for (const permission of permissions) {
+    if (permission.harnessAutoAnswer) continue;
     const workspaceId = workspaceBySession.get(permission.sessionID);
     if (workspaceId) rows.push({ kind: "permission", workspaceId, sessionId: permission.sessionID, id: permission.id, receivedAt: permission.receivedAt, permission });
   }
@@ -60,10 +57,6 @@ export function pendingApprovalRows(): PendingApprovalRow[] {
   return buildPendingApprovalRows(waiting, permissions, questions);
 }
 
-export function visibleApprovals(rows: readonly PendingApprovalRow[], now: number, graceMs = pendingApprovalGraceMs) {
-  return rows.filter((row) => now - row.receivedAt >= graceMs);
-}
-
 export function usePendingApprovals(): PendingApprovalRow[] {
   const waiting = useSessionActivityStore((state) => state.waitingByWorkspaceId);
   const targets = useMemo(
@@ -78,17 +71,5 @@ export function usePendingApprovals(): PendingApprovalRow[] {
     useMemo(() => targets.map((target) => questionKey(target.workspaceId, target.sessionId)), [targets]),
     emptyAsks,
   );
-  const rows = useMemo(() => buildPendingApprovalRows(waiting, permissions, questions), [waiting, permissions, questions]);
-  const [now, setNow] = useState(() => Date.now());
-  const nextDue = rows.reduce<number | null>((due, row) => {
-    const at = row.receivedAt + pendingApprovalGraceMs;
-    return at > now && (due === null || at < due) ? at : due;
-  }, null);
-  useEffect(() => {
-    if (nextDue === null) return;
-    const timer = setTimeout(() => setNow(Date.now()), Math.max(0, nextDue - Date.now()) + 1);
-    return () => clearTimeout(timer);
-  }, [nextDue]);
-  // `now` only re-evaluates the grace; the timer above fires when the next row ages in.
-  return useMemo(() => visibleApprovals(rows, Date.now()), [rows, now]);
+  return useMemo(() => buildPendingApprovalRows(waiting, permissions, questions), [waiting, permissions, questions]);
 }

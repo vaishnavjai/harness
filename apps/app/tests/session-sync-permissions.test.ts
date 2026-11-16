@@ -6,6 +6,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 
 import { createClient } from "../src/app/lib/opencode";
+import * as notifications from "../src/react-app/shell/desktop-notifications";
 import { replyToPermission, replyToQuestion, useSessionInteractions, type UseSessionInteractionsInput } from "../src/react-app/domains/session/sync/use-session-interactions";
 import type { HarnessSessionHistory, HarnessSessionSnapshot } from "../src/app/lib/harness-server";
 import { getReactQueryClient } from "../src/react-app/infra/query-client";
@@ -1119,6 +1120,26 @@ describe("session permission sync", () => {
       }
     });
   }
+
+  test("a flagged ask is cached with the flag and raises no desktop notification", () => {
+    const input = { workspaceId: "workspace-a", baseUrl: "http://localhost/opencode", harnessToken: "token" };
+    const cleanup = __createWorkspaceSessionSyncForTest(input);
+    const notify = spyOn(notifications, "notifyDesktopEvent").mockImplementation(() => undefined);
+    try {
+      __applySessionSyncEventForTest(input, { type: "permission.asked", properties: permission("perm-person", "session-a") } as any);
+      expect(notify).toHaveBeenCalledTimes(1);
+      __applySessionSyncEventForTest(input, {
+        type: "permission.asked",
+        properties: { ...permission("perm-auto", "session-a"), harnessAutoAnswer: true },
+      } as any);
+      expect(notify).toHaveBeenCalledTimes(1);
+      const cached = getReactQueryClient().getQueryData<Array<{ id: string; harnessAutoAnswer?: boolean }>>(permissionKey("workspace-a", "session-a"));
+      expect(cached?.map((item) => [item.id, item.harnessAutoAnswer])).toEqual([["perm-auto", true], ["perm-person", undefined]]);
+    } finally {
+      notify.mockRestore();
+      cleanup();
+    }
+  });
 
   test("seeds only permissions for the selected session", () => {
     seedPermissionState("workspace-a", "session-a", [

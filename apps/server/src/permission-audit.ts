@@ -8,7 +8,8 @@ import { buildEngineAuthProbeHeader } from "./engine-registry.js";
 import { loopbackFetch } from "./server-fetch.js";
 import type { ServerConfig } from "./types.js";
 import { recordGlobalAudit } from "./audit.js";
-import { autoModeStore, classifyAutoModeRequest, type AutoModeStore } from "./auto-mode.js";
+import { autoModeRequestFromEngine, autoModeStore, type AutoModeStore } from "./auto-mode.js";
+import { publishServerEvent } from "./server-events.js";
 import { openRuntimeSqliteDatabase, runtimeDbPath } from "./runtime-db.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -180,31 +181,31 @@ export function startPermissionAuditRecorder(options: PermissionAuditRecorderOpt
     request: Record<string, unknown>,
     workspaceId: string | null,
   ) => {
-    const requestId = typeof request.id === "string" ? request.id : "";
-    const sessionId = typeof request.sessionID === "string" ? request.sessionID : typeof request.sessionId === "string" ? request.sessionId : "";
-    const permission = typeof request.permission === "string" ? request.permission : "";
-    const state = autoMode.get(sessionId);
-    if (!requestId || !sessionId || !permission || autoHandled.has(requestId) || !state) return;
+    const parsed = autoModeRequestFromEngine(request);
+    if (!parsed || autoHandled.has(parsed.id) || !autoMode.get(parsed.sessionId)) return;
+    const { id: requestId, sessionId, permission, patterns, command } = parsed;
     if (autoHandled.size >= MAX_AUTO_HANDLED) autoHandled.delete(autoHandled.keys().next().value!);
     autoHandled.set(requestId, false);
 
-    const patterns = stringList(request.patterns);
-    const command = isRecord(request.metadata) && typeof request.metadata.command === "string" ? request.metadata.command : undefined;
-    const verdict = classifyAutoModeRequest(permission, patterns, command);
+    const decision = autoMode.decide(parsed);
     const detail = { sessionId, permission, pattern: (patterns[0] ?? "").slice(0, 200), workspaceId };
-    if (!verdict.approve && state.unattended) {
+    const replyFailed = () => {
+      autoMode.abandon(requestId);
+      publishServerEvent({ type: "harness.permission.auto_answer_failed", properties: { sessionID: sessionId, requestID: requestId } });
+    };
+    if (decision.action === "refuse") {
       // Nobody can answer an unattended run, so refuse instead of leaving the ask waiting.
-      if (!(await replyOnce(connection, directory, requestId, "reject", UNATTENDED_REJECT_MESSAGE))) return;
+      if (!(await replyOnce(connection, directory, requestId, "reject", UNATTENDED_REJECT_MESSAGE))) return replyFailed();
       autoHandled.set(requestId, true);
-      autoMode.refuse(sessionId, { permission, target: patterns[0] ?? command ?? "", reason: verdict.reason });
-      recordGlobalAudit({ kind: "permission.auto_rejected", actor: "harness", subject: requestId, detail: { ...detail, reason: verdict.reason } });
+      autoMode.refuse(sessionId, { permission, target: patterns[0] ?? command ?? "", reason: decision.reason });
+      recordGlobalAudit({ kind: "permission.auto_rejected", actor: "harness", subject: requestId, detail: { ...detail, reason: decision.reason } });
       return;
     }
-    if (!verdict.approve) {
-      recordGlobalAudit({ kind: "permission.auto_skipped", actor: "harness", subject: requestId, detail: { ...detail, reason: verdict.reason } });
+    if (decision.action === "leave") {
+      recordGlobalAudit({ kind: "permission.auto_skipped", actor: "harness", subject: requestId, detail: { ...detail, reason: decision.reason } });
       return;
     }
-    if (!(await replyOnce(connection, directory, requestId))) return;
+    if (!(await replyOnce(connection, directory, requestId))) return replyFailed();
     autoHandled.set(requestId, true);
     recordGlobalAudit({ kind: "permission.auto_approved", actor: "harness", subject: requestId, detail });
   };

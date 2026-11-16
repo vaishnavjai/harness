@@ -10,7 +10,7 @@ GlobalRegistrator.register({ url: "http://localhost/" });
 Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { configurable: true, value: true });
 const { createRoot } = await import("react-dom/client");
 const { PendingApprovalsButton } = await import("../src/react-app/domains/session/sidebar/pending-approvals-button");
-const { pendingApprovalRows, visibleApprovals } = await import("../src/react-app/domains/session/sync/pending-approvals");
+const { pendingApprovalRows } = await import("../src/react-app/domains/session/sync/pending-approvals");
 const { useSessionActivityStore } = await import("../src/react-app/domains/session/status/session-activity-store");
 const { getReactQueryClient } = await import("../src/react-app/infra/query-client");
 const {
@@ -68,16 +68,20 @@ describe("pending approvals data", () => {
     } finally { cleanup(); }
   });
 
-  test("an ask younger than the grace is hidden and one answered inside it never appears", () => {
-    setSystemTime(10_000);
-    seedPermissionState("workspace-a", "session-a", [permission("perm-a", "session-a")]);
-    expect(visibleApprovals(pendingApprovalRows(), 10_000 + 1_499)).toEqual([]);
-    expect(visibleApprovals(pendingApprovalRows(), 10_000 + 1_500).map((row) => row.id)).toEqual(["perm-a"]);
+  test("a flagged ask never appears; auto_answer_failed shows it", () => {
     const input = { workspaceId: "workspace-a", baseUrl: "http://localhost/opencode", harnessToken: "token" };
     const cleanup = __createWorkspaceSessionSyncForTest(input);
     try {
-      __applySessionSyncEventForTest(input, { type: "permission.replied", properties: { sessionID: "session-a", requestID: "perm-a", reply: "reject" } } as any);
-      expect(visibleApprovals(pendingApprovalRows(), 20_000)).toEqual([]);
+      __applySessionSyncEventForTest(input, {
+        type: "permission.asked",
+        properties: { ...permission("perm-a", "session-a"), harnessAutoAnswer: true },
+      } as any);
+      expect(pendingApprovalRows()).toEqual([]);
+      __applySessionSyncEventForTest(input, {
+        type: "harness.permission.auto_answer_failed",
+        properties: { sessionID: "session-a", requestID: "perm-a" },
+      } as any);
+      expect(pendingApprovalRows().map((row) => row.id)).toEqual(["perm-a"]);
     } finally { cleanup(); }
   });
 
@@ -110,7 +114,7 @@ function stubFetch() {
   return calls;
 }
 
-/** Seed an ask that is already older than the 1.5 s grace. */
+/** Seed an ask as if it was received `ageMs` ago. */
 function seedAged<T>(seed: () => T, ageMs = 10_000): T {
   setSystemTime(Date.now() - ageMs);
   try { return seed(); } finally { setSystemTime(); }

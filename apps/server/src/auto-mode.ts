@@ -109,6 +109,33 @@ export function classifyAutoModeRequest(permission: string, patterns: readonly s
   return { approve: true };
 }
 
+const MAX_DECISIONS = 1_000;
+
+export type AutoModeRequest = { id: string; sessionId: string; permission: string; patterns: string[]; command?: string };
+
+/**
+ * What the server does with one ask. `leave` waits for the person; `refuse`
+ * is an unattended run's automatic rejection. A decision is final per request id.
+ */
+export type AutoModeDecision =
+  | { action: "approve" }
+  | { action: "refuse"; reason: AutoModeStopReason }
+  | { action: "leave"; reason: AutoModeStopReason | "off" | "reply_failed" };
+
+const stringList = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((item): item is string => typeof item === "string" && item.length > 0) : [];
+
+/** Read the fields a decision needs from an engine permission request; null when it is not one. */
+export function autoModeRequestFromEngine(raw: Record<string, unknown>): AutoModeRequest | null {
+  const id = typeof raw.id === "string" ? raw.id : "";
+  const sessionId = typeof raw.sessionID === "string" ? raw.sessionID : typeof raw.sessionId === "string" ? raw.sessionId : "";
+  const permission = typeof raw.permission === "string" ? raw.permission : "";
+  if (!id || !sessionId || !permission) return null;
+  const metadata = typeof raw.metadata === "object" && raw.metadata !== null ? (raw.metadata as Record<string, unknown>) : null;
+  const command = typeof metadata?.command === "string" ? metadata.command : undefined;
+  return { id, sessionId, permission, patterns: stringList(raw.patterns), ...(command === undefined ? {} : { command }) };
+}
+
 export type AutoModeRefusal = { permission: string; target: string; reason: string };
 const MAX_REFUSALS = 20;
 /** `unattended`: nobody can answer, so asks that auto mode would leave waiting are rejected and listed in `refused`. */
@@ -120,15 +147,17 @@ export function createAutoModeStore(options: { now?: () => number; ttlMs?: numbe
   const maxSessions = options.maxSessions ?? AUTO_MODE_MAX_SESSIONS;
   const sessions = new Map<string, AutoModeState>();
   const listeners = new Set<(sessionId: string) => void>();
+  const decisions = new Map<string, AutoModeDecision>();
+  const get = (sessionId: string): AutoModeState | null => {
+    const state = sessions.get(sessionId);
+    if (state && now() >= state.expiresAt) {
+      sessions.delete(sessionId);
+      return null;
+    }
+    return state ?? null;
+  };
   return {
-    get(sessionId: string): AutoModeState | null {
-      const state = sessions.get(sessionId);
-      if (state && now() >= state.expiresAt) {
-        sessions.delete(sessionId);
-        return null;
-      }
-      return state ?? null;
-    },
+    get,
     enable(sessionId: string, options: { unattended?: boolean } = {}): AutoModeState {
       sessions.delete(sessionId);
       if (sessions.size >= maxSessions) {
@@ -146,6 +175,29 @@ export function createAutoModeStore(options: { now?: () => number; ttlMs?: numbe
       const refused = sessions.get(sessionId)?.refused;
       if (refused && refused.length < MAX_REFUSALS) refused.push({ ...refusal, target: refusal.target.slice(0, 80) });
     },
+    /**
+     * The one answer for this ask, remembered by request id so every reader of
+     * the store (the recorder that replies, the stream that flags) agrees.
+     */
+    decide(request: AutoModeRequest): AutoModeDecision {
+      const known = decisions.get(request.id);
+      if (known) return known;
+      const state = get(request.sessionId);
+      if (!state) return { action: "leave", reason: "off" };
+      const verdict = classifyAutoModeRequest(request.permission, request.patterns, request.command);
+      const decision: AutoModeDecision = verdict.approve
+        ? { action: "approve" }
+        : state.unattended
+          ? { action: "refuse", reason: verdict.reason }
+          : { action: "leave", reason: verdict.reason };
+      if (decisions.size >= MAX_DECISIONS) decisions.delete(decisions.keys().next().value!);
+      decisions.set(request.id, decision);
+      return decision;
+    },
+    /** The reply failed, so the person is asked after all. */
+    abandon(requestId: string): void {
+      decisions.set(requestId, { action: "leave", reason: "reply_failed" });
+    },
     disable(sessionId: string): boolean {
       return sessions.delete(sessionId);
     },
@@ -161,6 +213,16 @@ export type AutoModeStore = ReturnType<typeof createAutoModeStore>;
 
 /** The process-wide store: the routes write it, the permission recorder reads it. */
 export const autoModeStore = createAutoModeStore();
+
+/**
+ * Mark an engine permission ask the server will answer itself, so the app can
+ * leave it out of "waiting for you" without a timer. Other asks pass through.
+ */
+export function withAutoAnswerFlag(ask: Record<string, unknown>, store: AutoModeStore = autoModeStore): Record<string, unknown> {
+  const request = autoModeRequestFromEngine(ask);
+  if (!request || store.decide(request).action === "leave") return ask;
+  return { ...ask, harnessAutoAnswer: true };
+}
 
 const SESSION_ID = /^[A-Za-z0-9_-]{1,200}$/;
 export const isValidAutoModeSessionId = (value: unknown): value is string => typeof value === "string" && SESSION_ID.test(value);

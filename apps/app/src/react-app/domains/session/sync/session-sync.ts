@@ -474,7 +474,7 @@ function sessionErrorFromProperties(properties: unknown) {
   return (properties as { error?: unknown }).error;
 }
 
-function permissionNotificationDetail(permission: PermissionRequest | PermissionV2Request) {
+function permissionNotificationDetail(permission: PermissionRequest | PermissionV2Request | Pick<PendingPermission, "permission">) {
   if ("action" in permission) {
     return `A session is waiting for permission to ${permission.action.replace(/[._-]/g, " ")}.`;
   }
@@ -1130,15 +1130,33 @@ function applyEvent(entry: SyncEntry, workspaceId: string, event: OpencodeEvent)
     return;
   }
 
-  if (event.type === "permission.asked") {
-    const permission = event.properties as PermissionRequest;
-    if (!permission?.id || !permission.sessionID) return;
-    if (queryClient.getQueryData<string[]>(settledPermissionsKey(workspaceId, permission.sessionID))?.includes(permission.id)) return;
+  if (event.type === "harness.permission.auto_answer_failed") {
+    const props = (event.properties ?? {}) as { sessionID?: string; requestID?: string };
+    if (!props.sessionID || !props.requestID) return;
+    const failed = queryClient.getQueryData<PendingPermission[]>(permissionKey(workspaceId, props.sessionID))
+      ?.find((item) => item.id === props.requestID);
+    if (!failed?.harnessAutoAnswer) return;
+    queryClient.setQueryData<PendingPermission[]>(permissionKey(workspaceId, props.sessionID), (current = []) =>
+      current.map((item) => (item.id === props.requestID ? { ...item, harnessAutoAnswer: false } : item)));
     notifyDesktopEvent({
       type: "permission.asked",
-      sessionId: permission.sessionID,
-      detail: permissionNotificationDetail(permission),
+      sessionId: props.sessionID,
+      detail: permissionNotificationDetail(failed),
     });
+    return;
+  }
+
+  if (event.type === "permission.asked") {
+    const permission = event.properties as PermissionRequest & { harnessAutoAnswer?: boolean };
+    if (!permission?.id || !permission.sessionID) return;
+    if (queryClient.getQueryData<string[]>(settledPermissionsKey(workspaceId, permission.sessionID))?.includes(permission.id)) return;
+    if (!permission.harnessAutoAnswer) {
+      notifyDesktopEvent({
+        type: "permission.asked",
+        sessionId: permission.sessionID,
+        detail: permissionNotificationDetail(permission),
+      });
+    }
     useSessionActivityStore.getState().setWaitingRequest(workspaceId, permission.sessionID, "permission", permission.id, true);
     const receivedAt = Date.now();
     queryClient.setQueryData<PendingPermission[]>(permissionKey(workspaceId, permission.sessionID), (current = []) => {
