@@ -22,6 +22,7 @@ describe("buildEgressPolicy", () => {
     assert.equal(policy.mode, "product");
     assert.deepEqual(policy.hosts, ["project.example.test", ...PRODUCT_LITERAL_HOSTS]);
     assert.ok(policy.hosts.includes("api.elevenlabs.io"));
+    assert.ok(policy.hosts.includes("registry.modelcontextprotocol.io"));
   });
 
   it("internal mode has no host list", () => {
@@ -72,6 +73,7 @@ describe("egressAllowed", () => {
     assert.equal(allow("https://project.example.test/functions/v1/bbff-model"), true);
     assert.equal(allow("wss://project.example.test/realtime/v1/websocket"), true);
     assert.equal(allow("wss://api.elevenlabs.io/v1/convai/conversation"), true);
+    assert.equal(allow("https://registry.modelcontextprotocol.io/v0.1/servers?search=notion"), true);
     assert.equal(allow("http://project.example.test/x"), false);
     assert.equal(allow("ws://project.example.test/x"), false);
   });

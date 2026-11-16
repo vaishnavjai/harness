@@ -13,8 +13,11 @@
  */
 
 export const DEFAULT_EGRESS_MODE = "product";
-/** Voice agent socket opened by the renderer with a short-lived signed URL. */
-export const PRODUCT_LITERAL_HOSTS = Object.freeze(["api.elevenlabs.io"]);
+/**
+ * Voice agent socket opened by the renderer with a short-lived signed URL, and
+ * the public MCP registry the server searches when the person asks to connect a service.
+ */
+export const PRODUCT_LITERAL_HOSTS = Object.freeze(["api.elevenlabs.io", "registry.modelcontextprotocol.io"]);
 export const PRODUCT_UPDATER_ENABLED = false;
 
 /** @param {string} hostname */

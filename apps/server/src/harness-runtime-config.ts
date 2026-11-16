@@ -187,8 +187,8 @@ export function buildHarnessRuntimeConfigObjectFromSnapshot(
         description: "Runs scheduled tasks",
         hidden: true,
         steps: SCHEDULED_AGENT_STEPS,
-        tools: { question: false, harness_schedule_propose: false },
-        permission: { ...harnessPermission, question: "deny", harness_schedule_propose: "deny" },
+        tools: { question: false, harness_schedule_propose: false, harness_connect_propose: false },
+        permission: { ...harnessPermission, question: "deny", harness_schedule_propose: "deny", harness_connect_propose: "deny" },
       },
     },
     plugin: [

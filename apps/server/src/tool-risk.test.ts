@@ -103,6 +103,15 @@ describe("buildRiskRules", () => {
     }
   });
 
+  test("allows the connect proposal without a prompt because it only resolves candidates", () => {
+    const rules = buildRiskRules();
+    const starIdx = rules.findIndex((r) => r.permission === "*_*" && r.action === "ask");
+    expect(READ_ONLY_TOOLS.has("harness_connect_propose")).toBe(true);
+    expect(riskForTool("harness_connect_propose")).toBe("read");
+    expect(rules.findIndex((r) => r.permission === "harness_connect_propose" && r.action === "allow")).toBeGreaterThan(starIdx);
+    expect(buildRiskConfigPermissions().harness_connect_propose).toBe("allow");
+  });
+
   test("denies task to prevent subagent circumvention", () => {
     const rules = buildRiskRules();
     const taskRule = rules.find((r) => r.permission === "task" && r.pattern === "*" && r.action === "deny");

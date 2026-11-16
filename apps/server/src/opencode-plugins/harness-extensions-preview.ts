@@ -6,6 +6,10 @@ import { uiBridgeRequest } from "./harness-ui-bridge.js";
 import { createGmailAttachmentFulfillment, type GmailAttachmentDependencies } from "./gmail-attachment-fulfillment.js";
 import { z } from "zod";
 import {
+  serviceConnectionProposalSchema,
+  serviceConnectionResolveResultSchema,
+} from "@harness/types/service-connection";
+import {
   anchorSchedule,
   describeSchedule,
   formatLocalWall,
@@ -88,6 +92,42 @@ function proposeScheduledTask(rawArgs: unknown, context: OpenCodeContext) {
     sourceSessionId: context?.sessionID ?? null,
     note: "Nothing changed yet; the person must click Save on the card.",
   };
+}
+
+const CONNECT_PROPOSE_DESCRIPTION = "Use whenever the person asks to connect, link, add, set up or sign in to an app, account or service (for example 'connect my Gmail', 'add Notion', or an MCP link they paste). Shows a Connect card in the chat; only the person's click connects. Never walk them through Settings, and never ask for passwords, tokens or API keys in chat.";
+
+const connectProposeArgsShape = {
+  service: z.string().trim().max(200).optional().describe("The service the person named, such as Notion or Gmail."),
+  url: z.string().trim().max(2048).optional().describe("An MCP server link the person pasted."),
+  website: z.string().trim().max(2048).optional().describe("A website to sign in to through the built-in browser when no MCP server exists."),
+};
+
+/** Resolves connection candidates for the person's request; connecting happens on the card, through the server. */
+async function proposeServiceConnection(rawArgs: unknown, context: OpenCodeContext) {
+  if (context?.agent === "harness-scheduled") {
+    return { ok: false, error: "Services cannot be connected from inside a scheduled run." };
+  }
+  const args = z.object(connectProposeArgsShape).safeParse(rawArgs);
+  if (!args.success) return { ok: false, error: args.error.issues[0]?.message ?? "Invalid request" };
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(args.data)) if (value) query.set(key, value);
+  if (query.size === 0) return { ok: false, error: "Name the service, or give an MCP link or a website." };
+  try {
+    const { candidates } = serviceConnectionResolveResultSchema.parse(await serverGet(`/service-connections/resolve?${query}`));
+    if (candidates.length === 0) {
+      return { ok: false, error: "No matching service was found. Ask the person for the service's MCP link or its website." };
+    }
+    return serviceConnectionProposalSchema.parse({
+      ok: true,
+      kind: "service-connection-proposal",
+      proposalId: "scp_" + randomUUID(),
+      candidates,
+      sourceSessionId: context?.sessionID ?? null,
+      note: "Nothing is connected yet; the person must click Connect on the card.",
+    });
+  } catch (error) {
+    return { ok: false, error: unknownErrorMessage(error) };
+  }
 }
 
 async function listScheduledTasks() {
@@ -1374,6 +1414,13 @@ export const HarnessExtensionsPreview = async (factoryInput?: unknown, _options?
       args: proposalSchema.shape,
       async execute(rawArgs: unknown, context: OpenCodeContext) {
         return JSON.stringify(proposeScheduledTask(rawArgs, context), null, 2);
+      },
+    },
+    harness_connect_propose: {
+      description: CONNECT_PROPOSE_DESCRIPTION,
+      args: connectProposeArgsShape,
+      async execute(rawArgs: unknown, context: OpenCodeContext) {
+        return JSON.stringify(await proposeServiceConnection(rawArgs, context), null, 2);
       },
     },
     webmcp_list_tools: {

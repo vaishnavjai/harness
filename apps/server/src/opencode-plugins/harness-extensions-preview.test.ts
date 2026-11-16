@@ -1551,6 +1551,7 @@ describe("HarnessExtensionsPreview semantic tool surface", () => {
     const tools = Object.keys(plugin.tool).sort();
 
     expect(tools).toEqual([
+      "harness_connect_propose",
       "harness_context",
       "harness_execute",
       "harness_query",

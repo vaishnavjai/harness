@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { describe, it } from "node:test";
 
 import { buildAppCsp, inlineScriptHashes, installAppCsp } from "./content-security-policy.mjs";
+import { buildEgressPolicy } from "./egress-policy.mjs";
 
 const sha = (text) => `'sha256-${createHash("sha256").update(text, "utf8").digest("base64")}'`;
 
@@ -82,13 +83,13 @@ describe("installAppCsp", () => {
 });
 
 describe("buildAppCsp in product mode", () => {
-  const product = { mode: "product", hosts: ["project.example.test", "api.elevenlabs.io"] };
+  const product = buildEgressPolicy({ mode: "product", supabaseUrl: "https://project.example.test" });
   const directive = (policy, name) => policy.split("; ").find((part) => part.startsWith(`${name} `)) ?? "";
 
   it("connect-src lists loopback and each allowed host, https and wss only", () => {
     assert.equal(
       directive(buildAppCsp({ egress: product }), "connect-src"),
-      "connect-src 'self' blob: data: http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:* https://project.example.test wss://project.example.test https://api.elevenlabs.io wss://api.elevenlabs.io",
+      "connect-src 'self' blob: data: http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:* https://project.example.test wss://project.example.test https://api.elevenlabs.io wss://api.elevenlabs.io https://registry.modelcontextprotocol.io wss://registry.modelcontextprotocol.io",
     );
   });
 

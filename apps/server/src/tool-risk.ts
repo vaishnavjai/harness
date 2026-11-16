@@ -11,6 +11,8 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set<string>([
   // Scheduled-task tools: the list reads, the proposal only validates; saving needs a click on its card.
   "harness_schedule_list",
   "harness_schedule_propose",
+  // Resolves candidates only; connecting is a click on the card, through a server route no tool can reach.
+  "harness_connect_propose",
   // BBFF calendar reads; create, update and delete stay on the ask-by-default rule.
   "bbff-calendar_list_calendars",
   "bbff-calendar_list_events",

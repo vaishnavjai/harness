@@ -36,6 +36,11 @@
       "development": "./src/harness-provider.ts",
       "default": "./src/harness-provider.ts"
     },
+    "./service-connection": {
+      "types": "./src/service-connection.ts",
+      "development": "./src/service-connection.ts",
+      "default": "./src/service-connection.ts"
+    },
     "./workflows": {
       "types": "./src/workflows.ts",
       "development": "./src/workflows.ts",

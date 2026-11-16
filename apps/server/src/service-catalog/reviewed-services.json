@@ -1,0 +1,101 @@
+[
+  {
+    "id": "notion",
+    "name": "Notion",
+    "aliases": [],
+    "icon": "notion",
+    "capabilities": "Search and read your Notion pages and databases, and create or update pages.",
+    "docsUrl": "https://developers.notion.com/docs/get-started-with-mcp",
+    "hosts": ["mcp.notion.com"],
+    "kind": "remote-oauth",
+    "url": "https://mcp.notion.com/mcp"
+  },
+  {
+    "id": "linear",
+    "name": "Linear",
+    "aliases": [],
+    "icon": "linear",
+    "capabilities": "Find, read, create and update Linear issues, projects and comments.",
+    "docsUrl": "https://linear.app/docs/mcp",
+    "hosts": ["mcp.linear.app"],
+    "kind": "remote-oauth",
+    "url": "https://mcp.linear.app/mcp"
+  },
+  {
+    "id": "sentry",
+    "name": "Sentry",
+    "aliases": [],
+    "icon": "sentry",
+    "capabilities": "Look up Sentry errors, issues and releases in your organization.",
+    "docsUrl": "https://mcp.sentry.dev/",
+    "hosts": ["mcp.sentry.dev"],
+    "kind": "remote-oauth",
+    "url": "https://mcp.sentry.dev/mcp"
+  },
+  {
+    "id": "stripe",
+    "name": "Stripe",
+    "aliases": [],
+    "icon": "stripe",
+    "capabilities": "Look up Stripe customers, payments, subscriptions and products, and search the Stripe docs.",
+    "docsUrl": "https://docs.stripe.com/mcp",
+    "hosts": ["mcp.stripe.com"],
+    "kind": "remote-oauth",
+    "url": "https://mcp.stripe.com"
+  },
+  {
+    "id": "atlassian",
+    "name": "Atlassian (Jira and Confluence)",
+    "aliases": ["jira", "confluence", "atlassian rovo"],
+    "capabilities": "Search and update Jira issues and read or write Confluence pages.",
+    "docsUrl": "https://support.atlassian.com/atlassian-rovo-mcp-server/",
+    "hosts": ["mcp.atlassian.com"],
+    "kind": "remote-oauth",
+    "url": "https://mcp.atlassian.com/v2/mcp"
+  },
+  {
+    "id": "github",
+    "name": "GitHub",
+    "aliases": ["git hub"],
+    "icon": "github",
+    "capabilities": "Read repositories, issues and pull requests on GitHub, and create or comment on them.",
+    "docsUrl": "https://github.com/github/github-mcp-server",
+    "hosts": ["api.githubcopilot.com"],
+    "kind": "remote-key",
+    "url": "https://api.githubcopilot.com/mcp/",
+    "keyHelpUrl": "https://github.com/settings/personal-access-tokens/new",
+    "keyLabel": "GitHub personal access token"
+  },
+  {
+    "id": "context7",
+    "name": "Context7",
+    "aliases": ["context 7", "upstash context7"],
+    "icon": "context7",
+    "capabilities": "Fetch up-to-date documentation and code examples for libraries and frameworks.",
+    "docsUrl": "https://github.com/upstash/context7",
+    "hosts": ["mcp.context7.com"],
+    "kind": "remote-none",
+    "url": "https://mcp.context7.com/mcp"
+  },
+  {
+    "id": "microsoft-learn",
+    "name": "Microsoft Learn",
+    "aliases": ["microsoft docs", "microsoft learn", "ms learn"],
+    "capabilities": "Search and read the official Microsoft and Azure documentation.",
+    "docsUrl": "https://learn.microsoft.com/en-us/training/support/mcp",
+    "hosts": ["learn.microsoft.com"],
+    "kind": "remote-none",
+    "url": "https://learn.microsoft.com/api/mcp"
+  },
+  {
+    "id": "gmail",
+    "name": "Gmail",
+    "aliases": ["google mail", "g mail"],
+    "icon": "google-workspace",
+    "capabilities": "Sign in to Gmail in the built-in browser; the assistant then uses the site for you, asking before each new site.",
+    "docsUrl": "https://developers.google.com/workspace/gmail/api/guides/configure-mcp-server",
+    "hosts": ["mail.google.com", "accounts.google.com"],
+    "kind": "browser-fallback",
+    "siteUrl": "https://mail.google.com"
+  }
+]

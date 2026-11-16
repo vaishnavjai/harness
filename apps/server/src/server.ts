@@ -2,6 +2,7 @@ import { environmentSecretValues, redactProviderSecrets } from "./provider-key-r
 import { createTaskRecovery, setTaskRecovery } from "./task-recovery.js";
 import { startScheduledTasks } from "./scheduled-tasks.js";
 import { registerScheduledTaskRoutes } from "./routes/scheduled-tasks.js";
+import { registerServiceConnectionRoutes } from "./routes/service-connections.js";
 import { readFile, realpath, writeFile, rm, stat } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -2332,6 +2333,7 @@ function createRoutes(
   });
 
   registerScheduledTaskRoutes({ routes, config, jsonResponse, readJsonBody, ensureWritable, requireClientScope });
+  registerServiceConnectionRoutes({ routes, jsonResponse });
 
   registerSessionGroupRoutes({
     routes,
