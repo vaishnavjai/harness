@@ -1,36 +1,23 @@
 import { describe, expect, test } from "bun:test";
-import { resolve } from "node:path";
 import { HarnessCapabilitiesKnowledge } from "./harness-capabilities-knowledge.js";
 
 describe("Harness capabilities knowledge plugin", () => {
-  test("injects current Harness Connect guidance", async () => {
+  test("injects Connect routing without docs tools or endpoint detail", async () => {
     const plugin = await HarnessCapabilitiesKnowledge();
     const output = { system: [] };
 
     await plugin["experimental.chat.system.transform"]({}, output);
 
     const knowledge = output.system.join("\n");
-    expect(knowledge).toContain("https://api.harness.invalid/mcp/agent");
-    expect(knowledge).toContain("app.harness.invalid/api/den");
-    expect(knowledge).toContain("internal same-origin desktop proxy");
-    expect(knowledge).toContain("search_capabilities");
-    expect(knowledge).toContain("execute_capability");
-    // Protocol and client-setup detail lives in the docs, reachable through
-    // harness_docs_read with a docs-relative path — the always-on prompt only
-    // routes to it. Keeping OAuth mechanics out of every request saves ~2.5k
-    // characters per turn.
-    expect(knowledge).toContain("read cloud/run-in-the-cloud/cloud-mcp.mdx with harness_docs_read");
-    expect(knowledge).toContain("read cloud/share-with-your-team/desktop-policies.mdx");
+    expect(knowledge).toContain("call harness_connect_propose");
+    expect(knowledge).not.toContain("harness_docs_");
+    expect(knowledge).not.toContain("api.harness.invalid");
     expect(knowledge).not.toContain("packages/docs/");
     expect(knowledge).not.toContain("cursor://anysphere.cursor-mcp/oauth/callback");
     expect(knowledge).not.toContain("RFC9728 discovery");
     expect(knowledge).not.toContain("JWTs signed and validated with EdDSA");
     expect(knowledge).not.toContain("30-day inactivity window");
     expect(knowledge).not.toContain("codex mcp login harness");
-    expect(knowledge).toContain("BBFF documentation tools answer product questions. Never use them as a substitute for performing an action against a connected service, marketplace capability, or remote skill.");
-    expect(knowledge).toContain("Settings > Library");
-    expect(knowledge).toContain("Settings > Debug");
-    expect(knowledge).toContain("custom or local MCP server");
     expect(knowledge).not.toContain("Access tokens are opaque");
     expect(knowledge).not.toContain("https://api.harness.invalid/mcp`");
     expect(knowledge).not.toContain("harness-ui-mcp");
@@ -76,55 +63,4 @@ describe("Harness capabilities knowledge plugin", () => {
     expect(output.system).toHaveLength(1);
     expect(output.system[0].startsWith("engine header\n\nYou are running inside BBFF.")).toBe(true);
   });
-
-  test("retrieves the Connect-first member flow from bundled docs", async () => {
-    process.env.HARNESS_DOCS_DIR = resolve(import.meta.dir, "../../../../packages/docs");
-
-    const plugin = await HarnessCapabilitiesKnowledge();
-    const search = await plugin.tool.harness_docs_search.execute({ query: "connect gmail calendar slack", limit: 3 });
-
-    expect(search).toContain("start-here/connect-your-stack/connect-services.mdx");
-
-    const read = await plugin.tool.harness_docs_read.execute({
-      path: "start-here/connect-your-stack/connect-services.mdx",
-    });
-
-    expect(read).toContain("Settings` > `Harness Connect");
-    expect(read).toContain("Needs your sign-in");
-    expect(read).toContain("Ready to use");
-    expect(read).toContain("advanced path for a custom or local server");
-  });
-
-  test("does not expose the retired local skill import guide", async () => {
-    process.env.HARNESS_DOCS_DIR = resolve(import.meta.dir, "../../../../packages/docs");
-
-    const plugin = await HarnessCapabilitiesKnowledge();
-    const search = await plugin.tool.harness_docs_search.execute({ query: "import a skill", limit: 10 });
-
-    expect(search).not.toContain("start-here/do-work-with-it/import-a-skill.mdx");
-  });
-
-  test("reads current Cloud MCP endpoint and proxy guidance from bundled docs", async () => {
-    process.env.HARNESS_DOCS_DIR = resolve(import.meta.dir, "../../../../packages/docs");
-
-    const plugin = await HarnessCapabilitiesKnowledge();
-    const read = await plugin.tool.harness_docs_read.execute({
-      path: "cloud/run-in-the-cloud/cloud-mcp.mdx",
-    });
-
-    expect(read).toContain("https://api.harness.invalid/mcp/agent");
-    expect(read).toContain("app.harness.invalid/api/den");
-    expect(read).toContain("internal same-origin desktop proxy");
-    expect(read).toContain("OpenCode | Verified");
-    expect(read).toContain("Codex | Setup only");
-    expect(read).toContain("Cursor | Setup only");
-    expect(read).toContain("opencode mcp logout harness");
-    expect(read).toContain("codex mcp logout harness");
-    expect(read).toContain("X-Request-Id");
-    expect(read).toContain("reference_id");
-    expect(read).toContain("JWTs signed and validated with EdDSA");
-    expect(read).not.toContain("JWKS");
-    expect(read).not.toContain("~/.cursor/mcp.json");
-  });
-
 });

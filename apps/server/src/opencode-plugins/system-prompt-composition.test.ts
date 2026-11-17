@@ -75,8 +75,7 @@ test("the composed Harness prompt is single, deduplicated, ordered, and current"
   expect(prompt).not.toContain("getMemorySearch");
   expect(prompt).not.toContain("deleteMemoryById");
   expect(prompt).not.toContain("packages/docs/");
-  expect(prompt).toContain("read cloud/run-in-the-cloud/cloud-mcp.mdx with harness_docs_read");
-  expect(prompt).toContain("read cloud/share-with-your-team/desktop-policies.mdx");
+  expect(prompt).not.toContain("harness_docs_");
 
   expect(occurrences(prompt, HARNESS_CONNECT_ROUTING_INSTRUCTION)).toBe(1);
   expect(occurrences(HARNESS_AGENT_PROMPT, "harness-cloud_search_capabilities")).toBe(1);
@@ -92,7 +91,7 @@ test("the composed Harness prompt is single, deduplicated, ordered, and current"
   expect(prompt).not.toContain("Never use browser_* tools on the Harness app itself");
   expect(occurrences(prompt, "session.search then session.read")).toBe(1);
   expect(prompt).not.toContain("open the matching session");
-  expect(occurrences(prompt, "as the first source of truth")).toBe(1);
+  expect(prompt).not.toContain("as the first source of truth");
   expect(prompt).not.toContain("Important docs to know");
   expect(prompt).not.toContain("from an actual capability call");
 

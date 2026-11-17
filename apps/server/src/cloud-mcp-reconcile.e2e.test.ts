@@ -863,9 +863,9 @@ describe("harness-cloud MCP strict reconcile", () => {
     });
   });
 
-  test("reports extension canary missing when docs canary is present but extension canary is absent", async () => {
+  test("reports extension canary missing when the extension plugin tool is absent", async () => {
     const root = await createRoot();
-    const mock = startMockOpencode({ toolIds: [...HARNESS_CLOUD_EXPECTED_TOOLS, "harness_docs_search"] });
+    const mock = startMockOpencode({ toolIds: [...HARNESS_CLOUD_EXPECTED_TOOLS] });
     const harness = await startHarness([workspace("ws_1", root, `http://127.0.0.1:${mock.server.port}`)]);
 
     const body = await responseRecord(await reconcile(harness.base));

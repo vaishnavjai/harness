@@ -30,7 +30,6 @@ const HARNESS_CLOUD_DIRECT_TOOL_NAMES = [
   "execute_capability",
 ] satisfies string[];
 export const HARNESS_CLOUD_PLUGIN_CANARIES = [
-  "harness_docs_search",
   "harness_query",
 ] satisfies string[];
 

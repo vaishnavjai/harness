@@ -116,9 +116,9 @@ function health(input: { usable: boolean; failure?: HarnessCloudMcpFailure | nul
       },
     },
     pluginCanaries: {
-      expected: ["harness_docs_search"],
-      present: usable ? ["harness_docs_search"] : [],
-      missing: usable ? [] : ["harness_docs_search"],
+      expected: ["harness_query"],
+      present: usable ? ["harness_query"] : [],
+      missing: usable ? [] : ["harness_query"],
     },
     compatibility: {
       harness: { serverVersion: "test", app: null },
