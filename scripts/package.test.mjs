@@ -6,7 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 import { REMOVED_RUNTIME_PACKAGES } from "./hindsight/runtime-policy.mjs";
-import { checkToolchain, findUnpackedApp, requiredArtifactPaths, runtimeIsCurrent, shippedTestFiles } from "./package.mjs";
+import { assertServerEntryLoads, checkToolchain, findUnpackedApp, requiredArtifactPaths, runtimeIsCurrent, shippedTestFiles } from "./package.mjs";
 
 test("the toolchain check names every missing tool with how to get it", () => {
   const problems = checkToolchain((command) => (command === "pnpm" ? "11.0.0" : null));
@@ -91,5 +91,27 @@ test("a build must carry the audit, provider-key and memory engine plugins and s
     assert.deepEqual(shippedTestFiles(resources), [join("opencode-plugins", "harness-memory.test.js")]);
   } finally {
     rmSync(resources, { recursive: true, force: true });
+  }
+});
+
+test("a server entry that throws on import fails the package with the first error line", () => {
+  const dir = mkdtempSync(join(tmpdir(), "harness-server-entry-"));
+  try {
+    const entry = join(dir, "throws.js");
+    writeFileSync(entry, `throw new Error(${JSON.stringify("Cannot load a thing\nsecond line")});\n`);
+    assert.throws(() => assertServerEntryLoads(entry), { message: "The packaged server does not load: Cannot load a thing" });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a server entry that imports cleanly passes the package guard", () => {
+  const dir = mkdtempSync(join(tmpdir(), "harness-server-entry-"));
+  try {
+    const entry = join(dir, "loads.js");
+    writeFileSync(entry, "export const ok = true;\n");
+    assert.doesNotThrow(() => assertServerEntryLoads(entry));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

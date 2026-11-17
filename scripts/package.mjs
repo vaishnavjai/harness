@@ -22,7 +22,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { FORBIDDEN_MODULE_PROBE, REMOVED_RUNTIME_PACKAGES } from "./hindsight/runtime-policy.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -137,6 +137,19 @@ export function shippedTestFiles(resourcesDir) {
   return readdirSync(dir).filter((name) => /\.test\.[cm]?js$/.test(name)).map((name) => join("opencode-plugins", name));
 }
 
+/** Imports the built server under plain Node, as the packaged app will, without starting it. */
+export function assertServerEntryLoads(entryPath) {
+  const result = spawnSync(
+    process.execPath,
+    ["--input-type=module", "-e", "import(process.argv[1]).catch((error) => { console.error(error instanceof Error ? error.message : String(error)); process.exit(1); })", pathToFileURL(entryPath).href],
+    { encoding: "utf8" },
+  );
+  if (result.status !== 0) {
+    const firstLine = (result.stderr || String(result.error ?? "")).trim().split("\n")[0];
+    throw new Error(`The packaged server does not load: ${firstLine}`);
+  }
+}
+
 function electronDistDir() {
   const dist = join(desktopRoot, "node_modules", "electron", "dist");
   return existsSync(dist) ? dist : null;
@@ -174,6 +187,7 @@ function main() {
 
   step("Building the desktop app");
   run("pnpm", ["--filter", "@harness/desktop", "build:electron"]);
+  assertServerEntryLoads(join(repoRoot, "apps", "server", "dist", "embedded.js"));
 
   step("Aggregating third-party licenses");
   const electronDist = electronDistDir();

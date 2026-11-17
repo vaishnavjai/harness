@@ -24,7 +24,9 @@
     "./harness-affordance": {
       "types": "./src/harness-affordance.ts",
       "development": "./src/harness-affordance.ts",
-      "default": "./src/harness-affordance.ts"
+      "bun": "./src/harness-affordance.ts",
+      "browser": "./src/harness-affordance.ts",
+      "default": "./dist/harness-affordance.js"
     },
     "./harness-context": {
       "types": "./src/harness-context.ts",
@@ -39,7 +41,9 @@
     "./service-connection": {
       "types": "./src/service-connection.ts",
       "development": "./src/service-connection.ts",
-      "default": "./src/service-connection.ts"
+      "bun": "./src/service-connection.ts",
+      "browser": "./src/service-connection.ts",
+      "default": "./dist/service-connection.js"
     },
     "./workflows": {
       "types": "./src/workflows.ts",
