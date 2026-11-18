@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { classifyAutoModeRequest } from "./auto-mode.js";
-import { HARNESS_BROWSER_INSTRUCTION } from "./opencode-plugins/harness-extensions-preview.js";
+import { HARNESS_BROWSER_INSTRUCTION } from "./opencode-plugins/harness-extensions-preview-steering.js";
 import {
   bashPatternsForVerb,
   buildRiskConfigPermissions,
