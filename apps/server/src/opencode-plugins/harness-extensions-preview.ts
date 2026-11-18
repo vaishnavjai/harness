@@ -6,6 +6,7 @@ import { uiBridgeRequest } from "./harness-ui-bridge.js";
 import { createGmailAttachmentFulfillment, type GmailAttachmentDependencies } from "./gmail-attachment-fulfillment.js";
 import { z } from "zod";
 import {
+  serviceConnectionProposalNote,
   serviceConnectionProposalSchema,
   serviceConnectionResolveResultSchema,
 } from "@harness/types/service-connection";
@@ -124,7 +125,7 @@ async function proposeServiceConnection(rawArgs: unknown, context: OpenCodeConte
       proposalId: "scp_" + randomUUID(),
       candidates,
       sourceSessionId: context?.sessionID ?? null,
-      note: "Nothing is connected yet; the person must click Connect on the card.",
+      note: serviceConnectionProposalNote(candidates),
     });
   } catch (error) {
     return { ok: false, error: unknownErrorMessage(error) };

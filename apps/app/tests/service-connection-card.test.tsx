@@ -10,6 +10,7 @@ Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { configurable: tr
 afterAll(() => {
   if (registeredDom) GlobalRegistrator.unregister();
 });
+const { serviceConnectionLabels } = await import("@harness/types/service-connection");
 const { createRoot } = await import("react-dom/client");
 const { QueryClientProvider } = await import("@tanstack/react-query");
 const { MemoryRouter } = await import("react-router");
@@ -249,6 +250,8 @@ describe("service connection card", () => {
     fakeServer(() => Response.json({ name: "gmail", status: "signed_in" }));
     const ui = await renderCard(proposal(browserCandidate));
     expect(ui.el("[data-connect-service]")).toBeNull();
+    expect(ui.el("[data-open-site]")?.textContent).toBe(serviceConnectionLabels.open(browserCandidate.name));
+    expect(ui.el("[data-signed-in]")?.textContent).toBe(serviceConnectionLabels.signedIn);
     await act(async () => { ui.el("[data-open-site]")?.click(); await ui.browserRan; });
     expect(ui.browserOpened).toEqual([{ url: "https://mail.google.com/" }]);
     expect(posts()).toEqual([]);

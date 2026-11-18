@@ -216,7 +216,7 @@ export async function resolveServiceCandidates(input: ResolveInput, deps: Resolv
   const service = input.service?.trim() ?? "";
   const room = MAX_CANDIDATES - (website ? 1 : 0);
   const matches = service ? reviewedMatches(deps.reviewed ?? reviewedServices, service) : [];
-  const fromRegistry = service && matches.length < room ? await registryCandidates(service, deps) : [];
+  const fromRegistry = service && matches.length === 0 ? await registryCandidates(service, deps) : [];
   const listed = dedupeByHost([...matches, ...fromRegistry]).slice(0, room);
   return website ? [...listed, website] : listed;
 }

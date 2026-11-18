@@ -99,6 +99,25 @@ export const serviceConnectionProposalSchema = z.strictObject({
 })
 export type ServiceConnectionProposal = z.infer<typeof serviceConnectionProposalSchema>
 
+/** The button texts the connection card shows; the proposal note names them so the model points at real buttons. */
+export const serviceConnectionLabels = {
+  connect: "Connect",
+  signedIn: "I'm signed in",
+  open: (name: string) => `Open ${name}`,
+} as const
+
+export function serviceConnectionProposalNote(candidates: readonly ServiceConnectionCandidate[]): string {
+  const browser = candidates.filter((candidate) => candidate.kind === "browser-fallback")
+  const connectable = candidates.length > browser.length
+  const steps: string[] = []
+  if (browser.length > 0) {
+    const opens = browser.map((candidate) => `"${serviceConnectionLabels.open(candidate.name)}"`).join(" or ")
+    steps.push(`for a site, the person clicks ${opens}, signs in, then clicks "${serviceConnectionLabels.signedIn}"`)
+  }
+  if (connectable) steps.push(`for the other options, the person clicks "${serviceConnectionLabels.connect}"`)
+  return `Nothing is connected yet; ${steps.join("; ")} on the card.`
+}
+
 export const serviceConnectionResolveResultSchema = z.strictObject({
   candidates: z.array(serviceConnectionCandidateSchema).max(3),
 })

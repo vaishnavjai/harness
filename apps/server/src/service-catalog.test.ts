@@ -55,12 +55,19 @@ describe("reviewed service catalog", () => {
 describe("resolveServiceCandidates", () => {
   test("a reviewed match comes first and at most three candidates are returned", async () => {
     const crowd = ["a", "b", "c", "d"].map((letter) => entry(`io.example/gmail-${letter}`));
-    const candidates = await resolveServiceCandidates({ service: "my gmail" }, { fetchImpl: registry(crowd) });
+    const candidates = await resolveServiceCandidates({ service: "my gmail", website: "https://example.test" }, { fetchImpl: registry(crowd) });
     expect(candidates.length).toBeLessThanOrEqual(MAX_CANDIDATES);
     expect(candidates[0]).toMatchObject({ source: "reviewed", catalogId: "gmail", kind: "browser-fallback", reviewed: true });
-    expect(candidates.slice(1).every((candidate) => candidate.source === "registry")).toBe(true);
     for (const candidate of candidates) expect(serviceConnectionCandidateSchema.safeParse(candidate).success).toBe(true);
     expect((await resolveServiceCandidates({ service: "Notion" }, { fetchImpl: registry([]) }))[0]).toMatchObject({ catalogId: "notion", kind: "remote-oauth" });
+  });
+
+  test("a reviewed match is the only thing listed and the registry is never asked", async () => {
+    const calls: string[] = [];
+    const crowd = ["a", "b"].map((letter) => entry(`io.example/gmail-${letter}`));
+    const candidates = await resolveServiceCandidates({ service: "my gmail" }, { fetchImpl: registry(crowd, calls) });
+    expect(calls).toEqual([]);
+    expect(candidates.map((candidate) => [candidate.source, candidate.catalogId])).toEqual([["reviewed", "gmail"]]);
   });
 
   test("registry results are labelled not reviewed, and stdio-only, templated, deleted, plain-http and odd-header entries are dropped", async () => {

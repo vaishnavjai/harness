@@ -5,6 +5,7 @@ import { Plug } from "lucide-react"
 import { useQueryClient } from "@tanstack/react-query"
 import type { DynamicToolUIPart } from "ai"
 import {
+  serviceConnectionLabels,
   serviceConnectionProposalSchema,
   type ServiceConnectionCandidate,
   type ServiceConnectionProposal,
@@ -141,9 +142,9 @@ function CandidateRow({ candidate, client, workspaceId, sourceSessionId, connect
           ) : null}
           {candidate.kind === "browser-fallback" ? (
             <>
-              <Button data-open-site="" size="sm" variant="outline" onClick={openSite}>Open {candidate.name}</Button>
+              <Button data-open-site="" size="sm" variant="outline" onClick={openSite}>{serviceConnectionLabels.open(candidate.name)}</Button>
               <Button data-signed-in="" size="sm" disabled={state === "busy" || !client} onClick={() => void connect()}>
-                I&apos;m signed in
+                {serviceConnectionLabels.signedIn}
               </Button>
             </>
           ) : (
@@ -153,7 +154,7 @@ function CandidateRow({ candidate, client, workspaceId, sourceSessionId, connect
               disabled={state === "busy" || !client || (needsKey && apiKey.trim() === "")}
               onClick={() => void connect()}
             >
-              {state === "busy" ? "Connecting..." : "Connect"}
+              {state === "busy" ? "Connecting..." : serviceConnectionLabels.connect}
             </Button>
           )}
         </div>

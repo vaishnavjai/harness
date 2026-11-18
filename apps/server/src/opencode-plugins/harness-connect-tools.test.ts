@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { readdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { serviceConnectionProposalSchema, type ServiceConnectionCandidate } from "@harness/types/service-connection";
+import { serviceConnectionLabels, serviceConnectionProposalSchema, type ServiceConnectionCandidate } from "@harness/types/service-connection";
 
 import { HarnessExtensionsPreview } from "./harness-extensions-preview.js";
 
@@ -54,7 +54,38 @@ async function propose(args: unknown, context: unknown = { sessionID: "ses_src" 
   return JSON.parse(await tools.harness_connect_propose!.execute(args, context));
 }
 
+const gmail: ServiceConnectionCandidate = {
+  source: "reviewed",
+  catalogId: "gmail",
+  name: "Gmail",
+  connectionName: "gmail",
+  kind: "browser-fallback",
+  reviewed: true,
+  capabilities: "Read and send mail in your signed-in Gmail.",
+  hosts: ["mail.google.com"],
+  siteUrl: "https://mail.google.com/",
+};
+
 describe("harness_connect_propose", () => {
+  test("the note names exactly the buttons the card shows", async () => {
+    fakeHarnessServer([gmail]);
+    const browserNote = serviceConnectionProposalSchema.parse(await propose({ service: "gmail" })).note;
+    expect(browserNote).toContain(serviceConnectionLabels.open("Gmail"));
+    expect(browserNote).toContain(serviceConnectionLabels.signedIn);
+    expect(browserNote).not.toContain(serviceConnectionLabels.connect);
+    fakeHarnessServer([notion]);
+    const oauthNote = serviceConnectionProposalSchema.parse(await propose({ service: "notion" })).note;
+    expect(oauthNote).toContain(serviceConnectionLabels.connect);
+    expect(oauthNote).not.toContain(serviceConnectionLabels.signedIn);
+    fakeHarnessServer([gmail, notion]);
+    const mixedNote = serviceConnectionProposalSchema.parse(await propose({ service: "mail" })).note;
+    for (const label of [serviceConnectionLabels.open("Gmail"), serviceConnectionLabels.signedIn, serviceConnectionLabels.connect]) expect(mixedNote).toContain(label);
+  });
+
+  test("the labels are the literal button texts", () => {
+    expect([serviceConnectionLabels.connect, serviceConnectionLabels.signedIn, serviceConnectionLabels.open("Gmail")]).toEqual(["Connect", "I'm signed in", "Open Gmail"]);
+  });
+
   test("propose issues only GET resolve with the bearer and returns a parseable proposal", async () => {
     const requests = fakeHarnessServer([notion]);
     const result = await propose({ service: "notion" });
