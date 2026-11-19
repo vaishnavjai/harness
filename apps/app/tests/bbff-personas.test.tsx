@@ -26,6 +26,7 @@ Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { configurable: tr
 const { createRoot } = await import("react-dom/client");
 const { BbffPersonasPage } = await import("../src/react-app/domains/bbff-personas/bbff-personas-page");
 const { BbffChatPage } = await import("../src/react-app/domains/bbff-chat/bbff-chat-page");
+const { LocalProvider } = await import("../src/react-app/kernel/local-provider");
 
 // Fake BBFF build: the data client reads its config from the distribution, as in production.
 const BASE = "https://fake-project.supabase.test";
@@ -550,7 +551,7 @@ describe("BBFFs page (real hook, real data client, fake fetch)", () => {
     const store = createBbffChatStore({ storage: memoryStorage() });
     const tokens = fakeProvider(sessionFor("user-a", "token-a"));
     await act(async () => {
-      root.render(<BbffChatPage chatOptions={{ store, tokenProvider: tokens.provider }} />);
+      root.render(<LocalProvider><BbffChatPage chatOptions={{ store, tokenProvider: tokens.provider }} /></LocalProvider>);
     });
     await settle();
 
@@ -611,7 +612,7 @@ describe("BBFFs page (real hook, real data client, fake fetch)", () => {
       const store = createBbffChatStore({ storage: memoryStorage() });
       store.setLastPersona(ID_A);
       await act(async () => {
-        root.render(<BbffChatPage chatOptions={{ store, tokenProvider: fakeProvider(sessionFor("user-a", "token-a")).provider }} />);
+        root.render(<LocalProvider><BbffChatPage chatOptions={{ store, tokenProvider: fakeProvider(sessionFor("user-a", "token-a")).provider }} /></LocalProvider>);
       });
       await settle();
       expect(byTestId("bbff-persona-picker")).toBeNull();

@@ -318,6 +318,27 @@ describe("agent messages", () => {
     expect(last.user_audio_chunk).toBe(base64([100, -200, 300, -400]));
   });
 
+  test("without a voice override the first message has no conversation_config_override key", async () => {
+    const { agent } = setup();
+    void agent.start({ dynamicVariables: VARIABLES }).catch(() => undefined);
+    await waitFor(() => FakeWebSocket.instances.length === 1);
+    const ws = FakeWebSocket.instances[0]!;
+    ws.open();
+    expect(Object.keys(messages(ws)[0]!)).toEqual(["type", "dynamic_variables"]);
+  });
+
+  test("with a voice override the first message carries exactly that override and the unchanged dynamic variables", async () => {
+    const { agent } = setup();
+    const voiceOverride = { tts: { voice_id: "EXAVITQu4vr4xnSDxMaL" } };
+    void agent.start({ dynamicVariables: VARIABLES, voiceOverride }).catch(() => undefined);
+    await waitFor(() => FakeWebSocket.instances.length === 1);
+    const ws = FakeWebSocket.instances[0]!;
+    ws.open();
+    expect(messages(ws)).toEqual([
+      { type: "conversation_initiation_client_data", dynamic_variables: VARIABLES, conversation_config_override: voiceOverride },
+    ]);
+  });
+
   test("the first message is conversation_initiation_client_data with the dynamic variables; listening starts only after metadata says pcm_16000 both ways", async () => {
     const { agent } = setup();
     const started = agent.start({ dynamicVariables: VARIABLES });

@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act, useState } from "react";
 import { InputPill } from "../src/react-app/design-system/bbff/input-pill";
+import { LocalProvider } from "../src/react-app/kernel/local-provider";
 import { BbffChatPage } from "../src/react-app/domains/bbff-chat/bbff-chat-page";
 import { createBbffChatStore } from "../src/app/lib/bbff-chat-store";
 import { createAccessTokenProvider } from "../src/app/lib/bbff-session";
@@ -18,7 +19,7 @@ function markupFor(count: number) {
     chatId = chat.id;
     for (let index = 0; index < count; index += 1) store.appendMessage(chat.id, { role: index % 2 === 0 ? "user" : "assistant", content: `message ${index}` });
   }
-  return renderToStaticMarkup(<MemoryRouter><BbffChatPage chatId={chatId} chatOptions={{ store, tokenProvider: createAccessTokenProvider({ readSession: async () => null }) }} /></MemoryRouter>);
+  return renderToStaticMarkup(<MemoryRouter><LocalProvider><BbffChatPage chatId={chatId} chatOptions={{ store, tokenProvider: createAccessTokenProvider({ readSession: async () => null }) }} /></LocalProvider></MemoryRouter>);
 }
 
 describe("BBFF chat skin", () => {
@@ -50,7 +51,7 @@ describe("BBFF chat skin", () => {
     document.body.append(host);
     const root = createRoot(host);
     await act(async () => {
-      root.render(<MemoryRouter><BbffChatPage chatOptions={{ tokenProvider: createAccessTokenProvider({ readSession: async () => null }) }} /></MemoryRouter>);
+      root.render(<MemoryRouter><LocalProvider><BbffChatPage chatOptions={{ tokenProvider: createAccessTokenProvider({ readSession: async () => null }) }} /></LocalProvider></MemoryRouter>);
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     const notice = host.querySelector('[data-testid="bbff-auth-notice"]');
@@ -95,7 +96,7 @@ describe("BBFF chat skin", () => {
     const host = document.createElement("div");
     document.body.append(host);
     const root = createRoot(host);
-    await act(async () => root.render(<MemoryRouter><Routes><Route path="/" element={<BbffChatPage />} /><Route path="/session" element={<div data-testid="session-route">Session</div>} /></Routes></MemoryRouter>));
+    await act(async () => root.render(<MemoryRouter><Routes><Route path="/" element={<LocalProvider><BbffChatPage /></LocalProvider>} /><Route path="/session" element={<div data-testid="session-route">Session</div>} /></Routes></MemoryRouter>));
     const harness = host.querySelectorAll('[role="radio"]')[1];
     if (!harness) throw new Error("Harness mode option not found");
     await act(async () => harness.dispatchEvent(new MouseEvent("click", { bubbles: true })));

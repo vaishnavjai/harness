@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { sessionUserId } from "@/app/lib/bbff-personas";
 import { getSharedAccessTokenProvider, type AccessTokenProvider } from "@/app/lib/bbff-session";
 import { createBbffVoiceApi, voiceErrorKey } from "@/app/lib/bbff-voice-api";
+import { voiceOverrideFor } from "@/app/lib/bbff-voices";
 import { t } from "@/i18n";
+import { useLocal } from "@/react-app/kernel/local-provider";
 import { BbffAgent, type AgentError, type AgentState, type AgentToolCall } from "./agent";
 import { BbffPlayer } from "./player";
 import type { VoiceTarget, VoiceTargetEvent } from "./voice-targets";
@@ -145,6 +147,9 @@ export function useBbffVoice(options: UseBbffVoiceOptions): UseBbffVoiceResult {
 
   const optionsRef = useRef(options);
   optionsRef.current = options;
+  const { bbffVoice } = useLocal().prefs;
+  const bbffVoiceRef = useRef(bbffVoice);
+  bbffVoiceRef.current = bbffVoice;
   const activeRef = useRef(false);
   const agentStateRef = useRef<AgentState>("idle");
   const userSpeakingRef = useRef(false);
@@ -343,8 +348,9 @@ export function useBbffVoice(options: UseBbffVoiceOptions): UseBbffVoiceResult {
       persona_instructions: clip(start.personaInstructions ?? "", REQUEST_MAX),
       first_line: start.firstLine?.trim() || t(`bbff_voice.first_line_${mode}`),
     };
+    const voiceOverride = voiceOverrideFor(bbffVoiceRef.current);
     try {
-      await agent.start({ dynamicVariables });
+      await agent.start({ dynamicVariables, ...(voiceOverride ? { voiceOverride } : {}) });
       const lines = (start.context ?? [])
         .slice(-CONTEXT_LINES)
         .map((line) => `${line.role}: ${clip(line.text.replace(/\s+/g, " "), CONTEXT_LINE_MAX)}`);

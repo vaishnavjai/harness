@@ -2423,6 +2423,10 @@ function SettingsRouteContent(props: SettingsSurfaceProps = {}) {
             onLinkOpenDestinationChange={(linkOpenDestination) => {
               local.setPrefs((previous) => ({ ...previous, linkOpenDestination, askBeforeOpeningLinks: false }));
             }}
+            bbffVoice={local.prefs.bbffVoice}
+            onBbffVoiceChange={(bbffVoice) => {
+              local.setPrefs((previous) => ({ ...previous, bbffVoice }));
+            }}
             showThinking={local.prefs.showThinking}
             onToggleShowThinking={() => {
               local.setPrefs((previous) => ({ ...previous, showThinking: !previous.showThinking }));

@@ -17,6 +17,7 @@ if (registeredDom) GlobalRegistrator.register({ url: PAGE });
 Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { configurable: true, value: true });
 const { createRoot } = await import("react-dom/client");
 const { BbffAuthContext } = await import("../src/react-app/domains/cloud/bbff-auth-provider");
+const { LocalProvider } = await import("../src/react-app/kernel/local-provider");
 const { HarnessVoiceProvider, BbffVoiceMicButton } = await import("../src/react-app/domains/bbff-voice/harness-voice-dock");
 const { HarnessLiveScreen } = await import("../src/react-app/domains/bbff-voice/harness-live-screen");
 const { useUiStateStore } = await import("../src/react-app/shell/ui-state-store");
@@ -122,11 +123,13 @@ async function show() {
   const auth = { status: "signed_in", user: null, signIn: async () => ({ ok: true }), signOut: async () => {} } as never;
   await act(async () => {
     root.render(
+      <LocalProvider>
       <BbffAuthContext.Provider value={auth}>
         <HarnessVoiceProvider enabled engine={engine} tokenProvider={provider}>
           <FakePage />
         </HarnessVoiceProvider>
-      </BbffAuthContext.Provider>,
+      </BbffAuthContext.Provider>
+      </LocalProvider>,
     );
   });
   await settle();

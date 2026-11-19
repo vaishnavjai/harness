@@ -18,6 +18,7 @@ import {
   isDesktopNotificationPreference,
   type DesktopNotificationPreference,
 } from "./desktop-notification-preferences";
+import { DEFAULT_BBFF_VOICE, isBbffVoiceKey, type BbffVoiceKey } from "../../app/lib/bbff-voices";
 import { isLinkOpenDestination, LOCAL_PREFERENCES_KEY, type LinkOpenDestination } from "./local-preferences-storage";
 import {
   readStoredDefaultModel,
@@ -63,6 +64,7 @@ export type LocalPreferences = {
   desktopNotifications: DesktopNotificationPreference;
   linkOpenDestination: LinkOpenDestination;
   askBeforeOpeningLinks: boolean;
+  bbffVoice: BbffVoiceKey;
 };
 
 type LocalContextValue = {
@@ -90,6 +92,7 @@ const INITIAL_PREFS: LocalPreferences = {
   desktopNotifications: DEFAULT_DESKTOP_NOTIFICATION_PREFERENCE,
   linkOpenDestination: "harness",
   askBeforeOpeningLinks: true,
+  bbffVoice: DEFAULT_BBFF_VOICE,
 };
 
 function readPersisted<T>(key: string, fallback: T): T {
@@ -130,6 +133,7 @@ export function LocalProvider({ children }: LocalProviderProps) {
     persisted.linkOpenDestination = isLinkOpenDestination(persisted.linkOpenDestination)
       ? persisted.linkOpenDestination
       : "harness";
+    persisted.bbffVoice = isBbffVoiceKey(persisted.bbffVoice) ? persisted.bbffVoice : DEFAULT_BBFF_VOICE;
     persisted.desktopNotifications = isDesktopNotificationPreference(persisted.desktopNotifications)
       ? persisted.desktopNotifications
       : DEFAULT_DESKTOP_NOTIFICATION_PREFERENCE;

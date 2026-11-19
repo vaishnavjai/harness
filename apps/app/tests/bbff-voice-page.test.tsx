@@ -33,6 +33,8 @@ Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { configurable: tr
 // react-dom decides at load time whether the DOM has `input` events, so it must load after the DOM exists.
 const { createRoot } = await import("react-dom/client");
 const { BbffChatPage } = await import("../src/react-app/domains/bbff-chat/bbff-chat-page");
+const { LocalProvider } = await import("../src/react-app/kernel/local-provider");
+const { LOCAL_PREFERENCES_KEY } = await import("../src/react-app/kernel/local-preferences-storage");
 const { isSleepPhrase, voiceDeadlines } = await import("../src/react-app/domains/bbff-voice/use-bbff-voice");
 
 const electron = () => window as unknown as { __HARNESS_ELECTRON__?: unknown };
@@ -234,6 +236,7 @@ type MountOptions = {
   lastPersona?: string;
   seed?: Array<["user" | "assistant", string]>;
   seedPersona?: string;
+  storedPreferences?: Record<string, unknown>;
 };
 
 async function mount(options: MountOptions = {}) {
@@ -248,8 +251,13 @@ async function mount(options: MountOptions = {}) {
   }
   const session = options.session === undefined ? sessionFor("user-a", "token-a") : options.session;
   const tokens = fakeProvider(session);
+  const page = <BbffChatPage chatId={chatId} chatOptions={{ store, tokenProvider: tokens.provider }} />;
+  window.localStorage.removeItem(LOCAL_PREFERENCES_KEY);
+  if (options.storedPreferences) {
+    window.localStorage.setItem(LOCAL_PREFERENCES_KEY, JSON.stringify(options.storedPreferences));
+  }
   await act(async () => {
-    root.render(<BbffChatPage chatId={chatId} chatOptions={{ store, tokenProvider: tokens.provider }} />);
+    root.render(<LocalProvider>{page}</LocalProvider>);
   });
   await settle();
   return { backend, store, tokens };
@@ -738,6 +746,16 @@ describe("tool calls", () => {
         dynamic_variables: { mode: "chat", persona_name: "", persona_instructions: "", first_line: t("bbff_voice.first_line_chat") },
       },
     ]);
+  });
+
+  test("the voice chosen in settings is the one asked for when voice starts", async () => {
+    await mount({ storedPreferences: { bbffVoice: "george" } });
+    const ws = await startVoice();
+    expect(sent(ws)[0]).toEqual({
+      type: "conversation_initiation_client_data",
+      dynamic_variables: { mode: "chat", persona_name: "", persona_instructions: "", first_line: t("bbff_voice.first_line_chat") },
+      conversation_config_override: { tts: { voice_id: "JBFqnCBsd6RMkjVDRZzb" } },
+    });
   });
 
   test("run_harness_task is refused in Chat", async () => {

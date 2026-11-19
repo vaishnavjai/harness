@@ -1704,6 +1704,8 @@ export default {
   "settings.loading": "Loading",
   "settings.deeplink_hint": "Accepts bbff:// or bbff-dev:// links.",
   "settings.default_label": "Default",
+  "settings.bbff_voice.hint": "The new voice is used the next time voice starts.",
+  "settings.bbff_voice.title": "BBFF voice",
   "settings.desktop_notifications.all": "All",
   "settings.desktop_notifications.important": "Important",
   "settings.desktop_notifications.mode": "Notify me",

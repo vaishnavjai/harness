@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { LocalProvider } from "../src/react-app/kernel/local-provider";
 import { BbffChatPage } from "../src/react-app/domains/bbff-chat/bbff-chat-page";
 import { createBbffChatStore } from "../src/app/lib/bbff-chat-store";
 import { createAccessTokenProvider } from "../src/app/lib/bbff-session";
@@ -22,14 +23,14 @@ describe("BbffChatPage rendering", () => {
   test("renders empty state when there are no messages", () => {
     const store = createBbffChatStore({ storage: mockStorage() });
     const markup = renderToStaticMarkup(
-      <BbffChatPage
+      <LocalProvider><BbffChatPage
         chatOptions={{
           store,
           tokenProvider: createAccessTokenProvider({
             readSession: async () => null,
           }),
         }}
-      />,
+      /></LocalProvider>,
     );
 
     expect(markup).toContain("What&#x27;s on your mind today?");
@@ -44,7 +45,7 @@ describe("BbffChatPage rendering", () => {
     store.appendMessage(chat.id, { role: "assistant", content: "2 + 2 = 4" });
 
     const markup = renderToStaticMarkup(
-      <BbffChatPage
+      <LocalProvider><BbffChatPage
         chatId={chat.id}
         chatOptions={{
           store,
@@ -52,7 +53,7 @@ describe("BbffChatPage rendering", () => {
             readSession: async () => null,
           }),
         }}
-      />,
+      /></LocalProvider>,
     );
 
     expect(markup).toContain("What is 2 + 2?");
@@ -69,7 +70,7 @@ describe("BbffChatPage rendering", () => {
     store.appendMessage(chat2.id, { role: "user", content: "Second chat query" });
 
     const markup = renderToStaticMarkup(
-      <BbffChatPage
+      <LocalProvider><BbffChatPage
         chatId={chat2.id}
         chatOptions={{
           store,
@@ -77,7 +78,7 @@ describe("BbffChatPage rendering", () => {
             readSession: async () => null,
           }),
         }}
-      />,
+      /></LocalProvider>,
     );
 
     expect(markup).toContain("First chat query");

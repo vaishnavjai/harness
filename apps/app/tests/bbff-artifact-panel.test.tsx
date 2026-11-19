@@ -20,6 +20,7 @@ const { createRoot } = await import("react-dom/client");
 const DOMPurify = (await import("dompurify")).default;
 const { BbffArtifactPanel } = await import("../src/react-app/domains/bbff-chat/bbff-artifact-panel");
 const { BbffChatPage } = await import("../src/react-app/domains/bbff-chat/bbff-chat-page");
+const { LocalProvider } = await import("../src/react-app/kernel/local-provider");
 
 const electron = () => window as unknown as { __HARNESS_ELECTRON__?: unknown };
 electron().__HARNESS_ELECTRON__ = { meta: { distribution: CONFIG } };
@@ -386,7 +387,7 @@ async function mount(seeds: Seed[] = []) {
     return chat.id;
   });
   await act(async () => {
-    root.render(<BbffChatPage chatOptions={{ store, tokenProvider: fakeProvider(sessionFor("user-a", "token-a")) }} />);
+    root.render(<LocalProvider><BbffChatPage chatOptions={{ store, tokenProvider: fakeProvider(sessionFor("user-a", "token-a")) }} /></LocalProvider>);
   });
   await settle();
   return { backend, store, chatIds };

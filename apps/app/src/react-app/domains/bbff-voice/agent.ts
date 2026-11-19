@@ -7,6 +7,7 @@
 // Errors carry a short reason only.
 
 import type { BbffVoiceApi } from "@/app/lib/bbff-voice-api";
+import type { BbffVoiceOverride } from "@/app/lib/bbff-voices";
 import { createPcmFramer } from "./pcm";
 import type { BbffPlayer } from "./player";
 
@@ -60,7 +61,7 @@ export type AgentOptions = {
   connectTimeoutMs?: number;
 };
 
-export type AgentStart = { dynamicVariables: Record<string, string> };
+export type AgentStart = { dynamicVariables: Record<string, string>; voiceOverride?: BbffVoiceOverride };
 
 /** Where the worklet file lives: next to index.html, whatever the page URL (file:// in the packaged app). */
 export function workletUrl(): string {
@@ -317,7 +318,13 @@ export class BbffAgent {
         };
         ws.addEventListener("open", () => {
           try {
-            ws.send(JSON.stringify({ type: "conversation_initiation_client_data", dynamic_variables: init.dynamicVariables }));
+            ws.send(
+              JSON.stringify({
+                type: "conversation_initiation_client_data",
+                dynamic_variables: init.dynamicVariables,
+                ...(init.voiceOverride ? { conversation_config_override: init.voiceOverride } : {}),
+              }),
+            );
           } catch {
             fail(new AgentError("socket_failed"));
           }
