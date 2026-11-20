@@ -103,6 +103,50 @@
       "override": null
     },
     {
+      "host": "developers.google.com",
+      "kind": "link-only",
+      "components": [
+        "renderer"
+      ],
+      "purpose": "Gmail setup guide linked from the reviewed-service catalog and opened in the user's browser.",
+      "requirement": "optional",
+      "blockedEffect": "Users cannot open the Gmail setup guide from the connect-service screen; the connection itself is unaffected.",
+      "override": null
+    },
+    {
+      "host": "developers.notion.com",
+      "kind": "link-only",
+      "components": [
+        "renderer"
+      ],
+      "purpose": "Notion setup guide linked from the reviewed-service catalog and opened in the user's browser.",
+      "requirement": "optional",
+      "blockedEffect": "Users cannot open the Notion setup guide from the connect-service screen; the connection itself is unaffected.",
+      "override": null
+    },
+    {
+      "host": "docs.stripe.com",
+      "kind": "link-only",
+      "components": [
+        "renderer"
+      ],
+      "purpose": "Stripe setup guide linked from the reviewed-service catalog and opened in the user's browser.",
+      "requirement": "optional",
+      "blockedEffect": "Users cannot open the Stripe setup guide from the connect-service screen; the connection itself is unaffected.",
+      "override": null
+    },
+    {
+      "host": "duckduckgo.com",
+      "kind": "link-only",
+      "components": [
+        "server"
+      ],
+      "purpose": "Search results page the agent is told to open in the built-in browser for web searches.",
+      "requirement": "opt-in",
+      "blockedEffect": "In product mode the person is asked before the built-in browser opens it; if declined, agent web search through the browser cannot run.",
+      "override": null
+    },
+    {
       "host": "generativelanguage.googleapis.com",
       "kind": "fetched",
       "components": [
@@ -139,6 +183,18 @@
       "override": null
     },
     {
+      "host": "learn.microsoft.com",
+      "kind": "fetched",
+      "components": [
+        "renderer",
+        "server"
+      ],
+      "purpose": "Microsoft Learn MCP Quick Connect preset (/api/mcp) and its setup guide link.",
+      "requirement": "opt-in",
+      "blockedEffect": "The Microsoft Learn MCP connection cannot connect when enabled.",
+      "override": "MCP server URL setting"
+    },
+    {
       "host": "linear.app",
       "kind": "link-only",
       "components": [
@@ -159,6 +215,18 @@
       "requirement": "opt-in",
       "blockedEffect": "Generated Gmail draft/thread links cannot open in the user's browser.",
       "override": null
+    },
+    {
+      "host": "mcp.atlassian.com",
+      "kind": "fetched",
+      "components": [
+        "renderer",
+        "server"
+      ],
+      "purpose": "Atlassian Rovo MCP Quick Connect preset.",
+      "requirement": "opt-in",
+      "blockedEffect": "The Atlassian MCP connection cannot connect when enabled.",
+      "override": "MCP server URL setting"
     },
     {
       "host": "mcp.context7.com",
@@ -291,6 +359,17 @@
       "override": "HARNESS_GITHUB_RAW_BASE"
     },
     {
+      "host": "registry.modelcontextprotocol.io",
+      "kind": "fetched",
+      "components": [
+        "server"
+      ],
+      "purpose": "Public MCP registry the server searches when the person asks to connect a service that is not in the reviewed catalog. Allowed in product mode (PRODUCT_LITERAL_HOSTS).",
+      "requirement": "opt-in",
+      "blockedEffect": "Searching for MCP servers outside the reviewed catalog returns no candidates.",
+      "override": null
+    },
+    {
       "host": "registry.npmjs.org",
       "kind": "subprocess",
       "components": [
@@ -322,6 +401,17 @@
       "purpose": "Skill index $schema identifier used for validation; Harness does not fetch the schema URL.",
       "requirement": "optional",
       "blockedEffect": "No runtime network effect.",
+      "override": null
+    },
+    {
+      "host": "support.atlassian.com",
+      "kind": "link-only",
+      "components": [
+        "renderer"
+      ],
+      "purpose": "Atlassian setup guide linked from the reviewed-service catalog and opened in the user's browser.",
+      "requirement": "optional",
+      "blockedEffect": "Users cannot open the Atlassian setup guide from the connect-service screen; the connection itself is unaffected.",
       "override": null
     },
     {
