@@ -7,7 +7,7 @@ import { t } from "@/i18n";
 import { useLocal } from "@/react-app/kernel/local-provider";
 import { BbffAgent, type AgentError, type AgentState, type AgentToolCall } from "./agent";
 import { BbffPlayer } from "./player";
-import type { VoiceTarget, VoiceTargetEvent } from "./voice-targets";
+import type { ChatBrain, VoiceTarget, VoiceTargetEvent } from "./voice-targets";
 
 // Spoken words that end the voice session. They are matched against the WHOLE finished
 // utterance (lower case, punctuation and extra spaces removed), so "don't stop" or "stop
@@ -65,6 +65,8 @@ export type UseBbffVoiceOptions = {
   /** Where real work goes: the BBFF chat or the Harness session. */
   target: VoiceTarget;
   mode: BbffVoiceKind;
+  /** Answers `ask_bbff` when the target does tasks (Harness); without it the target's own events answer. */
+  brain?: ChatBrain;
   /** Read when voice starts. */
   init: () => VoiceInit;
   /** False when the selected persona has voice turned off: a running session ends. */
@@ -123,6 +125,12 @@ function updateOf(event: VoiceTargetEvent): string {
   return `${UPDATE_PREFIX} ${task ?? "The request"} did not finish (${event.reason}). Tell the user in one short sentence.`;
 }
 
+/** The client tools each screen accepts, with the parameter that carries the spoken request. */
+const TOOL_REQUEST_KEY: Record<BbffVoiceKind, Record<string, string>> = {
+  chat: { ask_bbff: "request" },
+  harness: { run_harness_task: "task", add_to_harness_task: "task", ask_bbff: "request" },
+};
+
 /** A task number from the agent: a whole number 1..999, or a numeric string of one. */
 function taskNumberOf(raw: unknown): number | null {
   const value = typeof raw === "string" && /^\d{1,3}$/.test(raw.trim()) ? Number(raw) : raw;
@@ -165,7 +173,8 @@ export function useBbffVoice(options: UseBbffVoiceOptions): UseBbffVoiceResult {
     transcript: (_text: string) => {},
     response: (_text: string) => {},
     tool: (_call: AgentToolCall) => {},
-    target: (_event: VoiceTargetEvent) => {},
+    reply: (_event: VoiceTargetEvent) => {},
+    update: (_event: VoiceTargetEvent) => {},
     flush: () => {},
     failed: (_error: AgentError) => {},
   });
@@ -243,15 +252,17 @@ export function useBbffVoice(options: UseBbffVoiceOptions): UseBbffVoiceResult {
 
   handlersRef.current.tool = (call) => {
     if (!activeRef.current) return;
-    const { mode, target } = optionsRef.current;
-    const expected = mode === "chat" ? { name: "ask_bbff", key: "request" } : { name: "run_harness_task", key: "task" };
+    const { mode, target, brain } = optionsRef.current;
     const refuse = (text: string) => answer(call.id, { status: "failed", text }, true);
-    if (call.name !== expected.name) return refuse("not available on this screen");
-    const raw = call.parameters[expected.key];
+    const requestKey = TOOL_REQUEST_KEY[mode][call.name];
+    if (!requestKey) return refuse("not available on this screen");
+    const raw = call.parameters[requestKey];
     const request = typeof raw === "string" ? raw.trim() : "";
     if (!request || request.length > REQUEST_MAX) return refuse("invalid request");
+    const asking = call.name === "ask_bbff";
     const rawNumber = call.parameters.task_number;
-    const taskNumber = mode === "harness" && rawNumber != null ? taskNumberOf(rawNumber) : undefined;
+    const numbered = mode === "harness" && !asking && !(call.name === "run_harness_task" && rawNumber == null);
+    const taskNumber = numbered ? taskNumberOf(rawNumber) : undefined;
     if (taskNumber === null) return refuse("invalid task number");
     // Only a new final utterance of the user opens the gate; injected updates and tool output never do.
     const gate = gateRef.current;
@@ -261,11 +272,11 @@ export function useBbffVoice(options: UseBbffVoiceOptions): UseBbffVoiceResult {
     }
     if (gate.left <= 0) return refuse("the user has not asked for this");
     gate.left -= 1;
-    if (!target.available) return refuse("unavailable");
-    const outcome = target.run(request, taskNumber);
-    // Harness answers at once; only a Chat run without a task waits for its result.
+    const asked = asking && brain;
+    if (!(asked ? asked.available : target.available)) return refuse("unavailable");
+    const outcome = asked ? asked.ask(request) : target.run(request, taskNumber);
+    // Task calls are answered at once; only a question without a task waits for its reply.
     if (outcome.status !== "started" || outcome.task !== undefined) return answer(call.id, outcome);
-    // ponytail: an event the target emits inside run() itself would be treated as an update; none does today.
     clearPending();
     pendingRef.current = {
       id: call.id,
@@ -279,7 +290,8 @@ export function useBbffVoice(options: UseBbffVoiceOptions): UseBbffVoiceResult {
     setThinking(true);
   };
 
-  handlersRef.current.target = (event) => {
+  // What answers a waiting question: the target's own events, or the brain's when the target does tasks.
+  handlersRef.current.reply = (event) => {
     if (!activeRef.current) return;
     const pending = pendingRef.current;
     if (pending) {
@@ -287,6 +299,11 @@ export function useBbffVoice(options: UseBbffVoiceOptions): UseBbffVoiceResult {
       answer(pending.id, payloadOf(event));
       return;
     }
+    handlersRef.current.update(event);
+  };
+
+  handlersRef.current.update = (event) => {
+    if (!activeRef.current) return;
     updatesRef.current.push(updateOf(event));
     handlersRef.current.flush();
   };
@@ -300,7 +317,10 @@ export function useBbffVoice(options: UseBbffVoiceOptions): UseBbffVoiceResult {
     agent.stop();
     player.dispose(); // silence, and give the audio context back; the next session makes a new one inside its click
     setAnalyser(null);
-    if (wasActive) optionsRef.current.target.release();
+    if (wasActive) {
+      optionsRef.current.target.release();
+      optionsRef.current.brain?.release();
+    }
     agentStateRef.current = "idle";
     setAgentState("idle");
     setActive(false);
@@ -364,12 +384,19 @@ export function useBbffVoice(options: UseBbffVoiceOptions): UseBbffVoiceResult {
     }
   }, [agent, player, tokenProvider]);
 
-  // Results and events of the target reach the agent (a waiting tool call, or an update).
-  const { subscribe } = options.target;
+  // Replies reach the waiting tool call or become an update. With a brain, the target's events never answer a question.
+  const { target, brain } = options;
+  const replySource = brain ?? target;
+  const replySubscribe = replySource.subscribe;
+  const updateSubscribe = brain ? target.subscribe : null;
   useEffect(() => {
     if (!active) return undefined;
-    return subscribe((event) => handlersRef.current.target(event));
-  }, [active, subscribe]);
+    return replySubscribe((event) => handlersRef.current.reply(event));
+  }, [active, replySubscribe]);
+  useEffect(() => {
+    if (!active || !updateSubscribe) return undefined;
+    return updateSubscribe((event) => handlersRef.current.update(event));
+  }, [active, updateSubscribe]);
 
   // Updates wait for a quiet speaker: try again when the agent or the user stops talking.
   useEffect(() => {

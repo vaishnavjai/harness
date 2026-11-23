@@ -1,13 +1,14 @@
 /** @jsxImportSource react */
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import { Mic } from "lucide-react";
-import type { AccessTokenProvider } from "@/app/lib/bbff-session";
+import { getSharedAccessTokenProvider, type AccessTokenProvider } from "@/app/lib/bbff-session";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useOptionalBbffAuth } from "../cloud/bbff-auth-provider";
 import { BbffVoiceOverlay } from "./bbff-voice-overlay";
 import { useBbffVoice, type BbffVoiceMode } from "./use-bbff-voice";
 import { useHarnessVoiceTasks, type VoiceTask, type VoiceTaskEngine } from "./harness-voice-tasks";
+import { useHarnessChatBrain } from "./voice-targets";
 
 export type BbffVoiceLaunch = { disabled: boolean; active: boolean; start: () => void; end: () => void };
 
@@ -45,13 +46,15 @@ export function HarnessVoiceProvider({ enabled, engine, tokenProvider, children 
   const signedIn = useOptionalBbffAuth()?.status === "signed_in";
   const available = enabled && signedIn;
   const target = useHarnessVoiceTasks(engine, available);
+  const sharedTokenProvider = useMemo(() => tokenProvider ?? getSharedAccessTokenProvider(), [tokenProvider]);
+  const brain = useHarnessChatBrain(sharedTokenProvider, available);
   const { attach, tasks } = target;
   // The session on screen becomes a numbered task as voice starts.
   const init = useCallback(() => {
     attach();
     return {};
   }, [attach]);
-  const voice = useBbffVoice({ target, mode: "harness", init, speakEnabled: true, tokenProvider });
+  const voice = useBbffVoice({ target, brain, mode: "harness", init, speakEnabled: true, tokenProvider: sharedTokenProvider });
   const { active, enterVoice, exitVoice, mode, userSpeaking, interimText, analyser, notice, canRetry } = voice;
   const [view, setView] = useState<"live" | "bar">("live");
   const launch = useMemo<BbffVoiceLaunch | null>(

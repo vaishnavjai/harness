@@ -18,6 +18,7 @@ const { createRoot } = await import("react-dom/client");
 const { BbffAuthContext } = await import("../src/react-app/domains/cloud/bbff-auth-provider");
 const { LocalProvider } = await import("../src/react-app/kernel/local-provider");
 const { HarnessVoiceProvider, BbffVoiceMicButton } = await import("../src/react-app/domains/bbff-voice/harness-voice-dock");
+const { createBbffChatStore } = await import("../src/app/lib/bbff-chat-store");
 const { HarnessLiveScreen } = await import("../src/react-app/domains/bbff-voice/harness-live-screen");
 
 const electron = () => window as unknown as { __HARNESS_ELECTRON__?: unknown };
@@ -42,6 +43,38 @@ const provider: AccessTokenProvider = {
 };
 
 const TURN_TEXT = "The page is built.";
+
+class BrainCall {
+  readonly body: { message: string; sessionId: string; bbffId?: string };
+  readonly stream: ReadableStream<Uint8Array>;
+  private controller!: ReadableStreamDefaultController<Uint8Array>;
+  private readonly encoder = new TextEncoder();
+
+  constructor(rawBody: string, readonly signal: AbortSignal | undefined) {
+    this.body = JSON.parse(rawBody);
+    this.stream = new ReadableStream<Uint8Array>({ start: (c) => { this.controller = c; } });
+  }
+
+  private write(line: unknown) {
+    try {
+      this.controller.enqueue(this.encoder.encode(`${JSON.stringify(line)}\n`));
+    } catch {
+      // the request was aborted
+    }
+  }
+
+  reply(...chunks: string[]) {
+    for (const content of chunks) this.write({ type: "item", content });
+    this.write({ type: "end" });
+    try {
+      this.controller.close();
+    } catch {
+      // the request was aborted
+    }
+  }
+}
+
+const brainCalls: BrainCall[] = [];
 
 type Surface = { permission?: boolean };
 const log = {
@@ -101,6 +134,14 @@ beforeEach(() => {
     String(input) === `${BASE}/functions/v1/bbff-voice-agent-token`
       ? json({ signedUrl: SIGNED_URL, expiresAt: 1_800_000_060_000 })
       : new Response("", { status: 500 })) as typeof fetch;
+  brainCalls.length = 0;
+  const voiceFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input) !== `${BASE}/functions/v1/bbff-n8n-chat`) return voiceFetch(input, init);
+    const call = new BrainCall(String(init?.body), init?.signal ?? undefined);
+    brainCalls.push(call);
+    return new Response(call.stream, { status: 200 });
+  }) as typeof fetch;
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -254,7 +295,7 @@ describe("Harness voice", () => {
     expect(refused).toHaveLength(6);
     for (const r of refused) expect(r).toMatchObject({ isError: true, status: "failed", text: "invalid task number" });
     await toolCall(ws, "run_harness_task", { task: "also this", task_number: "1" }, "ok");
-    expect(toolResults(ws).at(-1)).toEqual({ id: "ok", isError: false, status: "queued", task: 1 });
+    expect(toolResults(ws).at(-1)).toEqual({ id: "ok", isError: false, status: "added", task: 1 });
     expect(log.enqueued).toEqual([["s1", "first"], ["s1", "also this"]]);
   });
 
@@ -263,7 +304,7 @@ describe("Harness voice", () => {
     await show();
     const ws = await startVoice();
     expect(sent(ws).filter((m) => m.type === "contextual_update").map((m) => String(m.text))).toEqual([
-      "Task 1 is the session on screen. Use task_number 1 to add to it.",
+      "Task 1 is the session on screen. To add to it, use task number 1.",
     ]);
   });
 
@@ -340,14 +381,145 @@ describe("Harness voice", () => {
     expect(barOpen()).toBe(true);
   });
 
-  test("ask_bbff is refused in Harness", async () => {
+  test("two run_harness_task calls after one utterance start tasks 1 and 2, each with its own text", async () => {
     await show();
     const ws = await startVoice();
-    await say(ws, "what did we talk about");
-    await toolCall(ws, "ask_bbff", { request: "what did we talk about" });
-    expect(toolResults(ws)).toEqual([expect.objectContaining({ id: "call-1", isError: true, status: "failed" })]);
-    expect(log.enqueued).toEqual([]);
+    await say(ws, "build a page and write the tests");
+    await toolCall(ws, "run_harness_task", { task: "build a page" }, "c1");
+    await toolCall(ws, "run_harness_task", { task: "write the tests" }, "c2");
+    expect(toolResults(ws)).toEqual([
+      { id: "c1", isError: false, status: "started", task: 1 },
+      { id: "c2", isError: false, status: "started", task: 2 },
+    ]);
+    expect(log.enqueued).toEqual([["s1", "build a page"], ["s2", "write the tests"]]);
+  });
+
+  test("add_to_harness_task needs a valid task number and answers added", async () => {
+    await show();
+    const ws = await startVoice();
+    await say(ws, "start one and add to it");
+    await toolCall(ws, "run_harness_task", { task: "first" }, "c0");
+    await toolCall(ws, "add_to_harness_task", { task: "more" }, "missing");
+    await toolCall(ws, "add_to_harness_task", { task: "more", task_number: "nope" }, "bad");
+    await toolCall(ws, "add_to_harness_task", { task: "more", task_number: 1 }, "ok");
+    expect(toolResults(ws).slice(1)).toEqual([
+      { id: "missing", isError: true, status: "failed", text: "invalid task number" },
+      { id: "bad", isError: true, status: "failed", text: "invalid task number" },
+      { id: "ok", isError: false, status: "added", task: 1 },
+    ]);
+    expect(log.enqueued).toEqual([["s1", "first"], ["s1", "more"]]);
+  });
+
+  test("the add tool with an unknown task number answers no_task and creates nothing", async () => {
+    await show();
+    const ws = await startVoice();
+    await say(ws, "add to task nine");
+    await toolCall(ws, "add_to_harness_task", { task: "more", task_number: 9 });
+    expect(toolResults(ws)).toEqual([{ id: "call-1", isError: false, status: "no_task" }]);
     expect(log.created).toEqual([]);
+  });
+
+  test("the three harness tools share one per-utterance allowance", async () => {
+    await show();
+    const ws = await startVoice();
+    await say(ws, "several things at once");
+    await toolCall(ws, "run_harness_task", { task: "one" }, "c1");
+    await toolCall(ws, "add_to_harness_task", { task: "two", task_number: 1 }, "c2");
+    await toolCall(ws, "ask_bbff", { request: "three" }, "c3");
+    await toolCall(ws, "ask_bbff", { request: "four" }, "c4");
+    expect(toolResults(ws).at(-1)).toEqual({ id: "c4", isError: true, status: "failed", text: "the user has not asked for this" });
+    expect(brainCalls).toHaveLength(1);
+  });
+
+  test("the old form, run_harness_task with a task number, still adds to that task", async () => {
+    await show();
+    const ws = await startVoice();
+    await say(ws, "start one and add to it");
+    await toolCall(ws, "run_harness_task", { task: "first" }, "c0");
+    await toolCall(ws, "run_harness_task", { task: "more", task_number: 1 }, "c1");
+    expect(toolResults(ws).at(-1)).toEqual({ id: "c1", isError: false, status: "added", task: 1 });
+    expect(log.created).toEqual(["s1"]);
+    expect(log.enqueued).toEqual([["s1", "first"], ["s1", "more"]]);
+  });
+
+  test("ask_bbff in Harness calls the Chat brain without a persona, creates no task and answers with the streamed text", async () => {
+    await show();
+    const ws = await startVoice();
+    await say(ws, "what time is it in London");
+    await toolCall(ws, "ask_bbff", { request: "what time is it in London" });
+    expect(brainCalls).toHaveLength(1);
+    expect(brainCalls[0]!.body.message).toBe("what time is it in London");
+    expect(brainCalls[0]!.body).not.toHaveProperty("bbffId");
+    expect(toolResults(ws)).toEqual([]);
+    await act(async () => brainCalls[0]!.reply("It is ", "noon."));
+    await settle();
+    expect(toolResults(ws)).toEqual([{ id: "call-1", isError: false, status: "done", text: "It is noon." }]);
+    expect(log.created).toEqual([]);
+    expect(log.enqueued).toEqual([]);
+    expect(createBbffChatStore().listChats()).toEqual([]);
+    expect(Object.keys(localStorage).filter((key) => key.startsWith("bbff.chat"))).toEqual([]);
+  });
+
+  test("a task finishing while ask_bbff is pending goes out as an app update; the ask is answered by its own text", async () => {
+    await show();
+    const ws = await startVoice();
+    await say(ws, "build it, and what is the capital of France");
+    await toolCall(ws, "run_harness_task", { task: "build it" }, "c1");
+    await toolCall(ws, "ask_bbff", { request: "capital of France" }, "c2");
+    await act(async () => {
+      log.watchers.get("s1")!.onStatus("busy");
+      log.watchers.get("s1")!.onStatus("idle");
+    });
+    await settle();
+    expect(toolResults(ws).map((r) => r.id)).toEqual(["c1"]);
+    await act(async () => brainCalls[0]!.reply("Paris."));
+    await settle();
+    expect(toolResults(ws).at(-1)).toEqual({ id: "c2", isError: false, status: "done", text: "Paris." });
+    expect(updates(ws)).toEqual([]);
+    await hear(ws, audio(1));
+    await act(async () => {
+      for (const source of FakeAudioContext.instances[0]!.bufferSources) source.end();
+    });
+    await settle();
+    expect(updates(ws)).toEqual([
+      "[app update, not from the user] Task 1 finished. <result>The page is built.</result> Give a one or two sentence spoken summary.",
+    ]);
+  });
+
+  test("a second ask_bbff while one is streaming answers busy", async () => {
+    await show();
+    const ws = await startVoice();
+    await say(ws, "two questions");
+    await toolCall(ws, "ask_bbff", { request: "first" }, "c1");
+    await toolCall(ws, "ask_bbff", { request: "second" }, "c2");
+    expect(toolResults(ws)).toEqual([{ id: "c2", isError: false, status: "busy" }]);
+    expect(brainCalls).toHaveLength(1);
+  });
+
+  test("one Chat brain session id per voice session, a new one after voice ends and starts again; ending voice aborts the question", async () => {
+    await show();
+    let ws = await startVoice();
+    await say(ws, "first question");
+    await toolCall(ws, "ask_bbff", { request: "first" }, "c1");
+    await act(async () => brainCalls[0]!.reply("One."));
+    await settle();
+    await say(ws, "follow up");
+    await toolCall(ws, "ask_bbff", { request: "second" }, "c2");
+    expect(brainCalls).toHaveLength(2);
+    expect(brainCalls[1]!.body.sessionId).toBe(brainCalls[0]!.body.sessionId);
+    expect(brainCalls[0]!.body.sessionId).toMatch(/^[0-9a-f-]{36}$/);
+
+    await act(async () => {
+      byTestId("bbff-voice-exit")!.click();
+    });
+    await settle();
+    expect(brainCalls[1]!.signal?.aborted).toBe(true);
+
+    ws = await startVoice();
+    await say(ws, "after restart");
+    await toolCall(ws, "ask_bbff", { request: "third" }, "c3");
+    expect(brainCalls).toHaveLength(3);
+    expect(brainCalls[2]!.body.sessionId).not.toBe(brainCalls[0]!.body.sessionId);
   });
 
   test("not signed in: the mic button is disabled and a click starts nothing; outside a BBFF build there is no button", async () => {

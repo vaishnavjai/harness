@@ -1,5 +1,8 @@
 import type { UIMessage } from "ai";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { bbffChatEndpoint, type AccessTokenProvider } from "@/app/lib/bbff-session";
+import { streamBbffChat } from "@/app/lib/bbff-stream-client";
+import { isSupabaseConfigured, readSupabaseConfig } from "@/app/lib/supabase-config";
 import type { UseBbffChatResult } from "../bbff-chat/use-bbff-chat";
 import { findLastUserMessageIndex } from "../session/surface/session-admission-outcome";
 
@@ -18,7 +21,7 @@ export type VoiceTargetEvent = (
 };
 
 export type RunOutcome = {
-  status: "started" | "queued" | "busy" | "no_task" | "no_workspace";
+  status: "started" | "queued" | "added" | "busy" | "no_task" | "no_workspace";
   task?: number;
 };
 
@@ -105,6 +108,64 @@ export function useChatVoiceTarget(chat: ChatVoiceSource): VoiceTarget {
 }
 
 // ---- Harness ----------------------------------------------------------------------------
+
+/**
+ * Where a voice agent's questions are answered when the target does tasks instead of answering:
+ * its events answer a waiting `ask`, never a task's.
+ */
+export type ChatBrain = {
+  available: boolean;
+  ask(question: string): RunOutcome;
+  subscribe(listener: (event: VoiceTargetEvent) => void): () => void;
+  /** Ends a running question and the conversation it belonged to. */
+  release(): void;
+};
+
+/** The BBFF Chat brain for a voice session without the Chat page: no persona, nothing stored or synced. */
+export function useHarnessChatBrain(tokenProvider: AccessTokenProvider, signedIn: boolean): ChatBrain {
+  const { emit, subscribe } = useListeners();
+  const sessionId = useRef<string | null>(null);
+  const running = useRef<AbortController | null>(null);
+  const text = useRef("");
+
+  const ask = useCallback((question: string): RunOutcome => {
+    if (running.current) return { status: "busy" };
+    const request = new AbortController();
+    running.current = request;
+    text.current = "";
+    sessionId.current ??= crypto.randomUUID();
+    const finish = (event: VoiceTargetEvent) => {
+      if (running.current !== request) return;
+      running.current = null;
+      emit(event);
+    };
+    void streamBbffChat({
+      endpoint: bbffChatEndpoint(readSupabaseConfig()),
+      getToken: () => tokenProvider.getToken(),
+      message: question,
+      sessionId: sessionId.current,
+      signal: request.signal,
+      onItem: (chunk) => {
+        if (running.current === request) text.current += chunk;
+      },
+      onDone: () => {
+        const reply = text.current.trim();
+        finish(reply ? { type: "done", text: reply } : { type: "failed", reason: "no_result" });
+      },
+      onError: () => finish({ type: "failed", reason: "error" }),
+    });
+    return { status: "started" };
+  }, [emit, tokenProvider]);
+
+  const release = useCallback(() => {
+    running.current?.abort();
+    running.current = null;
+    sessionId.current = null;
+  }, []);
+
+  const available = signedIn && isSupabaseConfigured(readSupabaseConfig());
+  return useMemo(() => ({ available, ask, subscribe, release }), [available, ask, subscribe, release]);
+}
 
 /** The assistant text after the last user message (tools and reasoning skipped), or null. */
 export function harnessTurnResult(messages: readonly UIMessage[]): string | null {

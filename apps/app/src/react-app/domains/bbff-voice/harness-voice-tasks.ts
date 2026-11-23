@@ -75,18 +75,18 @@ export class VoiceTaskRunner {
       // No session yet (waiting or starting): the text joins the first send.
       if (!entry.sessionId) {
         entry.text += `\n\n${text}`;
-        return { status: "queued", task: entry.number };
+        return { status: "added", task: entry.number };
       }
       if (!engine) return { status: "no_workspace" };
       const live = isLive(entry);
-      if (!this.send(engine, entry, text)) return { status: "started", task: entry.number };
+      if (!this.send(engine, entry, text)) return { status: "added", task: entry.number };
       if (!live) {
         entry.status = "running";
         entry.needs = undefined;
         if (!entry.unwatch) this.watch(engine, entry);
         this.publish();
       }
-      return { status: live ? "queued" : "started", task: entry.number };
+      return { status: "added", task: entry.number };
     }
     // ponytail: nothing is created without a selected workspace; the agent is told no_workspace.
     if (!engine?.canRun()) return { status: "no_workspace" };
@@ -139,7 +139,7 @@ export class VoiceTaskRunner {
   intro(): string | null {
     return this.introNumber === null
       ? null
-      : `Task ${this.introNumber} is the session on screen. Use task_number ${this.introNumber} to add to it.`;
+      : `Task ${this.introNumber} is the session on screen. To add to it, use task number ${this.introNumber}.`;
   }
 
   private liveCount() {

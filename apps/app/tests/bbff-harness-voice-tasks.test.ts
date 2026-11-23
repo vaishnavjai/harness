@@ -89,16 +89,16 @@ describe("VoiceTaskRunner", () => {
     expect(log.enqueued.at(-1)).toEqual(["s4", "d"]);
   });
 
-  test("a follow-up by number goes to that task's session queue: queued while it runs, started when it is idle; an unknown number is no_task", async () => {
+  test("a follow-up by number goes to that task's session queue: added while it runs and when it is done; an unknown number is no_task", async () => {
     const { runner, log } = fake();
     runner.run("first");
     await flush();
-    expect(runner.run("also this", 1)).toEqual({ status: "queued", task: 1 });
+    expect(runner.run("also this", 1)).toEqual({ status: "added", task: 1 });
     expect(log.enqueued.at(-1)).toEqual(["s1", "also this"]);
     expect(runner.run("nope", 9)).toEqual({ status: "no_task" });
     await finish(log, "s1");
     expect(statuses(runner)).toEqual(["done"]);
-    expect(runner.run("again", 1)).toEqual({ status: "started", task: 1 });
+    expect(runner.run("again", 1)).toEqual({ status: "added", task: 1 });
     expect(log.enqueued.at(-1)).toEqual(["s1", "again"]);
     expect(statuses(runner)).toEqual(["running"]);
     expect(log.created).toEqual(["s1"]);
@@ -162,6 +162,39 @@ describe("VoiceTaskRunner", () => {
     expect(runner.getSnapshot()).toEqual([]);
   });
 
+  test("adding to a waiting task returns added and the text joins that task's first send", async () => {
+    const { runner, log } = fake();
+    let release!: () => void;
+    log.createGate = new Promise<void>((resolve) => { release = resolve; });
+    for (const text of ["one", "two", "three", "fourth"]) runner.run(text);
+    expect(statuses(runner)).toEqual(["starting", "starting", "starting", "waiting"]);
+    expect(runner.run("and more", 4)).toEqual({ status: "added", task: 4 });
+    release();
+    await flush();
+    await finish(log, "s1");
+    expect(log.enqueued.at(-1)).toEqual(["s4", "fourth\n\nand more"]);
+  });
+
+  test("adding to a running task returns added and enqueues; to a done task returns added and resumes it; to an unknown task returns no_task", async () => {
+    const { runner, log } = fake();
+    runner.run("first");
+    await flush();
+    expect(runner.run("while running", 1)).toEqual({ status: "added", task: 1 });
+    expect(log.enqueued.at(-1)).toEqual(["s1", "while running"]);
+    await finish(log, "s1");
+    expect(statuses(runner)).toEqual(["done"]);
+    expect(runner.run("resume", 1)).toEqual({ status: "added", task: 1 });
+    expect(statuses(runner)).toEqual(["running"]);
+    expect(log.enqueued.at(-1)).toEqual(["s1", "resume"]);
+    expect(runner.run("nobody", 7)).toEqual({ status: "no_task" });
+  });
+
+  test("a 4th new task while three are live returns queued", () => {
+    const { runner } = fake();
+    for (const text of ["a", "b", "c"]) runner.run(text);
+    expect(runner.run("d")).toEqual({ status: "queued", task: 4 });
+  });
+
   test("the session on screen is registered as the next task at voice start, and intro names its number", async () => {
     const focused = { id: "on-screen", title: "Fix parser", workspaceId: "ws1", busy: true };
     const { runner, log } = fake({ focused });
@@ -169,7 +202,7 @@ describe("VoiceTaskRunner", () => {
     runner.attach();
     runner.attach(); // already a task: no second number
     expect(runner.getSnapshot()).toEqual([{ number: 1, title: "Fix parser", workspaceId: "ws1", sessionId: "on-screen", status: "running" }]);
-    expect(runner.intro()).toBe("Task 1 is the session on screen. Use task_number 1 to add to it.");
+    expect(runner.intro()).toBe("Task 1 is the session on screen. To add to it, use task number 1.");
     expect(runner.run("next")).toEqual({ status: "started", task: 2 });
     await flush();
     expect(log.created).toEqual(["s1"]);
