@@ -49,6 +49,7 @@ import {
 } from "./runtime-opencode-config-store.js";
 import { CONNECT_MCP_SERVER_NAME_PREFIX } from "./connect-mcp-server-catalog.js";
 import { HARNESS_AGENT_PROMPT } from "./harness-agent-prompt.js";
+import { readHarnessAgentPack } from "./harness-agent-pack.js";
 import { BBFF_PROVIDER_ID } from "./gateway-session.js";
 
 /** Model calls an unattended scheduled run may take before the engine forces a final answer. */
@@ -164,11 +165,13 @@ export function buildHarnessRuntimeConfigObjectFromSnapshot(
     },
   };
 
+  const agentPack = readHarnessAgentPack();
+
   const harnessAgent = {
     description: "Harness default agent",
     mode: "primary",
     temperature: 0.2,
-    prompt: HARNESS_AGENT_PROMPT,
+    prompt: agentPack.promptAddendum ? [HARNESS_AGENT_PROMPT, agentPack.promptAddendum].join("\n\n") : HARNESS_AGENT_PROMPT,
     permission: harnessPermission,
   };
 
@@ -178,6 +181,7 @@ export function buildHarnessRuntimeConfigObjectFromSnapshot(
     autoupdate: false,
     share: "disabled",
     permission: topLevelPermission,
+    ...(agentPack.skillsDir ? { skills: { paths: [agentPack.skillsDir] } } : {}),
     default_agent: runtimeConfig.default_agent ?? "harness",
     agent: {
       harness: harnessAgent,

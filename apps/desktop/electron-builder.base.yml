@@ -38,6 +38,9 @@ extraResources:
       - "*.wasm"
       # tsc also emits the plugins' tests here; they never ship.
       - "!*.test.js"
+  # Private, git-ignored agent pack; electron-builder skips a missing folder.
+  - from: ../server/bbff-agent-pack
+    to: bbff-agent-pack
   - from: ../../packages/docs
     to: harness-docs
     filter:

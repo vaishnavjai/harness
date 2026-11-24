@@ -46,3 +46,17 @@ export const harnessMemoryPluginPath = () => harnessPluginPath("harness-memory")
 export const harnessShellEnvPluginPath = () => harnessPluginPath("harness-shell-env");
 export const harnessGatewayQuotaPluginPath = () => harnessPluginPath("harness-gateway-quota");
 export const harnessGatewayAuthPluginPath = () => harnessPluginPath("harness-gateway-auth");
+
+export function harnessAgentPackPath(here?: string): string {
+  const packDir = process.env.HARNESS_AGENT_PACK_DIR;
+  if (packDir) return packDir;
+
+  here = here ?? dirname(fileURLToPath(import.meta.url));
+  const resourcesPath = resourcesPathFromAppAsarPath(here);
+  if (resourcesPath) {
+    const electronResourcesPath = process.resourcesPath?.includes("app.asar") ? resourcesPath : process.resourcesPath?.trim();
+    return join(electronResourcesPath || resourcesPath, "bbff-agent-pack");
+  }
+
+  return join(here, "..", "bbff-agent-pack");
+}

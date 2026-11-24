@@ -2,7 +2,7 @@
 // `npm run package`: one command from a checkout to a self-contained, runnable
 // Harness build for this machine.
 //
-//   1. check the toolchain (Node, pnpm, bun, uv)
+//   1. check the private agent pack, then the toolchain (Node, pnpm, bun, uv)
 //   2. install workspace dependencies (frozen lockfile)
 //   3. typecheck the app, server, desktop main process and the new packages
 //   4. build the Hindsight memory runtime (relocatable CPython + pinned deps)
@@ -23,6 +23,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { checkAgentPack } from "./check-agent-pack.mjs";
 import { FORBIDDEN_MODULE_PROBE, REMOVED_RUNTIME_PACKAGES } from "./hindsight/runtime-policy.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -156,7 +157,9 @@ function electronDistDir() {
 }
 
 function main() {
-  step("Checking the toolchain");
+  step("Checking the agent pack and the toolchain");
+  const packProblems = checkAgentPack(repoRoot);
+  if (packProblems.length) throw new Error(`Cannot package Harness, the agent pack is invalid:\n  - ${packProblems.join("\n  - ")}`);
   const problems = checkToolchain();
   if (problems.length) throw new Error(`Cannot package Harness:\n  - ${problems.join("\n  - ")}`);
 
