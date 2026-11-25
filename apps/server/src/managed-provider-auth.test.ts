@@ -12,6 +12,7 @@ import {
 } from "./engine-pool.js";
 import { VAULT_KEY_PLACEHOLDER, resetManagedProviderAuthCache, syncManagedProviderAuth } from "./managed-provider-auth.js";
 import { readProviderKeys } from "./provider-key-vault.js";
+import { closeWorkspaceKvConnectionsForTests } from "./workspace-kv-store.js";
 import { ENGINE_GLOBAL_RUNTIME_CONFIG_ID, writeRuntimeOpencodeConfig } from "./runtime-opencode-config-store.js";
 import type { ServerConfig } from "./types.js";
 
@@ -46,6 +47,11 @@ function deferred(): { promise: Promise<void>; resolve: () => void } {
 function installManagedPool(config: ServerConfig, connection: () => EnginePoolConnection): void {
   const pool = { connections: () => [connection()] } as unknown as EnginePool;
   setEnginePoolForConfig(config, pool);
+}
+
+async function removeTestDir(dir: string): Promise<void> {
+  await closeWorkspaceKvConnectionsForTests();
+  await rm(dir, { recursive: true, force: true });
 }
 
 // Stands in for the desktop's keychain-backed key: provider keys live in the vault.
@@ -112,7 +118,7 @@ describe("managed provider auth delivery", () => {
     expect(fetchStub.calls[0]?.authorization).toBe(
       `Basic ${Buffer.from("engine-user:engine-pass").toString("base64")}`,
     );
-    await rm(dir, { recursive: true, force: true });
+    await removeTestDir(dir);
   });
 
   test("delivers Azure API key instead of resource name", async () => {
@@ -134,7 +140,7 @@ describe("managed provider auth delivery", () => {
     expect(result.delivered).toEqual([PROVIDER]);
     expect(fetchStub.calls[0]?.body).toEqual({ type: "api", key: VAULT_KEY_PLACEHOLDER });
     expect(await readProviderKeys(config)).toEqual({ [PROVIDER]: "real-api-key" });
-    await rm(dir, { recursive: true, force: true });
+    await removeTestDir(dir);
   });
 
   test("does not treat an Azure resource name by itself as a stored credential", async () => {
@@ -150,7 +156,7 @@ describe("managed provider auth delivery", () => {
 
     expect(result.skipped).toEqual([{ providerId: PROVIDER, reason: "no_stored_credential" }]);
     expect(fetchStub.calls).toHaveLength(0);
-    await rm(dir, { recursive: true, force: true });
+    await removeTestDir(dir);
   });
 
   test("does not deliver an unrelated env-store secret to a managed provider", async () => {
@@ -166,7 +172,7 @@ describe("managed provider auth delivery", () => {
 
     expect(result.skipped).toEqual([{ providerId: PROVIDER, reason: "no_stored_credential" }]);
     expect(fetchStub.calls).toHaveLength(0);
-    await rm(dir, { recursive: true, force: true });
+    await removeTestDir(dir);
   });
 
   test("does not re-deliver an unchanged credential", async () => {
@@ -180,7 +186,7 @@ describe("managed provider auth delivery", () => {
 
     expect(second.unchanged).toEqual([PROVIDER]);
     expect(fetchStub.calls.filter((call) => call.method === "PUT")).toHaveLength(1);
-    await rm(dir, { recursive: true, force: true });
+    await removeTestDir(dir);
   });
 
   test("re-delivers after the credential rotates", async () => {
@@ -199,7 +205,7 @@ describe("managed provider auth delivery", () => {
     expect(puts).toHaveLength(2);
     expect(puts[1]?.body).toEqual({ type: "api", key: VAULT_KEY_PLACEHOLDER });
     expect(await readProviderKeys(config)).toEqual({ [PROVIDER]: "sk-ant-rotated" });
-    await rm(dir, { recursive: true, force: true });
+    await removeTestDir(dir);
   });
 
   test("skips a provider whose credential is not in the env store", async () => {
@@ -218,7 +224,7 @@ describe("managed provider auth delivery", () => {
     expect(result.skipped).toEqual([{ providerId: PROVIDER, reason: "no_stored_credential" }]);
     expect(fetchStub.calls).toHaveLength(0);
     expect(JSON.stringify(warnings)).not.toContain("sk-");
-    await rm(dir, { recursive: true, force: true });
+    await removeTestDir(dir);
   });
 
   test("removes engine auth for a provider this process delivered and that is no longer managed", async () => {
@@ -236,7 +242,7 @@ describe("managed provider auth delivery", () => {
 
     expect(result.removed).toEqual([PROVIDER]);
     expect(fetchStub.calls.some((call) => call.method === "DELETE" && call.url.endsWith(PROVIDER))).toBe(true);
-    await rm(dir, { recursive: true, force: true });
+    await removeTestDir(dir);
   });
 
   test("never transfers deletion ownership to a different attached engine target", async () => {
@@ -260,7 +266,7 @@ describe("managed provider auth delivery", () => {
     const originalTarget = await syncManagedProviderAuth({ config, env, fetchImpl: fetchStub.impl });
     expect(originalTarget.removed).toEqual([PROVIDER]);
     expect(fetchStub.calls.filter((call) => call.method === "DELETE")).toHaveLength(1);
-    await rm(dir, { recursive: true, force: true });
+    await removeTestDir(dir);
   });
 
   test("never touches providers this process did not deliver", async () => {
@@ -282,7 +288,7 @@ describe("managed provider auth delivery", () => {
     expect(result.delivered).toEqual([]);
     expect(result.removed).toEqual([]);
     expect(fetchStub.calls).toHaveLength(0);
-    await rm(dir, { recursive: true, force: true });
+    await removeTestDir(dir);
   });
 
   test("reports an engine rejection with its status and no credential", async () => {
@@ -301,7 +307,7 @@ describe("managed provider auth delivery", () => {
     expect(result.failed).toEqual([{ providerId: PROVIDER, status: 401 }]);
     expect(JSON.stringify(errors)).toContain("401");
     expect(JSON.stringify(errors)).not.toContain("sk-ant-secret");
-    await rm(dir, { recursive: true, force: true });
+    await removeTestDir(dir);
   });
 
   test("bounds a hung engine auth PUT and DELETE instead of waiting forever", async () => {
@@ -350,7 +356,7 @@ describe("managed provider auth delivery", () => {
       expect(removal.removed).toEqual([]);
       expect(methods).toEqual(["PUT", "PUT", "DELETE"]);
       expect(JSON.stringify(errors)).not.toContain("sk-ant-rotated");
-      await rm(dir, { recursive: true, force: true });
+      await removeTestDir(dir);
     } finally {
       if (previousTimeout === undefined) delete process.env.HARNESS_PROVIDER_AUTH_TIMEOUT_MS;
       else process.env.HARNESS_PROVIDER_AUTH_TIMEOUT_MS = previousTimeout;
@@ -369,7 +375,7 @@ describe("managed provider auth delivery", () => {
 
     expect(afterRestart.delivered).toEqual([PROVIDER]);
     expect(fetchStub.calls.filter((call) => call.method === "PUT")).toHaveLength(2);
-    await rm(dir, { recursive: true, force: true });
+    await removeTestDir(dir);
   });
 
   test("keys applied credentials to the managed engine generation even when the replacement reuses its URL", async () => {
@@ -393,7 +399,7 @@ describe("managed provider auth delivery", () => {
     expect(afterReplacement.delivered).toEqual([PROVIDER]);
     expect(fetchStub.calls.filter((call) => call.method === "PUT")).toHaveLength(2);
     clearEnginePoolForConfig(config);
-    await rm(dir, { recursive: true, force: true });
+    await removeTestDir(dir);
   });
 
   test("removes owned credentials after replacement even when the new generation has no applied fingerprint", async () => {
@@ -421,7 +427,7 @@ describe("managed provider auth delivery", () => {
     expect(afterReplacement.removed).toEqual([PROVIDER]);
     expect(fetchStub.calls.filter((call) => call.method === "DELETE")).toHaveLength(1);
     clearEnginePoolForConfig(config);
-    await rm(dir, { recursive: true, force: true });
+    await removeTestDir(dir);
   });
 
   test("seeding a standby generation leaves the promoted primary unchanged on the next sync", async () => {
@@ -475,7 +481,7 @@ describe("managed provider auth delivery", () => {
     expect(afterFlip.rotated).toEqual([]);
     expect(fetchStub.calls.filter((call) => call.method === "PUT")).toHaveLength(2);
     clearEnginePoolForConfig(config);
-    await rm(dir, { recursive: true, force: true });
+    await removeTestDir(dir);
   });
 
   test("re-seeding a replaced engine with the same key is delivered but not rotated", async () => {
@@ -507,7 +513,7 @@ describe("managed provider auth delivery", () => {
     expect(rotated.rotated).toEqual([PROVIDER]);
     expect(fetchStub.calls.filter((call) => call.method === "PUT")).toHaveLength(3);
     clearEnginePoolForConfig(config);
-    await rm(dir, { recursive: true, force: true });
+    await removeTestDir(dir);
   });
 
   test("serializes reconciliation and ignores a completion from an obsolete managed engine generation", async () => {
@@ -555,6 +561,6 @@ describe("managed provider auth delivery", () => {
     expect(reusedGeneration.delivered).toEqual([PROVIDER]);
     expect(calledGenerations).toEqual(["generation-one", "generation-two", "generation-one"]);
     clearEnginePoolForConfig(config);
-    await rm(dir, { recursive: true, force: true });
+    await removeTestDir(dir);
   });
 });

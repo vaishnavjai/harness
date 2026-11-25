@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { buildHarnessRuntimeConfig } from "./harness-runtime-config.js";
 import { readGlobalRuntimeOpencodeConfig, readRuntimeOpencodeConfig } from "./runtime-opencode-config-store.js";
 import { startServer } from "./server.js";
+import { closeWorkspaceKvConnectionsForTests } from "./workspace-kv-store.js";
 import type { ReloadEvent, ServerConfig } from "./types.js";
 
 const stops: Array<() => void | Promise<void>> = [];
@@ -13,6 +14,7 @@ const roots: string[] = [];
 
 afterEach(async () => {
   while (stops.length) await stops.pop()?.();
+  await closeWorkspaceKvConnectionsForTests();
   while (roots.length) {
     const root = roots.pop();
     if (root) {

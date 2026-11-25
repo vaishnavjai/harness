@@ -282,3 +282,10 @@ export function workspaceKvStoreCacheStatsForTests(path: string): { connectionEn
     tableEntries: tableDbByPath.get(path)?.size ?? 0,
   };
 }
+
+export async function closeWorkspaceKvConnectionsForTests(): Promise<void> {
+  const connections = [...dbByPath.values()];
+  dbByPath.clear();
+  tableDbByPath.clear();
+  for (const connection of await Promise.all(connections)) connection.close();
+}

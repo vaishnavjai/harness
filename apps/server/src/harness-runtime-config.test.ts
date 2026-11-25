@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,16 +12,28 @@ import {
   harnessRuntimeConfigFilePath,
   writeHarnessRuntimeConfigFile,
 } from "./harness-runtime-config.js";
+import { closeWorkspaceKvConnectionsForTests } from "./workspace-kv-store.js";
 import { writeGlobalRuntimeOpencodeConfig, writeRuntimeOpencodeConfig } from "./runtime-opencode-config-store.js";
 import type { ServerConfig } from "./types.js";
 
 const roots: string[] = [];
 const cleanups: Array<() => void> = [];
 let previousDb: string | undefined;
+let previousPackDir: string | undefined;
+
+beforeEach(async () => {
+  const emptyPackDir = await mkdtemp(join(tmpdir(), "harness-runtime-config-pack-"));
+  roots.push(emptyPackDir);
+  previousPackDir = process.env.HARNESS_AGENT_PACK_DIR;
+  process.env.HARNESS_AGENT_PACK_DIR = emptyPackDir;
+});
 
 afterEach(async () => {
   while (cleanups.length) cleanups.pop()?.();
+  await closeWorkspaceKvConnectionsForTests();
   while (roots.length) await rm(roots.pop()!, { recursive: true, force: true });
+  if (previousPackDir === undefined) delete process.env.HARNESS_AGENT_PACK_DIR;
+  else process.env.HARNESS_AGENT_PACK_DIR = previousPackDir;
   if (previousDb === undefined) delete process.env.HARNESS_RUNTIME_DB;
   else process.env.HARNESS_RUNTIME_DB = previousDb;
 });

@@ -66,7 +66,7 @@ export async function openRuntimeSqliteDatabase(path: string): Promise<RuntimeSq
       kind: "bun",
       sqlite,
       db: drizzle(sqlite),
-      close: () => sqlite.close(),
+      close: () => sqlite.close(true),
     };
   }
 

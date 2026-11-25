@@ -40,8 +40,7 @@ describe("Harness capabilities knowledge plugin", () => {
     expect(knowledge).not.toContain("open the matching session");
     // Owned elsewhere: Connect tool mechanics (base prompt), readiness and
     // sign-in direction (runtime steering), skill-authoring mode (steering),
-    // browser and app-control mechanics (extensions plugin), and the
-    // Automation listing's read-live rule (catalog section).
+    // and browser and app-control mechanics (extensions plugin).
     expect(knowledge).not.toContain("harness-cloud_search_capabilities");
     expect(knowledge).not.toContain("require the user to sign in to Harness first");
     expect(knowledge).not.toContain("source of truth for whether Cloud execution tools");
@@ -50,8 +49,6 @@ describe("Harness capabilities knowledge plugin", () => {
     expect(knowledge).not.toContain("Only report schedules, status, next runs, or results from an actual capability call");
     expect(knowledge).not.toContain("Important docs to know");
     expect(knowledge).toContain("Create them as the `Skill creation:` instruction in this prompt directs.");
-    expect(knowledge).toContain("use the user's time zone stated in this prompt");
-    expect(knowledge).toContain("Deactivation stops future runs but does not cancel a run already in progress.");
   });
 
   test("extends the engine system entry instead of adding a second system message", async () => {

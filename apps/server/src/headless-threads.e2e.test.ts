@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { createHeadlessThreadClient } from "@harness/headless-threads";
 
 import { startServer } from "./server.js";
+import { closeWorkspaceKvConnectionsForTests } from "./workspace-kv-store.js";
 import type { ServerConfig } from "./types.js";
 
 type Served = {
@@ -22,6 +23,7 @@ const roots: string[] = [];
 
 afterEach(async () => {
   while (stops.length) await stops.pop()?.();
+  await closeWorkspaceKvConnectionsForTests();
   while (roots.length) await rm(roots.pop()!, { recursive: true, force: true });
 });
 
