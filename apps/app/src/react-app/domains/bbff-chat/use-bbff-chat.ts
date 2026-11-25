@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
   chatPersonaId,
-  createBbffChatStore,
+  openBbffChatStore,
+  type BbffChatStore,
   type BbffChatSummary,
   type BbffMessage,
 } from "@/app/lib/bbff-chat-store";
@@ -26,7 +27,8 @@ import {
 export type UseBbffChatOptions = {
   chatId?: string | null;
   onChatCreated?: (chatId: string) => void;
-  store?: ReturnType<typeof createBbffChatStore>;
+  /** Opens the chat store of the signed-in user (null while nobody is signed in). */
+  storeFor?: (userId: string | null) => BbffChatStore;
   tokenProvider?: AccessTokenProvider;
   /** Called when the server says the selected persona no longer exists (e.g. to reload the picker list). */
   onPersonaMissing?: () => void;
@@ -65,17 +67,32 @@ export type UseBbffChatResult = {
   deleteChat: (chatId: string) => void;
 };
 
+function visibleChats(store: BbffChatStore): BbffChatSummary[] {
+  return store.listChats().filter((summary) => summary.hasMessages ?? (store.getChat(summary.id)?.messages.length ?? 0) > 0);
+}
+
 export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
-  const store = useMemo(() => options?.store ?? createBbffChatStore(), [options?.store]);
   const tokenProvider = useMemo(
     () => options?.tokenProvider ?? getSharedAccessTokenProvider(),
     [options?.tokenProvider],
   );
+  const [ownerId, setOwnerId] = useState<string | null>(null);
+  const [storeFor] = useState(() => options?.storeFor ?? openBbffChatStore);
+  const store = useMemo(() => storeFor(ownerId), [ownerId, storeFor]);
 
   const [internalChatId, setInternalChatId] = useState<string | null>(options?.chatId ?? null);
-  const currentChatId = options?.chatId !== undefined ? options.chatId : internalChatId;
+  const requestedChatId = options?.chatId !== undefined ? options.chatId : internalChatId;
+  const currentChatId = useMemo(
+    () => (requestedChatId !== null && store.listChats().some((summary) => summary.id === requestedChatId) ? requestedChatId : null),
+    [requestedChatId, store],
+  );
 
-  const [chats, setChats] = useState<BbffChatSummary[]>(() => store.listChats().filter((summary) => summary.hasMessages ?? (store.getChat(summary.id)?.messages.length ?? 0) > 0));
+  const [chats, setChats] = useState<BbffChatSummary[]>(() => visibleChats(store));
+  const [listedStore, setListedStore] = useState(store);
+  if (listedStore !== store) {
+    setListedStore(store);
+    setChats(visibleChats(store));
+  }
   const [authStatus, setAuthStatus] = useState<BbffAuthStatus>("loading");
   const [authNotice, setAuthNotice] = useState<string | null>(null);
 
@@ -120,9 +137,11 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
   const activeChatIdRef = useRef<string | null>(currentChatId);
   activeChatIdRef.current = currentChatId;
 
+  const storeRef = useRef(store);
+  storeRef.current = store;
   const refreshChats = useCallback(() => {
-    setChats(store.listChats().filter((summary) => summary.hasMessages ?? (store.getChat(summary.id)?.messages.length ?? 0) > 0));
-  }, [store]);
+    setChats(visibleChats(storeRef.current));
+  }, []);
 
   useEffect(() => {
     if (authStatus !== "signed_in") return;
@@ -136,7 +155,7 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
     };
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
-  }, [authStatus, refreshChats]);
+  }, [authStatus, refreshChats, store]);
 
   useEffect(() => {
     if (authStatus === "signed_in" && currentChatId) {
@@ -160,7 +179,9 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
 
       try {
         const token = await tokenProvider.getToken();
+        const session = token ? await tokenProvider.getSession() : null;
         if (!cancelled) {
+          setOwnerId(session?.user?.id ?? null);
           if (token) {
             setAuthStatus("signed_in");
             setAuthNotice(null);
@@ -181,6 +202,7 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
 
     const unsubscribe = tokenProvider.subscribe((session) => {
       if (cancelled) return;
+      setOwnerId(session?.user?.id ?? null);
       const config = readSupabaseConfig();
       if (!isSupabaseConfigured(config)) {
         setAuthStatus("not_configured");
@@ -264,17 +286,19 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
         content: accumulated,
       });
       const partialId = stoppedChat?.messages.at(-1)?.id;
-      if (partialId) bbffChatSync.markLocalOnly(targetChatId, partialId);
+      if (partialId && ownerId) bbffChatSync.markLocalOnly(ownerId, targetChatId, partialId);
       void bbffChatSync.syncChat(targetChatId);
       refreshChats();
     }
     dispatch({ type: "stop" });
-  }, [emitAssistant, refreshChats, store]);
+  }, [emitAssistant, ownerId, refreshChats, store]);
 
-  const ensureChatId = useCallback((sentPersonaId: string | null) => {
+  const ensureChatId = useCallback((sentPersonaId: string | null): string | null => {
     let chatId = activeChatIdRef.current;
     if (!chatId) {
-      chatId = store.createChat({ bbffId: sentPersonaId }).id;
+      const created = store.createChat({ bbffId: sentPersonaId });
+      if (!created) return null;
+      chatId = created.id;
       selfCreatedChatIdRef.current = chatId;
       setInternalChatId(chatId);
       activeChatIdRef.current = chatId;
@@ -285,9 +309,10 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
 
   const voiceTurnsRef = useRef<Array<{ role: "user" | "assistant"; content: string }>>([]);
   const flushVoiceTurns = useCallback(() => {
-    const turns = voiceTurnsRef.current.splice(0);
-    if (turns.length === 0) return;
+    if (voiceTurnsRef.current.length === 0) return;
     const chatId = ensureChatId(personaId);
+    if (!chatId) return;
+    const turns = voiceTurnsRef.current.splice(0);
     for (const turn of turns) store.appendMessage(chatId, turn);
     void bbffChatSync.syncChat(chatId);
     refreshChats();
@@ -340,6 +365,13 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
 
       const sentPersonaId = personaId;
       const targetChatId = ensureChatId(sentPersonaId);
+      if (!targetChatId) {
+        dispatch({
+          type: "error",
+          error: { text: "Your session has ended. Please sign in again.", needsSignIn: true },
+        });
+        return;
+      }
       const recordUser = sendOptions?.recordUser !== false;
 
       if (recordUser) {
@@ -507,13 +539,13 @@ export function useBbffChat(options?: UseBbffChatOptions): UseBbffChatResult {
   const deleteChat = useCallback(
     (chatId: string) => {
       store.deleteChat(chatId);
-      bbffChatSync.markDeleted(chatId);
+      if (ownerId) bbffChatSync.markDeleted(ownerId, chatId);
       refreshChats();
       if (currentChatId === chatId) {
         newChat();
       }
     },
-    [currentChatId, newChat, refreshChats, store],
+    [currentChatId, newChat, ownerId, refreshChats, store],
   );
 
   return {

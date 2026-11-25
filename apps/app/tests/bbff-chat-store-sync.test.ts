@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { createBbffChatStore, type BbffChat } from "../src/app/lib/bbff-chat-store";
+import type { BbffChat } from "../src/app/lib/bbff-chat-store";
+import { createBbffChatStore } from "./bbff-user-store";
+
 
 function memoryStorage() {
   const values = new Map<string, string>();

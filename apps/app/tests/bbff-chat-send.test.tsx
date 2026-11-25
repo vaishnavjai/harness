@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:tes
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { createBbffChatStore } from "../src/app/lib/bbff-chat-store";
+import { createBbffChatStore } from "./bbff-user-store";
 import type { AccessTokenProvider } from "../src/app/lib/bbff-session";
 import { useBbffChat, type UseBbffChatResult } from "../src/react-app/domains/bbff-chat/use-bbff-chat";
 
@@ -110,7 +110,7 @@ describe("bbff-chat-send", () => {
     let hookResult!: UseBbffChatResult;
     function TestHarness() {
       hookResult = useBbffChat({
-        store,
+        storeFor: () => store,
         tokenProvider,
         onChatCreated: (id) => {
           createdChatIds.push(id);
@@ -173,7 +173,7 @@ describe("bbff-chat-send", () => {
     let hookResult!: UseBbffChatResult;
     function TestHarness() {
       hookResult = useBbffChat({
-        store,
+        storeFor: () => store,
         tokenProvider,
         onChatCreated: (id) => {
           createdChatIds.push(id);
@@ -251,7 +251,7 @@ describe("bbff-chat-send", () => {
     let hookResult!: UseBbffChatResult;
     function TestHarness() {
       hookResult = useBbffChat({
-        store,
+        storeFor: () => store,
         tokenProvider,
       });
       return null;
@@ -335,7 +335,7 @@ describe("bbff-chat-send: persona", () => {
   async function mountHook(store: ReturnType<typeof createBbffChatStore>, extra?: { chatId?: string; onPersonaMissing?: () => void }) {
     const ref: { current: UseBbffChatResult } = { current: null as unknown as UseBbffChatResult };
     function TestHarness() {
-      ref.current = useBbffChat({ store, tokenProvider: createFakeTokenProvider(), ...extra });
+      ref.current = useBbffChat({ storeFor: () => store, tokenProvider: createFakeTokenProvider(), ...extra });
       return null;
     }
     const container = document.createElement("div");
@@ -415,12 +415,12 @@ describe("bbff-chat-send: persona", () => {
 
   test("an old-format stored chat opens with no persona and sends no bbffId", async () => {
     const storage = mockStorage();
-    storage.setItem("bbff.chat_index", '[{"id":"old-1","title":"Old","createdAt":1,"updatedAt":2}]');
+    storage.setItem("bbff.u.owner.chat_index", '[{"id":"old-1","title":"Old","createdAt":1,"updatedAt":2}]');
     storage.setItem(
-      "bbff.chat.old-1",
+      "bbff.u.owner.chat.old-1",
       '{"id":"old-1","title":"Old","createdAt":1,"updatedAt":2,"messages":[{"id":"m1","role":"user","content":"hi","createdAt":1}]}',
     );
-    storage.setItem("bbff.last_persona", PERSONA);
+    storage.setItem("bbff.u.owner.last_persona", PERSONA);
     const store = createBbffChatStore({ storage });
     const hook = await mountHook(store, { chatId: "old-1" });
     expect(hook.ref.current.personaId).toBeNull();

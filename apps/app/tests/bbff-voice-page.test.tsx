@@ -7,7 +7,7 @@ import { act } from "react";
 import type { Root } from "react-dom/client";
 
 import { bbffChatSync } from "../src/app/lib/bbff-chat-sync";
-import { createBbffChatStore } from "../src/app/lib/bbff-chat-store";
+import { createBbffChatStore } from "./bbff-user-store";
 import type { BbffPersona } from "../src/app/lib/bbff-personas";
 import type { AccessTokenProvider } from "../src/app/lib/bbff-session";
 import type { SupabaseSession } from "../src/app/lib/supabase-auth";
@@ -251,7 +251,7 @@ async function mount(options: MountOptions = {}) {
   }
   const session = options.session === undefined ? sessionFor("user-a", "token-a") : options.session;
   const tokens = fakeProvider(session);
-  const page = <BbffChatPage chatId={chatId} chatOptions={{ store, tokenProvider: tokens.provider }} />;
+  const page = <BbffChatPage chatId={chatId} chatOptions={{ storeFor: () => store, tokenProvider: tokens.provider }} />;
   window.localStorage.removeItem(LOCAL_PREFERENCES_KEY);
   if (options.storedPreferences) {
     window.localStorage.setItem(LOCAL_PREFERENCES_KEY, JSON.stringify(options.storedPreferences));

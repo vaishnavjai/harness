@@ -3,7 +3,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { createBbffChatStore } from "../src/app/lib/bbff-chat-store";
+import { createBbffChatStore } from "./bbff-user-store";
 import { bbffChatSync } from "../src/app/lib/bbff-chat-sync";
 import type { AccessTokenProvider } from "../src/app/lib/bbff-session";
 import type { SupabaseSession } from "../src/app/lib/supabase-auth";
@@ -29,11 +29,12 @@ describe("BBFF chat sync hook lifecycle", () => {
       getSession: async () => null,
       setSession: async () => {}, signOut: async () => {}, subscribe: (callback) => { const session: SupabaseSession = { user: { id: "owner", email: "test@example.test" }, accessToken: "fake-token", refreshToken: "refresh", expiresAt: 9999999999 }; callback(session); return () => {}; },
     };
-    const store = createBbffChatStore({ storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} } });
+    const values = new Map<string, string>();
+    const store = createBbffChatStore({ storage: { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => { values.set(key, value); }, removeItem: (key) => { values.delete(key); } } });
     let result: UseBbffChatResult | null = null;
     const host = document.createElement("div"); document.body.append(host);
     const root = createRoot(host);
-    function Probe() { result = useBbffChat({ store, tokenProvider }); return null; }
+    function Probe() { result = useBbffChat({ storeFor: () => store, tokenProvider }); return null; }
     try {
       await act(async () => { root.render(<Probe />); await new Promise((resolve) => setTimeout(resolve, 0)); });
       expect(result?.authStatus).toBe("signed_in");

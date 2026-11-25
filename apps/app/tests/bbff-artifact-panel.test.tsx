@@ -5,7 +5,7 @@ import { act, useState } from "react";
 import type { Root } from "react-dom/client";
 
 import { detectArtifact, type BbffArtifactEntry } from "../src/app/lib/bbff-artifacts";
-import { createBbffChatStore } from "../src/app/lib/bbff-chat-store";
+import { createBbffChatStore } from "./bbff-user-store";
 import type { AccessTokenProvider } from "../src/app/lib/bbff-session";
 import type { SupabaseSession } from "../src/app/lib/supabase-auth";
 import { t } from "../src/i18n";
@@ -387,7 +387,7 @@ async function mount(seeds: Seed[] = []) {
     return chat.id;
   });
   await act(async () => {
-    root.render(<LocalProvider><BbffChatPage chatOptions={{ store, tokenProvider: fakeProvider(sessionFor("user-a", "token-a")) }} /></LocalProvider>);
+    root.render(<LocalProvider><BbffChatPage chatOptions={{ storeFor: () => store, tokenProvider: fakeProvider(sessionFor("user-a", "token-a")) }} /></LocalProvider>);
   });
   await settle();
   return { backend, store, chatIds };

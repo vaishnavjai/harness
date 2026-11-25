@@ -12,7 +12,7 @@ import {
   type BbffPersona,
   type BbffPersonaInput,
 } from "../src/app/lib/bbff-personas";
-import { createBbffChatStore } from "../src/app/lib/bbff-chat-store";
+import { createBbffChatStore } from "./bbff-user-store";
 import type { AccessTokenProvider } from "../src/app/lib/bbff-session";
 import type { SupabaseSession } from "../src/app/lib/supabase-auth";
 import { t } from "../src/i18n";
@@ -551,7 +551,7 @@ describe("BBFFs page (real hook, real data client, fake fetch)", () => {
     const store = createBbffChatStore({ storage: memoryStorage() });
     const tokens = fakeProvider(sessionFor("user-a", "token-a"));
     await act(async () => {
-      root.render(<LocalProvider><BbffChatPage chatOptions={{ store, tokenProvider: tokens.provider }} /></LocalProvider>);
+      root.render(<LocalProvider><BbffChatPage chatOptions={{ storeFor: () => store, tokenProvider: tokens.provider }} /></LocalProvider>);
     });
     await settle();
 
@@ -612,7 +612,7 @@ describe("BBFFs page (real hook, real data client, fake fetch)", () => {
       const store = createBbffChatStore({ storage: memoryStorage() });
       store.setLastPersona(ID_A);
       await act(async () => {
-        root.render(<LocalProvider><BbffChatPage chatOptions={{ store, tokenProvider: fakeProvider(sessionFor("user-a", "token-a")).provider }} /></LocalProvider>);
+        root.render(<LocalProvider><BbffChatPage chatOptions={{ storeFor: () => store, tokenProvider: fakeProvider(sessionFor("user-a", "token-a")).provider }} /></LocalProvider>);
       });
       await settle();
       expect(byTestId("bbff-persona-picker")).toBeNull();

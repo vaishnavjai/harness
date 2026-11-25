@@ -4,7 +4,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { UIMessage } from "ai";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { createBbffChatStore } from "../src/app/lib/bbff-chat-store";
+import { createBbffChatStore } from "./bbff-user-store";
 import { bbffChatSync } from "../src/app/lib/bbff-chat-sync";
 import type { AccessTokenProvider } from "../src/app/lib/bbff-session";
 import { useBbffChat, type UseBbffChatResult } from "../src/react-app/domains/bbff-chat/use-bbff-chat";
@@ -98,7 +98,7 @@ describe("chat voice target", () => {
     const out = {} as { chat: UseBbffChatResult; target: VoiceTarget; events: VoiceTargetEvent[] };
     out.events = [];
     function Probe() {
-      out.chat = useBbffChat({ store, tokenProvider });
+      out.chat = useBbffChat({ storeFor: () => store, tokenProvider });
       out.target = useChatVoiceTarget(out.chat);
       return null;
     }

@@ -3,8 +3,8 @@ import { describe, expect, test } from "bun:test";
 import {
   type BbffChat,
   chatPersonaId,
-  createBbffChatStore,
 } from "../src/app/lib/bbff-chat-store";
+import { createBbffChatStore } from "./bbff-user-store";
 
 function createMemoryStorage() {
   const store = new Map<string, string>();
@@ -164,12 +164,12 @@ describe("bbff chat store", () => {
     });
 
     const chat = store.createChat();
-    expect(memory.getItem("bbff.chat.del-123")).not.toBeNull();
-    expect(memory.getItem("bbff.chat_index")).toContain("del-123");
+    expect(memory.getItem("bbff.u.owner.chat.del-123")).not.toBeNull();
+    expect(memory.getItem("bbff.u.owner.chat_index")).toContain("del-123");
 
     store.deleteChat(chat.id);
 
-    expect(memory.getItem("bbff.chat.del-123")).toBeNull();
+    expect(memory.getItem("bbff.u.owner.chat.del-123")).toBeNull();
     expect(store.getChat(chat.id)).toBeNull();
     expect(store.listChats()).toEqual([]);
   });
@@ -191,7 +191,7 @@ describe("bbff chat store", () => {
     }
 
     expect(store.listChats().length).toBe(200);
-    expect(memory.getItem("bbff.chat.c-1")).not.toBeNull();
+    expect(memory.getItem("bbff.u.owner.chat.c-1")).not.toBeNull();
 
     // Create 201st chat
     const chat201 = store.createChat();
@@ -203,7 +203,7 @@ describe("bbff chat store", () => {
 
     // Oldest (c-1) was evicted
     expect(chats.some((c) => c.id === "c-1")).toBe(false);
-    expect(memory.getItem("bbff.chat.c-1")).toBeNull();
+    expect(memory.getItem("bbff.u.owner.chat.c-1")).toBeNull();
     expect(store.getChat("c-1")).toBeNull();
   });
 
@@ -245,8 +245,8 @@ describe("bbff chat store", () => {
 
   test("corrupt JSON in keys is treated as absent", () => {
     const memory = createMemoryStorage();
-    memory.setItem("bbff.chat_index", "corrupt-json-not-array{[[");
-    memory.setItem("bbff.chat.test-id", "corrupted-chat-content");
+    memory.setItem("bbff.u.owner.chat_index", "corrupt-json-not-array{[[");
+    memory.setItem("bbff.u.owner.chat.test-id", "corrupted-chat-content");
 
     const store = createBbffChatStore({ storage: memory });
 
@@ -281,8 +281,8 @@ describe("bbff chat store: personas", () => {
 
   test("an old-format stored chat loads unchanged and has no persona", () => {
     const memory = createMemoryStorage();
-    memory.setItem("bbff.chat_index", OLD_INDEX);
-    memory.setItem("bbff.chat.old-1", OLD_CHAT);
+    memory.setItem("bbff.u.owner.chat_index", OLD_INDEX);
+    memory.setItem("bbff.u.owner.chat.old-1", OLD_CHAT);
     const store = createBbffChatStore({ storage: memory, now: () => 3000, newId: () => "m3" });
 
     const chat = store.getChat("old-1");
@@ -293,7 +293,7 @@ describe("bbff chat store: personas", () => {
 
     // Appending keeps the old shape: no persona field is invented.
     store.appendMessage("old-1", { role: "user", content: "again" });
-    const after = JSON.parse(memory.getItem("bbff.chat.old-1")!);
+    const after = JSON.parse(memory.getItem("bbff.u.owner.chat.old-1")!);
     expect(Object.keys(after).sort()).toEqual(["createdAt", "id", "messages", "title", "updatedAt"]);
     expect(after.messages).toHaveLength(3);
   });
@@ -312,10 +312,10 @@ describe("bbff chat store: personas", () => {
     expect(chatPersonaId(store.getChat(withPersona.id))).toBe(PERSONA);
     expect(chatPersonaId(store.getChat(without.id))).toBeNull();
 
-    const index = memory.getItem("bbff.chat_index");
+    const index = memory.getItem("bbff.u.owner.chat_index");
     store.setChatPersona(without.id, OTHER);
     expect(chatPersonaId(store.getChat(without.id))).toBe(OTHER);
-    expect(memory.getItem("bbff.chat_index")).toBe(index); // not chat activity
+    expect(memory.getItem("bbff.u.owner.chat_index")).toBe(index); // not chat activity
 
     store.setChatPersona(withPersona.id, null);
     expect("bbffId" in store.getChat(withPersona.id)!).toBe(false);
@@ -328,10 +328,10 @@ describe("bbff chat store: personas", () => {
     const chat = store.createChat({ bbffId: "not-a-uuid" });
     expect("bbffId" in chat).toBe(false);
 
-    memory.setItem("bbff.chat.c1", JSON.stringify({ ...chat, bbffId: "<script>" }));
+    memory.setItem("bbff.u.owner.chat.c1", JSON.stringify({ ...chat, bbffId: "<script>" }));
     expect(chatPersonaId(store.getChat("c1"))).toBeNull();
 
-    memory.setItem("bbff.last_persona", "garbage");
+    memory.setItem("bbff.u.owner.last_persona", "garbage");
     expect(store.getLastPersona()).toBeNull();
   });
 
@@ -342,6 +342,6 @@ describe("bbff chat store: personas", () => {
     expect(store.getLastPersona()).toBe(PERSONA);
     store.setLastPersona(null);
     expect(store.getLastPersona()).toBeNull();
-    expect(memory.store.has("bbff.last_persona")).toBe(false);
+    expect(memory.store.has("bbff.u.owner.last_persona")).toBe(false);
   });
 });

@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { LocalProvider } from "../src/react-app/kernel/local-provider";
 import { BbffChatPage } from "../src/react-app/domains/bbff-chat/bbff-chat-page";
-import { createBbffChatStore } from "../src/app/lib/bbff-chat-store";
+import { createBbffChatStore } from "./bbff-user-store";
 import { createAccessTokenProvider } from "../src/app/lib/bbff-session";
 
 describe("BbffChatPage rendering", () => {
@@ -25,7 +25,7 @@ describe("BbffChatPage rendering", () => {
     const markup = renderToStaticMarkup(
       <LocalProvider><BbffChatPage
         chatOptions={{
-          store,
+          storeFor: () => store,
           tokenProvider: createAccessTokenProvider({
             readSession: async () => null,
           }),
@@ -48,7 +48,7 @@ describe("BbffChatPage rendering", () => {
       <LocalProvider><BbffChatPage
         chatId={chat.id}
         chatOptions={{
-          store,
+          storeFor: () => store,
           tokenProvider: createAccessTokenProvider({
             readSession: async () => null,
           }),
@@ -73,7 +73,7 @@ describe("BbffChatPage rendering", () => {
       <LocalProvider><BbffChatPage
         chatId={chat2.id}
         chatOptions={{
-          store,
+          storeFor: () => store,
           tokenProvider: createAccessTokenProvider({
             readSession: async () => null,
           }),

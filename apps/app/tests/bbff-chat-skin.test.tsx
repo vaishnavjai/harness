@@ -7,7 +7,7 @@ import { act, useState } from "react";
 import { InputPill } from "../src/react-app/design-system/bbff/input-pill";
 import { LocalProvider } from "../src/react-app/kernel/local-provider";
 import { BbffChatPage } from "../src/react-app/domains/bbff-chat/bbff-chat-page";
-import { createBbffChatStore } from "../src/app/lib/bbff-chat-store";
+import { createBbffChatStore } from "./bbff-user-store";
 import { createAccessTokenProvider } from "../src/app/lib/bbff-session";
 
 function markupFor(count: number) {
@@ -19,7 +19,7 @@ function markupFor(count: number) {
     chatId = chat.id;
     for (let index = 0; index < count; index += 1) store.appendMessage(chat.id, { role: index % 2 === 0 ? "user" : "assistant", content: `message ${index}` });
   }
-  return renderToStaticMarkup(<MemoryRouter><LocalProvider><BbffChatPage chatId={chatId} chatOptions={{ store, tokenProvider: createAccessTokenProvider({ readSession: async () => null }) }} /></LocalProvider></MemoryRouter>);
+  return renderToStaticMarkup(<MemoryRouter><LocalProvider><BbffChatPage chatId={chatId} chatOptions={{ storeFor: () => store, tokenProvider: createAccessTokenProvider({ readSession: async () => null }) }} /></LocalProvider></MemoryRouter>);
 }
 
 describe("BBFF chat skin", () => {

@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { BbffDataClient } from "../src/app/lib/bbff-data";
-import { createBbffChatStore, type BbffChat } from "../src/app/lib/bbff-chat-store";
+import type { BbffChat } from "../src/app/lib/bbff-chat-store";
+import { createBbffChatStore } from "./bbff-user-store";
 import { createBbffChatSync } from "../src/app/lib/bbff-chat-sync";
 import type { AccessTokenProvider } from "../src/app/lib/bbff-session";
 
@@ -64,7 +65,7 @@ function setup(client = new FakeClient()) {
   window.localStorage.clear();
   const store = createBbffChatStore({ storage: storage(), now: () => 1000, newId: () => crypto.randomUUID() });
   const token: AccessTokenProvider = { getToken: async () => "token", getSession: async () => ({ user: { id: "owner" }, accessToken: "token", refreshToken: "refresh", expiresAt: 9999999999, tokenType: "bearer" }), setSession: async () => {}, signOut: async () => {}, subscribe: () => () => {} };
-  return { client, store, sync: createBbffChatSync({ store, client, tokenProvider: token, enabled: () => true, configured: () => true }) };
+  return { client, store, sync: createBbffChatSync({ storeFor: () => store, client, tokenProvider: token, enabled: () => true, configured: () => true }) };
 }
 
 describe("BBFF chat cloud synchronization", () => {
@@ -105,7 +106,7 @@ describe("BBFF chat cloud synchronization", () => {
     const client = new FakeClient();
     const store = createBbffChatStore({ storage: storage() });
     const tokenProvider: AccessTokenProvider = { getToken: async () => "token", getSession: async () => ({ user: { id: "owner" }, accessToken: "token", refreshToken: "refresh", expiresAt: 9999999999 }), setSession: async () => {}, signOut: async () => {}, subscribe: () => () => {} };
-    const sync = createBbffChatSync({ store, client, tokenProvider, enabled: () => false, configured: () => true });
+    const sync = createBbffChatSync({ storeFor: () => store, client, tokenProvider, enabled: () => false, configured: () => true });
     await sync.pull(); await sync.reconcile(); await sync.fetchMessages("chat"); await sync.syncChat("chat");
     expect(client.calls).toHaveLength(0);
   });
@@ -165,7 +166,7 @@ describe("BBFF chat cloud synchronization", () => {
     const chat = store.createChat();
     store.appendMessage(chat.id, { id: "user", role: "user", content: "question" });
     store.appendMessage(chat.id, { id: "partial", role: "assistant", content: "partial response" });
-    sync.markLocalOnly(chat.id, "partial");
+    sync.markLocalOnly("owner", chat.id, "partial");
     await sync.syncChat(chat.id);
     const rows = client.calls.filter((call) => call.method === "upsert").flatMap(callRows);
     expect(rows.map((row) => row.id)).toEqual(["user"]);
@@ -179,7 +180,7 @@ describe("BBFF chat cloud synchronization", () => {
     client.remoteChats = [{ id: chat.id, title: "still there", created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-02T00:00:00Z", bbff_id: null, messages: [{ count: 1 }] }];
     store.deleteChat(chat.id);
     client.failChatDelete = true;
-    sync.markDeleted(chat.id);
+    sync.markDeleted("owner", chat.id);
     await new Promise((resolve) => setTimeout(resolve, 0));
     await sync.pull();
     expect(store.getChat(chat.id)).toBeNull();
@@ -214,5 +215,69 @@ describe("BBFF chat cloud synchronization", () => {
     finish?.([]);
     await Promise.all([first, second]);
     expect(client.calls.filter((call) => call.method === "select")).toHaveLength(1);
+  });
+});
+
+describe("BBFF chat sync follows the signed-in user", () => {
+  function accounts() {
+    window.localStorage.clear();
+    const shared = storage();
+    let current = "alice";
+    const client = new FakeClient();
+    const tokenProvider: AccessTokenProvider = { getToken: async () => "token", getSession: async () => ({ user: { id: current }, accessToken: "token", refreshToken: "refresh", expiresAt: 9999999999, tokenType: "bearer" }), setSession: async () => {}, signOut: async () => {}, subscribe: () => () => {} };
+    const storeOf = (userId: string) => createBbffChatStore({ storage: shared, userId, now: () => 1000 });
+    const sync = createBbffChatSync({ storeFor: storeOf, client, tokenProvider, enabled: () => true, configured: () => true });
+    return { client, sync, storeOf, switchTo: (userId: string) => { current = userId; } };
+  }
+
+  test("a pull started for one user writes nothing into the store of the user who signed in meanwhile", async () => {
+    const { client, sync, storeOf, switchTo } = accounts();
+    let release: () => void = () => {};
+    client.remoteChats = [{ id: "alice-chat", title: "Alice", created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-02T00:00:00Z", bbff_id: null, messages: [{ count: 1 }] }];
+    const select = client.select.bind(client);
+    client.select = async <T>(table: string, options?: Parameters<BbffDataClient["select"]>[1]): Promise<T[]> => {
+      await new Promise<void>((resolve) => { release = resolve; });
+      return select<T>(table, options);
+    };
+    const pulling = sync.pull();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    switchTo("bob");
+    release();
+    await pulling;
+    expect(storeOf("bob").listChats()).toEqual([]);
+    expect(storeOf("alice").listChats().map((chat) => chat.id)).toEqual(["alice-chat"]);
+    expect(window.localStorage.getItem("bbff.u.bob.sync_state")).toBeNull();
+  });
+
+  test("pulls of different users do not join each other", async () => {
+    const { client, sync, switchTo } = accounts();
+    const finish: Array<() => void> = [];
+    client.select = async <T>(table: string, options?: Parameters<BbffDataClient["select"]>[1]): Promise<T[]> => {
+      client.calls.push({ method: "select", table, options });
+      await new Promise<void>((resolve) => { finish.push(resolve); });
+      return [];
+    };
+    const first = sync.pull();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    switchTo("bob");
+    const second = sync.pull();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(client.calls.filter((call) => call.table === "chats" && call.method === "select")).toHaveLength(2);
+    for (const release of finish) release();
+    await Promise.all([first, second]);
+  });
+
+  test("sync state is kept per user", async () => {
+    const { client, sync, storeOf, switchTo } = accounts();
+    const chat = storeOf("alice").createChat()!;
+    storeOf("alice").appendMessage(chat.id, { role: "user", content: "alice question" });
+    await sync.syncChat(chat.id);
+    expect(JSON.parse(window.localStorage.getItem("bbff.u.alice.sync_state") ?? "{}").synced).toHaveProperty(chat.id);
+    expect(window.localStorage.getItem("bbff.sync_state")).toBeNull();
+    switchTo("bob");
+    const calls = client.calls.length;
+    await sync.syncChat(chat.id);
+    expect(client.calls).toHaveLength(calls);
+    expect(window.localStorage.getItem("bbff.u.bob.sync_state")).toBeNull();
   });
 });
