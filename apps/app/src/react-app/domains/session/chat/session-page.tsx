@@ -57,7 +57,7 @@ import ProviderAuthModal, { type ProviderAuthModalProps } from "../../connection
 import { RenameSessionModal } from "../modals/rename-session-modal";
 import { AppSidebar, useSidebarSessionEffects } from "../sidebar/app-sidebar";
 import { BbffPillNav } from "../sidebar/bbff-pill-nav";
-import { BbffHistoryPill } from "../../bbff-shared/bbff-history-pill";
+import { BbffHarnessHistory } from "../../bbff-shared/bbff-harness-history";
 import { BbffTopCluster } from "../../bbff-shared/bbff-top-cluster";
 import { PillIconButton } from "../../../design-system/bbff";
 import { shouldDismissBbffSidebarPointerDown } from "../sidebar/bbff-sidebar-dismissal";
@@ -138,22 +138,22 @@ const BBFF_PILL_COLUMN_OFFSET = {
   content: "ml-20",
 };
 
-function BbffHarnessHistory({ sessions, selectedSessionId, selectedWorkspaceId, newTaskDisabled, onOpenSession, onCreateTaskInWorkspace }: {
+function BbffHarnessTopCluster({ sessions, selectedSessionId, selectedWorkspaceId, newTaskDisabled, onOpenSession, onCreateTaskInWorkspace, onRenameSession, onArchiveSession, onDeleteSession }: {
   sessions: WorkspaceSessionGroup["sessions"];
   selectedSessionId: string | null;
   selectedWorkspaceId: string;
   newTaskDisabled: boolean;
   onOpenSession: (workspaceId: string, sessionId: string) => void;
   onCreateTaskInWorkspace: (workspaceId: string) => void;
+  onRenameSession?: (sessionId: string) => void;
+  onArchiveSession?: (sessionId: string, archived: boolean) => void;
+  onDeleteSession?: (sessionId: string) => void;
 }) {
-  const options = [...sessions]
-    .filter((session) => !session.time?.archived)
-    .sort((left, right) => (right.time?.updated ?? right.time?.created ?? 0) - (left.time?.updated ?? left.time?.created ?? 0))
-    .slice(0, 50)
-    .map((session) => ({ id: session.id, title: session.title.trim() || "Untitled" }));
+  const pinnedIds = useSessionManagementStore((state) => state.pinnedIds);
+  const togglePin = useSessionManagementStore((state) => state.togglePin);
   const createTask = () => onCreateTaskInWorkspace(selectedWorkspaceId);
   return <BbffTopCluster>
-    <BbffHistoryPill ariaLabel={t("bbff_shell.history_aria")} value={selectedSessionId ?? ""} options={options} placeholderLabel={t("bbff_shell.new_session")} placeholderDisabled={newTaskDisabled} onSelect={(id) => id ? onOpenSession(selectedWorkspaceId, id) : createTask()} testId="bbff-session-history" title={t("bbff_shell.history_label")} />
+    <BbffHarnessHistory sessions={sessions} pinnedIds={pinnedIds} selectedSessionId={selectedSessionId} newTaskDisabled={newTaskDisabled} onOpenSession={(sessionId) => onOpenSession(selectedWorkspaceId, sessionId)} onCreateTask={createTask} onTogglePin={togglePin} onRename={onRenameSession} onArchive={onArchiveSession} onDelete={onDeleteSession} />
     <PillIconButton icon={Plus} label={t("bbff_shell.new_session")} disabled={newTaskDisabled} onClick={createTask} data-testid="bbff-new-session" className="size-10 border-[var(--bbff-border)] bg-[var(--bbff-surface)]" />
   </BbffTopCluster>;
 }
@@ -1584,13 +1584,16 @@ export function SessionPage(props: SessionPageProps) {
           data-bbff-shell={bbffManagedBuild && !isMobile ? "true" : undefined}
           className={cn("relative min-h-0 min-w-0 overflow-hidden bg-sidebar mac:bg-transparent", bbffManagedBuild && !isMobile && BBFF_PILL_COLUMN_OFFSET.content)}
         >
-          {bbffManagedBuild && !isMobile && !props.primarySlot && !hasMainContentTakeover && <BbffHarnessHistory
+          {bbffManagedBuild && !isMobile && !props.primarySlot && !hasMainContentTakeover && <BbffHarnessTopCluster
             sessions={props.sidebar.workspaceSessionGroups.find((group) => group.workspace.id === props.sidebar.selectedWorkspaceId)?.sessions ?? []}
             selectedSessionId={props.sidebar.selectedSessionId}
             selectedWorkspaceId={props.sidebar.selectedWorkspaceId}
             newTaskDisabled={props.sidebar.newTaskDisabled}
             onOpenSession={props.sidebar.onOpenSession}
             onCreateTaskInWorkspace={props.sidebar.onCreateTaskInWorkspace}
+            onRenameSession={props.onRenameSession ? openRenameModal : undefined}
+            onArchiveSession={props.onArchiveSession ? (sessionId, archived) => { void props.onArchiveSession?.(sessionId, archived); } : undefined}
+            onDeleteSession={props.onDeleteSession ? (sessionId) => { setSessionActionId(sessionId); setDeleteOpen(true); } : undefined}
           />}
           {sidebarOnlyChrome ? <MobileChatNavigation /> : <header
             data-session-header

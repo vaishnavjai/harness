@@ -61,7 +61,7 @@ describe("BbffChatPage rendering", () => {
     expect(markup).toContain("bbff-empty-state");
   });
 
-  test("renders past chats in select when store has chats", () => {
+  test("shows the history menu trigger with the current chat and lists past chats only when opened", () => {
     const storage = mockStorage();
     const store = createBbffChatStore({ storage });
     const chat1 = store.createChat();
@@ -81,7 +81,9 @@ describe("BbffChatPage rendering", () => {
       /></LocalProvider>,
     );
 
-    expect(markup).toContain("First chat query");
+    expect(markup).toContain("bbff-chat-history");
     expect(markup).toContain("Second chat query");
+    expect(markup).not.toContain("First chat query");
+    expect(markup).not.toContain("Delete this chat");
   });
 });

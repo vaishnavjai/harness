@@ -26,8 +26,8 @@ describe("BBFF shell history and one oval styling", () => {
     expect(css).toContain('[data-bbff-skin] [data-bbff-pill-nav]::-webkit-scrollbar { display: none; }');
     expect(page).toContain('content: "ml-20"');
     expect(page).not.toContain('drawer: "**:data-[slot=sidebar-container]');
-    expect(page).toContain('!props.primarySlot && !hasMainContentTakeover && <BbffHarnessHistory');
-    expect(page).toContain('onOpenSession(selectedWorkspaceId, id)');
+    expect(page).toContain('!props.primarySlot && !hasMainContentTakeover && <BbffHarnessTopCluster');
+    expect(page).toContain('onOpenSession(selectedWorkspaceId, sessionId)');
     expect(page).toContain('data-bbff-skin={bbffManagedBuild && !isMobile ? "dark" : undefined}');
   });
 });

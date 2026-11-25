@@ -2639,6 +2639,15 @@ export default {
   "bbff_shell.history_label": "Session history",
   "bbff_shell.history_aria": "Select a session",
   "bbff_shell.new_session": "New session",
+  "bbff_shell.new_task": "New task",
+  "bbff_shell.new_chat": "New chat",
+  "bbff_shell.chat_history_aria": "Select past chat",
+  "bbff_shell.delete_chat": "Delete chat",
+  "bbff_shell.row_actions": "Actions",
+  "bbff_shell.section_pinned": "Pinned",
+  "bbff_shell.section_recent": "Recent",
+  "bbff_shell.section_archived": "Archived",
+  "bbff_shell.show_archived": "Show archived ({n})",
   // ---- BBFF shell: END ----
 
   "bbff_feature.scheduled.title": "Scheduled",

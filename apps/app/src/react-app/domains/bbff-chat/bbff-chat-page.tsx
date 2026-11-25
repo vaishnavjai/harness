@@ -5,7 +5,7 @@ import { MessageSquare, Plus, Trash2, ChevronDown, PanelRight } from "lucide-rea
 import { Button } from "@/components/ui/button";
 import { BbffSkinScope, ChatBubble, GradientHeadline, GlassSurface, PillIconButton, BBFF_AVATAR_SLOT, BBFF_BOTTOM_DOCK, BBFF_CONTENT_COLUMN, BBFF_HEADLINE } from "../../design-system/bbff";
 import { BbffModeToggle } from "../bbff-shared/bbff-mode-toggle";
-import { BbffHistoryPill } from "../bbff-shared/bbff-history-pill";
+import { BbffHistoryMenu } from "../bbff-shared/bbff-history-menu";
 import { BbffTopCluster } from "../bbff-shared/bbff-top-cluster";
 import { MarkdownBlock } from "@/components/markdown/markdown";
 import { artifactEntries } from "@/app/lib/bbff-artifacts";
@@ -152,7 +152,7 @@ export function BbffChatPage({
     <BbffSkinScope className="relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-black text-white">
       <BbffTopCluster>
           {showPersonas && <GlassSurface className="relative flex h-10 items-center"><select value={personaId ?? ""} onChange={(e) => selectPersona(e.target.value || null)} disabled={streaming} className="h-full max-w-[180px] appearance-none truncate bg-transparent py-2 pl-3 pr-8 text-sm text-white outline-none" aria-label="Choose a persona" data-testid="bbff-persona-picker"><option value="">No persona</option>{personaId && !selectedPersona && <option value={personaId}>{personas.status === "loading" ? "Loading..." : "Unavailable BBFF"}</option>}{personas.personas.map((p) => <option key={p.id} value={p.id}>{`${p.emoji} ${p.name}`}</option>)}</select><ChevronDown className="pointer-events-none absolute right-3" size={14} aria-hidden="true" /></GlassSurface>}
-          {chats.length > 0 && <><BbffHistoryPill ariaLabel="Select past chat" value={currentChatId ?? ""} options={chats.map((chat) => ({ id: chat.id, title: chat.title }))} placeholderLabel="Current / New" onSelect={(id) => id ? handleSelectChat(id) : handleNewChat()} testId="bbff-chat-history" />{currentChatId && <PillIconButton icon={Trash2} label="Delete this chat" onClick={() => handleDeleteChat(currentChatId)} />}</>}
+          {chats.length > 0 && <BbffHistoryMenu ariaLabel={t("bbff_shell.chat_history_aria")} testId="bbff-chat-history" triggerLabel={chats.find((chat) => chat.id === currentChatId)?.title ?? t("bbff_shell.new_chat")} selectedId={currentChatId} sections={[{ id: "recent", label: t("bbff_shell.section_recent"), items: chats.map((chat) => ({ id: chat.id, title: chat.title, actions: [{ id: "delete", label: t("bbff_shell.delete_chat"), icon: Trash2, destructive: true, onSelect: () => handleDeleteChat(chat.id) }] })) }]} newLabel={t("bbff_shell.new_chat")} onNew={handleNewChat} onSelect={handleSelectChat} actionsLabel={t("bbff_shell.row_actions")} />}
           {artifacts.length > 0 && <Button type="button" variant="outline" aria-pressed={panelOpen} onClick={() => setPanelOpen((open) => !open)} data-testid="bbff-artifacts-toggle" className="h-10 rounded-full border-[var(--bbff-border)] bg-[var(--bbff-surface)] text-sm text-white"><PanelRight size={16} className="mr-2" />{t("bbff_feature.artifacts.toggle", { n: artifacts.length })}</Button>}
           <PillIconButton icon={Plus} label="New chat" onClick={handleNewChat} data-testid="bbff-new-chat" className="size-10 border-[var(--bbff-border)] bg-[var(--bbff-surface)]" />
       </BbffTopCluster>

@@ -394,11 +394,12 @@ async function mount(seeds: Seed[] = []) {
 }
 
 async function openChat(id: string) {
-  const select = container.querySelector('select[aria-label="Select past chat"]') as HTMLSelectElement;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select, id);
-    select.dispatchEvent(new Event("change", { bubbles: true }));
+  const press = (element: HTMLElement) => act(async () => {
+    element.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    element.click();
   });
+  await press(container.querySelector('[data-testid="bbff-chat-history"]') as HTMLElement);
+  await press(document.querySelector(`[data-testid="bbff-history-row"][data-item-id="${id}"] [data-slot="dropdown-menu-item"]`) as HTMLElement);
   await settle();
 }
 
