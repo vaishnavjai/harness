@@ -1,9 +1,10 @@
 /** @jsxImportSource react */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useInRouterContext, useNavigate } from "react-router";
+import { AnimatePresence, motion } from "motion/react";
 import { MessageSquare, Plus, Trash2, ChevronDown, PanelRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { BbffSkinScope, ChatBubble, GradientHeadline, GlassSurface, PillIconButton, BBFF_AVATAR_SLOT, BBFF_BOTTOM_DOCK, BBFF_CONTENT_COLUMN, BBFF_HEADLINE } from "../../design-system/bbff";
+import { BbffSkinScope, ChatBubble, GradientHeadline, GlassSurface, PillIconButton, StreamingDots, BBFF_AVATAR_SLOT, BBFF_BOTTOM_DOCK, BBFF_CONTENT_COLUMN, BBFF_HEADLINE, enterProps, exitProps, useBbffReducedMotion } from "../../design-system/bbff";
 import { BbffModeToggle } from "../bbff-shared/bbff-mode-toggle";
 import { BbffHistoryMenu } from "../bbff-shared/bbff-history-menu";
 import { BbffTopCluster } from "../bbff-shared/bbff-top-cluster";
@@ -148,6 +149,11 @@ export function BbffChatPage({
   const lastUserMessage = [...messages].reverse().find((m) => m.role === "user");
 
   const inRouter = useInRouterContext();
+  const reduced = useBbffReducedMotion();
+  const headlineEnter = enterProps({ y: 12, blur: 8, duration: "hero", ease: "decelerate" }, reduced);
+  const dockEnter = enterProps({ y: 16, duration: "slow", delay: 0.12 }, reduced);
+  const userEnter = enterProps({ y: 10, scale: 0.98, spring: "ui" }, reduced);
+  const assistantEnter = enterProps({ y: 8, duration: "base", ease: "standard" }, reduced);
   const chatColumn = (
     <BbffSkinScope className="relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-black text-white">
       <BbffTopCluster>
@@ -156,15 +162,15 @@ export function BbffChatPage({
           {artifacts.length > 0 && <Button type="button" variant="outline" aria-pressed={panelOpen} onClick={() => setPanelOpen((open) => !open)} data-testid="bbff-artifacts-toggle" className="h-10 rounded-full border-[var(--bbff-border)] bg-[var(--bbff-surface)] text-sm text-white"><PanelRight size={16} className="mr-2" />{t("bbff_feature.artifacts.toggle", { n: artifacts.length })}</Button>}
           <PillIconButton icon={Plus} label="New chat" onClick={handleNewChat} data-testid="bbff-new-chat" className="size-10 border-[var(--bbff-border)] bg-[var(--bbff-surface)]" />
       </BbffTopCluster>
-      <div ref={scrollRef} onScroll={handleScroll} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4 pt-16 sm:px-8 sm:pt-20">
-        {messages.length <= 2 && <div className="mx-auto flex min-h-[22vh] w-full max-w-4xl flex-col items-center justify-end pb-5" data-testid="bbff-empty-state">{messages.length === 0 && <div className={BBFF_AVATAR_SLOT} data-testid="bbff-avatar-slot" />}<GradientHeadline className={BBFF_HEADLINE}>{t("bbff_chatskin.headline")}</GradientHeadline>{authNotice !== null && <p className="mt-2 text-sm text-white/60" data-testid="bbff-auth-notice">{authNotice}</p>}</div>}
-        <div className={`${BBFF_CONTENT_COLUMN} flex flex-col gap-4 py-4`}>
+      <div ref={scrollRef} onScroll={handleScroll} className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4 pt-16 sm:px-8 sm:pt-20">
+        <AnimatePresence mode="popLayout">{messages.length <= 2 && <motion.div key="empty" animate={{ opacity: 1 }} exit={exitProps("base", reduced)} className="mx-auto flex min-h-[22vh] w-full max-w-4xl flex-col items-center justify-end pb-5" data-testid="bbff-empty-state">{messages.length === 0 && <div className={BBFF_AVATAR_SLOT} data-testid="bbff-avatar-slot" />}<motion.div {...headlineEnter}><GradientHeadline className={BBFF_HEADLINE}>{t("bbff_chatskin.headline")}</GradientHeadline></motion.div>{authNotice !== null && <p className="mt-2 text-sm text-white/60" data-testid="bbff-auth-notice">{authNotice}</p>}</motion.div>}</AnimatePresence>
+        <motion.div layout="position" className={`${BBFF_CONTENT_COLUMN} flex flex-col gap-4 py-4`}>
           {messages.length === 0 && greeting && <div data-testid="bbff-persona-greeting"><ChatBubble role="assistant" className="max-w-[85%]">{greeting}</ChatBubble></div>}
-          {messages.map((msg, idx) => { const isAssistant = msg.role === "assistant"; const isLast = idx === messages.length - 1; return <div key={msg.id} className={`justify-start flex w-full flex-col gap-2 ${isAssistant ? "items-start" : "items-end"}`}><ChatBubble role={isAssistant ? "assistant" : "user"} className="max-w-[85%]">{isAssistant ? <MarkdownBlock text={msg.content} streaming={streaming && isLast} className="text-base" /> : msg.content}</ChatBubble>{isAssistant && artifactIds.has(msg.id) && <Button type="button" variant="outline" size="xs" onClick={() => { setPanelActiveId(msg.id); setPanelOpen(true); }} data-testid="bbff-artifact-open">{t("bbff_feature.artifacts.open")}</Button>}</div>; })}
-        </div>
+          {messages.map((msg, idx) => { const isAssistant = msg.role === "assistant"; const isLast = idx === messages.length - 1; const enter = isAssistant ? assistantEnter : userEnter; const waiting = isAssistant && isLast && streaming && msg.content === ""; return <motion.div key={msg.id} layout="position" {...enter} initial={idx >= messages.length - 2 ? enter.initial : false} className={`justify-start flex w-full flex-col gap-2 ${isAssistant ? "items-start" : "items-end"}`}><ChatBubble role={isAssistant ? "assistant" : "user"} className="max-w-[85%]">{waiting ? <StreamingDots label="Assistant is replying" /> : isAssistant ? <MarkdownBlock text={msg.content} streaming={streaming && isLast} className="text-base" /> : msg.content}</ChatBubble>{isAssistant && artifactIds.has(msg.id) && <Button type="button" variant="outline" size="xs" onClick={() => { setPanelActiveId(msg.id); setPanelOpen(true); }} data-testid="bbff-artifact-open">{t("bbff_feature.artifacts.open")}</Button>}</motion.div>; })}
+        </motion.div>
       </div>
       {error && <div className="px-4 pb-2"><div data-testid="bbff-error-line"><GlassSurface className="mx-auto flex max-w-4xl items-center justify-between rounded-2xl border-red-400/30 bg-red-950/60 px-4 py-2 text-sm text-red-200"><span>{error.text}</span>{lastUserMessage && <Button type="button" variant="outline" size="xs" onClick={retryLast} className="ml-3 shrink-0">Try again</Button>}</GlassSurface></div></div>}
-      <div className={BBFF_BOTTOM_DOCK}><div className={BBFF_CONTENT_COLUMN}>{messages.length > 2 && authNotice !== null && <p className="mb-2 text-center text-sm text-white/60" data-testid="bbff-auth-notice">{authNotice}</p>}<BbffChatComposer onSend={sendMessage} onStop={stopStreaming} streaming={streaming} disabled={authStatus !== "signed_in"} onVoice={voiceAllowed ? () => void voice.enterVoice() : undefined} /><div className="mt-2 flex justify-center">{inRouter ? <BbffModeToggle mode="chat" disabled={streaming} /> : <div role="radiogroup" aria-label={t("bbff_chatskin.toggle_label")}><button type="button" role="radio" aria-checked="true" disabled={streaming}>{t("bbff_chatskin.toggle_chat")}</button><button type="button" role="radio" aria-checked="false" disabled={streaming}>{t("bbff_chatskin.toggle_harness")}</button></div>}</div></div></div>
+      <div className={BBFF_BOTTOM_DOCK}><div className={BBFF_CONTENT_COLUMN}>{messages.length > 2 && authNotice !== null && <p className="mb-2 text-center text-sm text-white/60" data-testid="bbff-auth-notice">{authNotice}</p>}<motion.div {...dockEnter}><BbffChatComposer onSend={sendMessage} onStop={stopStreaming} streaming={streaming} disabled={authStatus !== "signed_in"} onVoice={voiceAllowed ? () => void voice.enterVoice() : undefined} /></motion.div><div className="mt-2 flex justify-center">{inRouter ? <BbffModeToggle mode="chat" disabled={streaming} /> : <div role="radiogroup" aria-label={t("bbff_chatskin.toggle_label")}><button type="button" role="radio" aria-checked="true" disabled={streaming}>{t("bbff_chatskin.toggle_chat")}</button><button type="button" role="radio" aria-checked="false" disabled={streaming}>{t("bbff_chatskin.toggle_harness")}</button></div>}</div></div></div>
 
       {voiceAllowed && voice.active && (
         <BbffVoiceOverlay

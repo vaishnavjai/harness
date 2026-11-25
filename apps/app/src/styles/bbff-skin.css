@@ -19,6 +19,19 @@
   --bbff-primary-foreground: #000;
   --bbff-error-border: rgba(255, 99, 99, 0.3);
   --bbff-error-fill: rgba(255, 99, 99, 0.08);
+  --bbff-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --bbff-ease-decelerate: cubic-bezier(0, 0, 0, 1);
+  --bbff-ease-accelerate: cubic-bezier(0.3, 0, 1, 1);
+  --bbff-duration-instant: 90ms;
+  --bbff-duration-fast: 160ms;
+  --bbff-duration-base: 240ms;
+  --bbff-duration-slow: 400ms;
+  --bbff-duration-hero: 700ms;
+  --bbff-duration-reduced: 120ms;
+  --bbff-exit-ratio: 0.7;
+  --bbff-scrim: rgba(0, 0, 0, 0.35);
+  --bbff-scrim-dialog: rgba(0, 0, 0, 0.5);
+  --bbff-focus-glow: 0 0 0 4px rgba(255, 255, 255, 0.06);
   color-scheme: dark;
   --background: var(--bbff-bg);
   --foreground: var(--bbff-text);
@@ -82,3 +95,42 @@
 [data-bbff-skin] [data-session-pane] [data-right-rail] button:hover { background: var(--bbff-surface-strong); color: var(--bbff-text); }
 [data-bbff-skin] [data-notification-bell] { width: 40px; height: 40px; }
 [data-bbff-skin] [data-notification-bell] svg { width: 24px; height: 24px; }
+
+@keyframes bbff-pop-in { from { opacity: 0; transform: translate(var(--bbff-pop-x, 0), var(--bbff-pop-y, 0)) scale(var(--bbff-pop-scale, 0.96)); } }
+@keyframes bbff-pop-out { to { opacity: 0; transform: translate(var(--bbff-pop-x, 0), var(--bbff-pop-y, 0)) scale(var(--bbff-pop-scale, 0.96)); } }
+@keyframes bbff-fade-in { from { opacity: 0; } }
+@keyframes bbff-fade-out { to { opacity: 0; } }
+@keyframes bbff-dot-wave { 0%, 60%, 100% { opacity: 0.4; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-4px); } }
+[data-bbff-skin] :is([data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="popover-content"], [data-slot="select-content"], [data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="tooltip-content"]) { transform-origin: var(--transform-origin, center); }
+[data-bbff-skin] :is([data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="popover-content"], [data-slot="select-content"], [data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="tooltip-content"])[data-open] { animation: bbff-pop-in var(--bbff-duration-fast) var(--bbff-ease-standard) both; }
+[data-bbff-skin] :is([data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="popover-content"], [data-slot="select-content"], [data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="tooltip-content"])[data-closed] { animation: bbff-pop-out calc(var(--bbff-duration-fast) * var(--bbff-exit-ratio)) var(--bbff-ease-accelerate) both; }
+[data-bbff-skin] [data-slot="tooltip-content"] { --bbff-pop-scale: 1; }
+[data-bbff-skin] [data-slot="tooltip-content"][data-side="right"] { --bbff-pop-x: -4px; }
+[data-bbff-skin] [data-slot="tooltip-content"][data-side="left"] { --bbff-pop-x: 4px; }
+[data-bbff-skin] [data-slot="tooltip-content"][data-side="top"] { --bbff-pop-y: 4px; }
+[data-bbff-skin] [data-slot="tooltip-content"][data-side="bottom"] { --bbff-pop-y: -4px; }
+[data-bbff-skin] :is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"]) { background: var(--bbff-scrim-dialog); }
+[data-bbff-skin] :is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"])[data-open] { animation: bbff-fade-in var(--bbff-duration-base) var(--bbff-ease-standard) both; }
+[data-bbff-skin] :is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"])[data-closed] { animation: bbff-fade-out calc(var(--bbff-duration-base) * var(--bbff-exit-ratio)) var(--bbff-ease-accelerate) both; }
+[data-bbff-skin] [data-bbff-streaming-dots] span { animation: bbff-dot-wave 1.2s var(--bbff-ease-standard) infinite; }
+[data-bbff-skin] [data-bbff-streaming-dots] span:nth-child(2) { animation-delay: 0.15s; }
+[data-bbff-skin] [data-bbff-streaming-dots] span:nth-child(3) { animation-delay: 0.3s; }
+[data-bbff-skin] [data-bbff-input-pill] { transition: border-color var(--bbff-duration-fast) var(--bbff-ease-standard), box-shadow var(--bbff-duration-fast) var(--bbff-ease-standard); }
+[data-bbff-skin] [data-bbff-input-pill]:focus-within { border-color: var(--bbff-border-focus); box-shadow: var(--bbff-focus-glow); }
+[data-bbff-skin] [data-bbff-pill-row] { position: relative; transition: color var(--bbff-duration-instant) var(--bbff-ease-standard), transform var(--bbff-duration-instant) var(--bbff-ease-standard); }
+[data-bbff-skin] [data-bbff-pill-row] > :not([data-bbff-pill-current]) { position: relative; }
+[data-bbff-skin] [data-bbff-pill-row]::before { content: ""; position: absolute; inset: 0; border-radius: var(--bbff-radius-pill); background: var(--bbff-surface-strong); opacity: 0; transform: scale(0.9); transition: opacity var(--bbff-duration-instant) var(--bbff-ease-standard), transform var(--bbff-duration-instant) var(--bbff-ease-standard); pointer-events: none; }
+[data-bbff-skin] [data-bbff-pill-row]:hover:not(:disabled) { color: var(--bbff-text); }
+[data-bbff-skin] [data-bbff-pill-row]:hover:not(:disabled)::before { opacity: 1; transform: scale(1); }
+[data-bbff-skin] [data-bbff-pill-row]:active:not(:disabled) { transform: scale(0.94); }
+@media (prefers-reduced-motion: reduce) {
+  @keyframes bbff-pop-in { from { opacity: 0; } }
+  @keyframes bbff-pop-out { to { opacity: 0; } }
+  [data-bbff-skin] :is([data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="popover-content"], [data-slot="select-content"], [data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="tooltip-content"], [data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"]):is([data-open], [data-closed]) { animation-duration: var(--bbff-duration-reduced); }
+  [data-bbff-skin] [data-bbff-streaming-dots] span { animation: none; opacity: 0.7; }
+  [data-bbff-skin] [data-bbff-pill-row]::before { transform: none; }
+  [data-bbff-skin] [data-bbff-pill-row]:active:not(:disabled) { transform: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  [data-bbff-skin] [data-bbff-glass] { background: var(--bbff-surface-strong); backdrop-filter: none; }
+}
