@@ -1125,6 +1125,7 @@ describe("session permission sync", () => {
     const input = { workspaceId: "workspace-a", baseUrl: "http://localhost/opencode", harnessToken: "token" };
     const cleanup = __createWorkspaceSessionSyncForTest(input);
     const notify = spyOn(notifications, "notifyDesktopEvent").mockImplementation(() => undefined);
+    setSystemTime(100);
     try {
       __applySessionSyncEventForTest(input, { type: "permission.asked", properties: permission("perm-person", "session-a") } as any);
       expect(notify).toHaveBeenCalledTimes(1);
