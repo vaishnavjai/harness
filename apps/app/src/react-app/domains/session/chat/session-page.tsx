@@ -59,7 +59,7 @@ import { AppSidebar, useSidebarSessionEffects } from "../sidebar/app-sidebar";
 import { BbffPillNav } from "../sidebar/bbff-pill-nav";
 import { BbffHarnessHistory } from "../../bbff-shared/bbff-harness-history";
 import { BbffTopCluster } from "../../bbff-shared/bbff-top-cluster";
-import { PillIconButton } from "../../../design-system/bbff";
+import { BbffMotionProvider, BbffScreenFade, PillIconButton } from "../../../design-system/bbff";
 import { shouldDismissBbffSidebarPointerDown } from "../sidebar/bbff-sidebar-dismissal";
 import { MainSidebarControls } from "../sidebar/sidebar-chrome";
 import { MobileChatActions, MobileChatNavigation } from "./mobile-chat-navigation";
@@ -1448,7 +1448,7 @@ export function SessionPage(props: SessionPageProps) {
     />
   ) : null;
 
-  return (
+  const page = (
     <SessionReferenceProvider
       inventories={props.sessionReferenceInventories ?? EMPTY_SESSION_REFERENCE_INVENTORIES}
       isReferenceCurrent={props.isSessionReferenceCurrent}
@@ -1822,7 +1822,7 @@ export function SessionPage(props: SessionPageProps) {
             className="min-h-0 flex-1 overflow-hidden"
           >
             <ResizablePanel minSize="180px" className="min-h-0">
-            <div className={cn("relative h-full min-w-0 overflow-hidden bg-dls-surface mac:bg-dls-surface/85", bbffManagedBuild && !isMobile && "bg-transparent")}>
+            <BbffScreenFade enabled={bbffManagedBuild} screen={hasMainContentTakeover ? "page" : "session"} className={cn("relative h-full min-w-0 overflow-hidden bg-dls-surface mac:bg-dls-surface/85", bbffManagedBuild && !isMobile && "bg-transparent")}>
               {props.primarySlot ? (
                 <div className="h-full overflow-y-auto" data-workspace-primary-slot>
                   {props.primarySlot}
@@ -2082,7 +2082,7 @@ export function SessionPage(props: SessionPageProps) {
                   )}
                 </div>
               ) : null}
-            </div>
+            </BbffScreenFade>
             </ResizablePanel>
             {props.terminalOpen && !isMobile ? (
               <>
@@ -2236,4 +2236,5 @@ export function SessionPage(props: SessionPageProps) {
     </div>
     </SessionReferenceProvider>
   );
+  return bbffManagedBuild ? <BbffMotionProvider>{page}</BbffMotionProvider> : page;
 }
