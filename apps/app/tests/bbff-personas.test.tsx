@@ -20,6 +20,7 @@ import { t } from "../src/i18n";
 const registeredDom = typeof globalThis.window === "undefined" || typeof globalThis.document === "undefined";
 if (registeredDom) {
   GlobalRegistrator.register({ url: "http://localhost/" });
+  Reflect.deleteProperty(Element.prototype, "animate");
 }
 Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { configurable: true, value: true });
 // react-dom decides at load time whether the DOM has `input` events, so it must load after the DOM exists.

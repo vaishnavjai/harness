@@ -6,6 +6,7 @@ import type { Root } from "react-dom/client";
 
 const registeredDom = typeof globalThis.window === "undefined" || typeof globalThis.document === "undefined";
 if (registeredDom) GlobalRegistrator.register({ url: "http://localhost/" });
+Reflect.deleteProperty(Element.prototype, "animate");
 Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { configurable: true, value: true });
 const { createRoot } = await import("react-dom/client");
 const { BbffHarnessHistory } = await import("../src/react-app/domains/bbff-shared/bbff-harness-history");

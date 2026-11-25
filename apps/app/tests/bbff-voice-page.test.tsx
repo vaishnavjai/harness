@@ -29,6 +29,7 @@ const WORKLET_URL = "file:///C:/Program%20Files/BBFF/resources/app/dist/pcm-work
 
 const registeredDom = typeof globalThis.window === "undefined" || typeof globalThis.document === "undefined";
 if (registeredDom) GlobalRegistrator.register({ url: PAGE });
+Reflect.deleteProperty(Element.prototype, "animate");
 Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { configurable: true, value: true });
 // react-dom decides at load time whether the DOM has `input` events, so it must load after the DOM exists.
 const { createRoot } = await import("react-dom/client");

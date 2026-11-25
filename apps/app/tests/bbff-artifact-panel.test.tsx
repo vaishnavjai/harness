@@ -13,6 +13,7 @@ import { BASE, CONFIG, FakeAudioContext, FakeWebSocket, installVoiceFakes, json 
 
 const registeredDom = typeof globalThis.window === "undefined" || typeof globalThis.document === "undefined";
 if (registeredDom) GlobalRegistrator.register({ url: "http://localhost/" });
+Reflect.deleteProperty(Element.prototype, "animate");
 Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { configurable: true, value: true });
 // react-dom decides at load time whether the DOM has `input` events, and DOMPurify (inside MarkdownBlock) needs a DOM
 // to be active, so both load after the DOM exists.
