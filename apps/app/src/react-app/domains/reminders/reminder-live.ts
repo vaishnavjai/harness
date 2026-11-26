@@ -102,7 +102,6 @@ function startRun(userId: string, options: RunOptions): Run {
   let queued: BbffReminder[] = [];
   let touched = new Set<string>();
   let polling = false;
-  let sawLost = false;
   let permissionAsked = false;
 
   function osNotify(reminder: BbffReminder) {
@@ -234,21 +233,7 @@ function startRun(userId: string, options: RunOptions): Run {
   const onFocus = () => void poll();
   window.addEventListener("focus", onFocus);
   const unsubscribe = SAFE_USER_ID.test(userId)
-    ? subscribeToTable(
-        {
-          table: "reminders",
-          filter: `user_id=eq.${userId}`,
-          onStatus: (status) => {
-            if (status === "lost") sawLost = true;
-            // Changes made while the socket was down are not replayed, so look again.
-            if (status === "live" && sawLost) {
-              sawLost = false;
-              void poll();
-            }
-          },
-        },
-        onChange,
-      )
+    ? subscribeToTable({ table: "reminders", filter: `user_id=eq.${userId}` }, onChange)
     : () => {};
   void poll();
 

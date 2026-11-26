@@ -4,7 +4,9 @@
 // WebSocket: `phx_join` with a `postgres_changes` config and the user's access
 // token, `heartbeat` on the `phoenix` topic every 25 s, `access_token` whenever
 // the token provider hands out a new session, and `phx_leave` on unsubscribe.
-// Lost sockets and failed joins retry with exponential backoff capped at 30 s.
+// Lost sockets and failed joins retry with exponential backoff capped at 30 s. A channel's backoff
+// resets only once the server confirms the subscription (`system` ok or a delivered change), not on
+// the join reply, so a subscription the server keeps rejecting after an accepted join keeps backing off.
 //
 // NOT verified against the live service (no real project keys were used, and
 // nothing here was run against a real server): the exact `phx_reply` and
@@ -238,7 +240,6 @@ export function createBbffRealtimeClient(deps?: BbffRealtimeDeps): BbffRealtimeC
         if (message.ref !== channel.joinRef) return;
         if (payload.status === "ok") {
           clearChannelTimer(channel);
-          channel.attempts = 0;
           socketAttempts = 0;
           setStatus(channel, "live");
         } else {
@@ -246,13 +247,15 @@ export function createBbffRealtimeClient(deps?: BbffRealtimeDeps): BbffRealtimeC
         }
         return;
       case "system":
-        if (payload.status === "error") rejoinLater(channel);
+        if (payload.status === "ok") channel.attempts = 0;
+        else if (payload.status === "error") rejoinLater(channel);
         return;
       case "phx_error":
       case "phx_close":
         if (channel.joinRef) rejoinLater(channel);
         return;
       case "postgres_changes": {
+        channel.attempts = 0;
         const data = (payload.data && typeof payload.data === "object" ? payload.data : {}) as Record<string, unknown>;
         const eventType = data.type;
         if (eventType !== "INSERT" && eventType !== "UPDATE" && eventType !== "DELETE") return;

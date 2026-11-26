@@ -8,6 +8,8 @@ import type { Root } from "react-dom/client";
 import { MemoryRouter, useLocation } from "react-router";
 import { CalendarClock } from "lucide-react";
 
+import * as realtime from "../src/app/lib/bbff-realtime";
+import type { BbffTableSubscription } from "../src/app/lib/bbff-realtime";
 import type { SupabaseSession } from "../src/app/lib/supabase-auth";
 
 const registeredDom = typeof globalThis.window === "undefined" || typeof globalThis.document === "undefined";
@@ -541,6 +543,33 @@ describe("the live listener: fires", () => {
     expect(reminderGets()).toHaveLength(6);
     expect(infos).toHaveLength(2);
   });
+
+  test("a Realtime status that flips between lost and live every second adds no reads beyond the 45 s poll", async () => {
+    let spec: BbffTableSubscription | undefined;
+    const subscribe = spyOn(realtime, "subscribeToTable").mockImplementation((next) => {
+      spec = next;
+      return () => {};
+    });
+    try {
+      await mountListener();
+      expect(spec).toBeDefined();
+      const sessionMs = 600_000;
+      for (let elapsed = 1_000; elapsed <= sessionMs; elapsed += 1_000) {
+        setSystemTime(new Date(NOW + elapsed));
+        const intervalDue = elapsed % REMINDER_POLL_MS === 0;
+        await act(async () => {
+          spec?.onStatus?.((elapsed / 1_000) % 2 === 1 ? "lost" : "live");
+          if (intervalDue) for (const timer of [...intervals.values()]) timer.fn();
+          await (intervalDue ? settle() : new Promise<void>((resolve) => setTimeout(resolve, 0)));
+        });
+      }
+      await flush();
+      const lists = reminderGets().length / 2;
+      expect(lists).toBeLessThanOrEqual(1 + Math.floor(sessionMs / REMINDER_POLL_MS));
+    } finally {
+      subscribe.mockRestore();
+    }
+  }, 60_000);
 
   test("a recurring reminder fires again at its next occurrence", async () => {
     db = [dbRow(DUE, { recurrence: "daily", fire_at: iso(NOW - MIN), message: "walk" })];

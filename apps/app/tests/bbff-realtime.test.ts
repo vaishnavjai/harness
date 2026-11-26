@@ -134,6 +134,43 @@ function track() {
   return { statuses, changes, onStatus: (s: BbffRealtimeStatus) => statuses.push(s), onChange: (c: BbffRealtimeChange) => changes.push(c) };
 }
 
+const TOPIC = "realtime:public:events";
+const SYSTEM_ERROR = { topic: TOPIC, event: "system", payload: { status: "error", extension: "postgres_changes", message: "Subscription rejected" } };
+const SYSTEM_OK = { topic: TOPIC, event: "system", payload: { status: "ok", extension: "postgres_changes", message: "Subscribed to PostgreSQL" } };
+const CHANGE = { topic: TOPIC, event: "postgres_changes", payload: { data: { type: "INSERT", record: { id: 1 }, old_record: {} } } };
+
+const joinCount = (socket: FakeSocket) => socket.sent.filter((m) => m.event === "phx_join").length;
+
+function answerHeartbeats(socket: FakeSocket) {
+  for (const m of socket.sent) {
+    if (m.topic === "phoenix" && m.event === "heartbeat") socket.receive({ topic: "phoenix", event: "phx_reply", ref: m.ref, payload: { status: "ok" } });
+  }
+}
+
+/** Advances the clock in short steps so every heartbeat is answered before the next one is due. */
+async function advanceHealthy(timers: ReturnType<typeof fakeTimers>, socket: FakeSocket, ms: number) {
+  for (let left = ms; left > 0; ) {
+    const step = Math.min(left, 5_000);
+    await timers.advance(step);
+    answerHeartbeats(socket);
+    left -= step;
+  }
+}
+
+async function subscribedAndOpen() {
+  const harness = setup();
+  harness.client.subscribeToTable({ table: "events" }, () => {});
+  await flush();
+  harness.sockets[0].open();
+  return { ...harness, socket: harness.sockets[0] };
+}
+
+/** The server accepts the join, then rejects the postgres_changes subscription. */
+function acceptThenReject(socket: FakeSocket) {
+  socket.replyOk(TOPIC);
+  socket.receive(SYSTEM_ERROR);
+}
+
 describe("bbff realtime", () => {
   test("builds the documented websocket URL from the Supabase config", () => {
     expect(realtimeSocketUrl(CONFIG)).toBe(
@@ -285,6 +322,54 @@ describe("bbff realtime", () => {
     expect(t.statuses.at(-1)).toBe("live");
     expect(sockets).toHaveLength(1);
   });
+
+  test("a join the server accepts and then rejects backs off 1, 2, 4, 8, 16 and 30 s, and stays at 30 s", async () => {
+    const { timers, socket, sockets } = await subscribedAndOpen();
+    for (const wait of [1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000, 30_000]) {
+      acceptThenReject(socket);
+      const before = joinCount(socket);
+      await advanceHealthy(timers, socket, wait - 1);
+      expect(joinCount(socket)).toBe(before);
+      await advanceHealthy(timers, socket, 1);
+      expect(joinCount(socket)).toBe(before + 1);
+    }
+    expect(sockets).toHaveLength(1);
+  });
+
+  test("a subscription rejected over and over joins at most 25 times in 10 minutes", async () => {
+    const { timers, socket } = await subscribedAndOpen();
+    let elapsed = 0;
+    while (elapsed < 600_000) {
+      const before = joinCount(socket);
+      acceptThenReject(socket);
+      while (joinCount(socket) === before && elapsed < 600_000) {
+        await advanceHealthy(timers, socket, 1_000);
+        elapsed += 1_000;
+      }
+    }
+    expect(joinCount(socket)).toBeLessThanOrEqual(25);
+  });
+
+  for (const [name, confirmation] of [
+    ["a system ok from the subscription", SYSTEM_OK],
+    ["a delivered postgres_changes message", CHANGE],
+  ] as const) {
+    test(`${name} resets the backoff`, async () => {
+      const { timers, socket } = await subscribedAndOpen();
+      for (const wait of [1_000, 2_000, 4_000]) {
+        acceptThenReject(socket);
+        await advanceHealthy(timers, socket, wait);
+      }
+      socket.replyOk(TOPIC);
+      socket.receive(confirmation);
+      socket.receive(SYSTEM_ERROR);
+      const before = joinCount(socket);
+      await advanceHealthy(timers, socket, 999);
+      expect(joinCount(socket)).toBe(before);
+      await advanceHealthy(timers, socket, 1);
+      expect(joinCount(socket)).toBe(before + 1);
+    });
+  }
 
   test("a closed socket marks channels lost and reconnects", async () => {
     const { client, sockets, timers } = setup();
